@@ -38,7 +38,7 @@ The trusted base of every target is Charon, Aeneas and its Lean library, Lean, a
 `surface/trusted.rs` copy of production's API. Everything else in Lean is checked proof.
 Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): the
 binary is the release `build-f45e8f5` of its `commonware-trusted-reductions` branch (`extract.sh`
-says how to install it), and the Lean library is its `commonware-lean-models` branch at the
+says how to install it), and the Lean library is its `commonware-lean-models-merkle` branch at the
 revision each `lakefile.toml` names. Both add to upstream Aeneas models of the std items that
 production calls, and the binary also fixes the translation of loops and nested borrows.
 

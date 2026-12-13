@@ -1,12 +1,12 @@
 name = "commonware_merkle"
 defaultTargets = ["CommonwareMerkle"]
 
-# Aeneas's Lean library from the commonware-lean-models branch of the vicsn fork: upstream 8f4466db
-# with models of the std items that production calls and upstream does not model yet.
+# Aeneas's Lean library from the commonware-lean-models-merkle branch of the vicsn fork: upstream
+# 8f4466db with models of the std items that production calls and upstream does not model yet.
 [[require]]
 name = "aeneas"
 git = { url = "https://github.com/vicsn/aeneas", subDir = "backends/lean" }
-rev = "de2f1612ee41a825e0bd5905801fdc4a945fb037"
+rev = "3493e231786ab28a82e13b3d35b3baaef1c6d5f4"
 
 # The claim check, the result-monad prelude and shared lemmas (verification/lean).
 [[require]]
