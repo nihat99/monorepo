@@ -16,11 +16,12 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.qmdb_formal
+namespace commonware_storage.qmdb.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof commonware_storage.qmdb.operation
 open claims.terms environment.harness
 
-open formal formal.environment.extract
+open commonware_storage.merkle.formal commonware_storage.merkle.formal.environment.extract
 
 variable {N D : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
   {nodes : N}
@@ -85,4 +86,4 @@ theorem commit_binding_true (law : Lawful H A nodes) (input : claims.inputs.Comm
         (b6_post.mp ‹_›)
       simp_all
 
-end commonware_verification_merkle.qmdb_formal
+end commonware_storage.qmdb.formal

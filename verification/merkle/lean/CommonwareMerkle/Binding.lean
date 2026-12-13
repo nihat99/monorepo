@@ -15,8 +15,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -113,4 +114,4 @@ theorem found_step (a b : Slice Std.U8) (r5 : Option (Collision D)) (p : Std.U64
 
 end Walk
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

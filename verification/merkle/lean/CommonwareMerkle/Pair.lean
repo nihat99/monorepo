@@ -18,8 +18,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -30,7 +31,7 @@ variable {N D : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice
 /-- `Pair`'s implementation of `Nodes`. -/
 abbrev PairNodes (H : element.Nodes N D) (A : core.convert.AsRef D (Slice Std.U8)) :
     element.Nodes (Pair N) (Both D) :=
-  Pair.Insts.Commonware_verification_merkleElementNodesBoth H A
+  Pair.Insts.Commonware_storageMerkleProofElementNodesBoth H A
 
 /-- The bytes of the first digest, so that `Lawful` applies to `Pair`; the proofs never read
 them. -/
@@ -84,8 +85,8 @@ theorem pair_leaf (b : Slice Std.U8) (p : Std.U64) (e : Slice Std.U8) :
       (∀ c, f = .Collision c → Collides law e b c) ∧
       (f = .Nothing → viewF law (leafF law p e) = viewF law (leafF law p b) → e = b) := by
   obtain ⟨q, hq, hqp⟩ := spec_exists (bytes_eq.spec e b)
-  simp only [PairNodes, Pair.Insts.Commonware_verification_merkleElementNodesBoth,
-    Pair.Insts.Commonware_verification_merkleElementNodesBoth.leaf_digest, leaf_eq law, bind_ok,
+  simp only [PairNodes, Pair.Insts.Commonware_storageMerkleProofElementNodesBoth,
+    Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.leaf_digest, leaf_eq law, bind_ok,
     hq, same_eq law]
   by_cases he : e = b
   · simp [hqp.mpr he, he]
@@ -100,8 +101,8 @@ theorem pair_node (b : Slice Std.U8) (p : Std.U64) (x y : Both D) :
         ∀ a b, Collides law a b c) ∧
       (f = .Nothing → viewF law (nodeF law p x.a y.a) = viewF law (nodeF law p x.b y.b) →
         Clean law x ∧ Clean law y) := by
-  simp only [PairNodes, Pair.Insts.Commonware_verification_merkleElementNodesBoth,
-    Pair.Insts.Commonware_verification_merkleElementNodesBoth.node_digest, node_eq law, bind_ok,
+  simp only [PairNodes, Pair.Insts.Commonware_storageMerkleProofElementNodesBoth,
+    Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.node_digest, node_eq law, bind_ok,
     differs_eq law, either_eq]
   by_cases hv : viewF law (nodeF law p x.a y.a) = viewF law (nodeF law p x.b y.b) <;>
     by_cases hi : viewF law x.a = viewF law x.b ∧ viewF law y.a = viewF law y.b <;>
@@ -115,8 +116,8 @@ theorem pair_fold (b : Slice Std.U8) (x y : Both D) :
         ∀ a b, Collides law a b c) ∧
       (f = .Nothing → viewF law (foldF law x.a y.a) = viewF law (foldF law x.b y.b) →
         Clean law x ∧ Clean law y) := by
-  simp only [PairNodes, Pair.Insts.Commonware_verification_merkleElementNodesBoth,
-    Pair.Insts.Commonware_verification_merkleElementNodesBoth.fold,
+  simp only [PairNodes, Pair.Insts.Commonware_storageMerkleProofElementNodesBoth,
+    Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.fold,
     fold_eq law, bind_ok, differs_eq law, either_eq]
   by_cases hv : viewF law (foldF law x.a y.a) = viewF law (foldF law x.b y.b) <;>
     by_cases hi : viewF law x.a = viewF law x.b ∧ viewF law y.a = viewF law y.b <;>
@@ -129,8 +130,8 @@ theorem pair_commit (b : Slice Std.U8) (n : Std.U64) (i : Std.Usize) (x : Both D
       (∀ c, f = .Collision c → x.found = .Collision c ∨ ∀ a b, Collides law a b c) ∧
       (f = .Nothing → viewF law (commitF law n i x.a) = viewF law (commitF law n i x.b) →
         Clean law x) := by
-  simp only [PairNodes, Pair.Insts.Commonware_verification_merkleElementNodesBoth,
-    Pair.Insts.Commonware_verification_merkleElementNodesBoth.commit,
+  simp only [PairNodes, Pair.Insts.Commonware_storageMerkleProofElementNodesBoth,
+    Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.commit,
     commit_eq law, bind_ok, same_eq law, either_eq]
   by_cases hv : viewF law (commitF law n i x.a) = viewF law (commitF law n i x.b) <;>
     by_cases hi : viewF law x.a = viewF law x.b <;>
@@ -876,4 +877,4 @@ are accepted with roots of the same bytes. -/
 
 end Specs
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

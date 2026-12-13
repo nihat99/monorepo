@@ -18,8 +18,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result CommonwareVerification
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract claims
@@ -115,4 +116,4 @@ theorem root_binding_true (law : Lawful H A nodes) (input : claims.inputs.RootBi
   · simp_all
   · simp_all
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

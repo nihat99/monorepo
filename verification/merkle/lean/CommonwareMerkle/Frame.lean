@@ -16,8 +16,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.qmdb_formal
+namespace commonware_storage.qmdb.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof commonware_storage.qmdb.operation
 open claims.terms environment.harness
 
 /-! ## The encodings as lists -/
@@ -67,9 +68,9 @@ def Conflict : Op → Op → Prop
   simp [hl.1]
 
 @[step] theorem put_u8.spec (s : ByteSink) (b : Std.U8) (room : s.bytes.length < Usize.max) :
-    ByteSink.Insts.Commonware_verification_merkleFrameSink.put_u8 s b ⦃ r =>
+    ByteSink.Insts.Commonware_storageQmdbOperationFrameSink.put_u8 s b ⦃ r =>
       r.bytes.val = s.bytes.val ++ [b] ⦄ := by
-  unfold ByteSink.Insts.Commonware_verification_merkleFrameSink.put_u8
+  unfold ByteSink.Insts.Commonware_storageQmdbOperationFrameSink.put_u8
   step*
 
 /-- Growing a list by `count` elements appends `count` copies of the filler. -/
@@ -79,17 +80,17 @@ theorem resize_grow (l : List Std.U8) (count : Nat) (x : Std.U8) :
 
 @[step] theorem put_zeros.spec (s : ByteSink) (count : Std.Usize)
     (room : s.bytes.length + count.val < Usize.max) :
-    ByteSink.Insts.Commonware_verification_merkleFrameSink.put_zeros s count ⦃ r =>
+    ByteSink.Insts.Commonware_storageQmdbOperationFrameSink.put_zeros s count ⦃ r =>
       r.bytes.val = s.bytes.val ++ List.replicate count.val 0#u8 ⦄ := by
-  unfold ByteSink.Insts.Commonware_verification_merkleFrameSink.put_zeros
+  unfold ByteSink.Insts.Commonware_storageQmdbOperationFrameSink.put_zeros
   step*
   simp_all [resize_grow]
 
 @[step] theorem write_to.spec (part : alloc.vec.Vec Std.U8) (s : ByteSink)
     (room : s.bytes.length + part.length < Usize.max) :
-    alloc.vec.VecU8.Insts.Commonware_verification_merkleFramePartByteSink.write_to part s ⦃ r =>
+    alloc.vec.VecU8.Insts.Commonware_storageQmdbOperationFramePartByteSink.write_to part s ⦃ r =>
       r.bytes.val = s.bytes.val ++ part.val ⦄ := by
-  unfold alloc.vec.VecU8.Insts.Commonware_verification_merkleFramePartByteSink.write_to
+  unfold alloc.vec.VecU8.Insts.Commonware_storageQmdbOperationFramePartByteSink.write_to
   step*
   · simp [alloc.vec.Vec.deref] at room ⊢; scalar_tac
   · simp_all [alloc.vec.Vec.deref]
@@ -253,4 +254,4 @@ theorem fixed_injective_true (input : claims.inputs.FixedInjective) :
     exact ‹¬b4 = true› (b4_post.mpr this)
   · simp_all
 
-end commonware_verification_merkle.qmdb_formal
+end commonware_storage.qmdb.formal

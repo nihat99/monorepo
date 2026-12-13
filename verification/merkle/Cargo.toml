@@ -5,6 +5,10 @@ edition = "2024"
 publish = false
 description = "Formal statements about Merkle single-element proof verification, proved in Lean."
 
+# Production's crate name, so that the extracted Lean names are those of commonware-storage.
+[lib]
+name = "commonware_storage"
+
 # Outside the Commonware workspace: Charon builds this crate with its own nightly.
 [workspace]
 

@@ -16,8 +16,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -1110,4 +1111,4 @@ theorem rebuildN_cover (s e : Nat) (els : List E) (sibs : List D) (p : Std.U64) 
           | some (r, c2) => some (nodeF law p l r, c2) := by
   rw [rebuildN, if_neg (by omega), if_neg (by omega)]
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

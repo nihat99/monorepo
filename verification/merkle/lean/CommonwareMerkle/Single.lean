@@ -16,8 +16,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
@@ -353,7 +354,7 @@ theorem single_range_true (input : claims.inputs.SingleRange D E) :
       omega
     obtain ⟨l, peak, hlay, htf, hopens, hlist⟩ := listing_one law ae leaves inactive location
       elements digests L hone hLs
-    subst element1_post
+    subst element_post
     subst r_post
     have hroot := root_digest_ok law leaves inactive location
       (elemF ae (elements.val[0]'(by simp [Slice.length] at hone; omega))) digests l peak f hin
@@ -365,4 +366,4 @@ theorem single_range_true (input : claims.inputs.SingleRange D E) :
     rw [← hr1, same_eq law]
     simp
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

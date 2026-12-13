@@ -13,14 +13,14 @@ need no review.
 
 /--
 info: checked the claims [binding, completeness, multi_binding, multi_completeness, range_binding, root_binding, single_range]
-of commonware_verification_merkle.formal.claims
+of commonware_storage.merkle.formal.claims
 -/
 #guard_msgs in
-#check_claims commonware_verification_merkle.formal.claims
+#check_claims commonware_storage.merkle.formal.claims
 
 /--
 info: checked the claims [commit_binding, fixed_injective, value_binding, variable_injective]
-of commonware_verification_merkle.qmdb_formal.claims
+of commonware_storage.qmdb.formal.claims
 -/
 #guard_msgs in
-#check_claims commonware_verification_merkle.qmdb_formal.claims
+#check_claims commonware_storage.qmdb.formal.claims

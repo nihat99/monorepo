@@ -13,8 +13,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
@@ -145,4 +146,4 @@ theorem recutN_at (l : List D) (f c τ k : Nat) (acc : D) (hfc : f ≤ c) (hcτ 
   · simp only [leadN]; split_ifs <;> omega
   · simp only [leadN, offN] at *; split_ifs at * <;> omega
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

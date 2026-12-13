@@ -15,8 +15,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -194,4 +195,4 @@ def witnessN (inputs : multi.Multi E D) (p : Nat) : Option D :=
     have : ¬index.val < inputs.digests.length := by scalar_tac
     simp [this]
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

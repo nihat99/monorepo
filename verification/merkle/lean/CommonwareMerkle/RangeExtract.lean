@@ -10,8 +10,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -213,4 +214,4 @@ theorem extract_range.spec (location na nb sa sb : Std.U64) (ia ib : Std.Usize)
   intro r hr
   exact hr (Or.inl ⟨differ, rfl⟩) _ _ hna acca hnb accb same_root
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

@@ -15,8 +15,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {N D E : Type _}
@@ -94,4 +95,4 @@ variable {N D E : Type _}
 termination_by locations.length - k.val
 decreasing_by all_goals scalar_decr_tac
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

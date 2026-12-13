@@ -16,8 +16,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
@@ -424,4 +425,4 @@ theorem range_root_full (n : Std.U64) (inactive : Std.Usize) (els : Slice E)
     rw [← hlist, ← hfold, ← deref_val, ← o_post, ‹o = some folded›]
     simp [t_post, hfold]
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

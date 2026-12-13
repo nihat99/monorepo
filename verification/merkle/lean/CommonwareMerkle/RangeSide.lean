@@ -13,8 +13,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -140,4 +141,4 @@ theorem recut_side (n : Std.U64) (i : Std.Usize) (s : Std.U64) (els : Slice E)
     · rw [hout, recutN_length law _ _ _ _ _ hfc hcτ fits, hlenτ, hlenc]
     · rw [hout, recutN_at law _ _ _ _ _ _ hfc hcτ fits hck hkτ, hget]
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

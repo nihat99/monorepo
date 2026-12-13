@@ -10,8 +10,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -86,4 +87,4 @@ theorem range_binding_true (input : claims.inputs.RangeBinding D E) :
   rw [← ea_eq, ← eb_eq] at *
   step*
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

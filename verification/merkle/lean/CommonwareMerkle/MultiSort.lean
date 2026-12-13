@@ -14,8 +14,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 /-- The list is strictly ascending. -/
@@ -151,4 +152,4 @@ theorem findN_some (l : List Std.U64) (v lo hi i : Nat) (h : findN l v lo hi = s
     · rw [dif_neg h1] at h
       exact absurd h (by simp)
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

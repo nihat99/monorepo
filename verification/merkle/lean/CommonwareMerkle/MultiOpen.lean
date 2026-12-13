@@ -15,8 +15,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -268,4 +269,4 @@ theorem open_multi.spec (pos : Std.U64) (height : Std.U32) (first location : Std
 termination_by height.val
 decreasing_by all_goals scalar_decr_tac
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

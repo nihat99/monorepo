@@ -15,8 +15,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {D : Type _}
@@ -148,4 +149,4 @@ decreasing_by all_goals scalar_decr_tac
       (∀ e ∈ nodes.val.drop i.val, e ∈ r.1.val.zip r.2.val) ⦄ :=
   sort_nodes.aux C nodes i out_positions out_digests hlen (by omega)
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

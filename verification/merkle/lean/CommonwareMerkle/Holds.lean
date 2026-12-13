@@ -17,7 +17,7 @@ hypotheses of `claim%` are the fields of `Lawful`. Checked; nothing here is trus
 
 open Aeneas Aeneas.Std Result CommonwareVerification
 
-namespace commonware_verification_merkle.formal.claims
+namespace commonware_storage.merkle.formal.claims
 
 theorem completeness.holds : claim% completeness := by
   intro N E D H AE A nodes input
@@ -69,9 +69,9 @@ theorem multi_completeness.holds : claim% multi_completeness := by
     ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
       backward nodes, peaks nodes, as_ref⟩ ae input)
 
-end commonware_verification_merkle.formal.claims
+end commonware_storage.merkle.formal.claims
 
-namespace commonware_verification_merkle.qmdb_formal.claims
+namespace commonware_storage.qmdb.formal.claims
 
 theorem variable_injective.holds : claim% variable_injective := by
   intro input
@@ -95,4 +95,4 @@ theorem commit_binding.holds : claim% commit_binding := by
     ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
       backward nodes, peaks nodes, as_ref⟩ input)
 
-end commonware_verification_merkle.qmdb_formal.claims
+end commonware_storage.qmdb.formal.claims

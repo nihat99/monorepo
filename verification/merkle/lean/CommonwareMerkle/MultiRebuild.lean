@@ -15,8 +15,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
@@ -502,4 +503,4 @@ include law ae in
     rw [← o1_post, ‹o1 = some folded›, t_post]
     rfl
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal

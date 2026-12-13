@@ -13,8 +13,9 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result
 
-namespace commonware_verification_merkle.formal
+namespace commonware_storage.merkle.formal
 open formal_hash (bytes_eq same)
+open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 open environment.extract
@@ -131,4 +132,4 @@ theorem one_overlap (peaks : List element.Peak) (n s : Nat) (v : ValidFrom peaks
     omega
   exact ⟨hl1, hf, hh, by omega, hlt, hx⟩
 
-end commonware_verification_merkle.formal
+end commonware_storage.merkle.formal
