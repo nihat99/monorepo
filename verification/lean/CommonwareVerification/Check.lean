@@ -11,12 +11,18 @@ unless every constant directly in the namespace `ns`, which is every function of
 axioms and states exactly:
 
 > For all arguments of `c`: if, for every argument whose type is a structure (an extracted trait
-> implementation), each field that is a function into `Result` returns `ok` on every input, then
-> `c` applied to the arguments returns `ok true`.
+> implementation), each field that is a function into `Result` returns `ok` on every input, and
+> so does each such field of every field that is itself a structure (the implementation of a trait
+> it requires: a parent trait, or a bound on an associated type, such as the `PartialEq` beneath
+> a `Digest` or the `Iterator` that a method returns), recursively, then `c` applied to the
+> arguments returns `ok true`.
 
 The hypotheses, one per such field, say only that the trait implementations do not panic or
 loop. A field this check does not recognise as a function into `Result` only drops a hypothesis,
-which makes the statement stronger. `claim% c` writes the statement for a `holds` theorem; the
+which makes the statement stronger. A required implementation is one the caller supplies with
+the others, so the same holds of it; a structure field that holds data instead has no function
+fields, and its fields give no hypothesis. The recursion stops at depth `maxDepth`, which only
+drops hypotheses. `claim% c` writes the statement for a `holds` theorem; the
 check computes it again, so `claim%` need not be trusted.
 -/
 
@@ -29,15 +35,21 @@ def resultOf? (ty : Expr) : MetaM (Option Expr) := do
   let ty ← whnfR ty
   if ty.isAppOfArity ``Aeneas.Std.Result 1 then return some ty.appArg! else return none
 
+/-- How deep `returns` looks into the structure fields of a structure. -/
+def maxDepth : Nat := 8
+
 /-- For an argument `x` whose type is a structure: for each field that is a function into
-`Result`, the hypothesis that it returns `ok` on every input. -/
-def returns (x : Expr) : MetaM (Array Expr) := do
+`Result`, the hypothesis that it returns `ok` on every input, and for each field that is a
+structure, its hypotheses, in the order of the fields, down to `depth` levels. -/
+partial def returns (x : Expr) (depth : Nat := maxDepth) : MetaM (Array Expr) := do
   let .const S _ := (← whnfR (← inferType x)).getAppFn | return #[]
   let env ← getEnv
   unless isStructure env S do return #[]
   let mut hyps := #[]
   for field in getStructureFields env S do
     let f ← mkProjection x field
+    if depth > 0 then
+      hyps := hyps ++ (← returns f (depth - 1))
     let hyp? ← forallTelescope (← inferType f) fun inputs body => do
       let some α ← resultOf? body | return none
       let isOk ← withLocalDeclD `v α fun v => do
