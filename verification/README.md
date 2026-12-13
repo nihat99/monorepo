@@ -41,9 +41,9 @@ The trusted base of every target is Charon, Aeneas and its Lean library, Lean, a
 Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): for a
 target with its own crate, the binary is the release `build-f45e8f5` of its
 `commonware-trusted-reductions` branch; for a target extracted from the production crate, it is
-built from its `commonware-production-merkle` branch, with the Charon of the
-`commonware-hide-traits` branch of the [vicsn fork of Charon](https://github.com/vicsn/charon)
-(`extract.sh` says how to install both). The Lean library is the `commonware-lean-models-merkle`
+the release `build-c9b289a` of its `commonware-production-merkle` branch, which bundles the
+Charon of the `commonware-hide-traits` branch of the
+[vicsn fork of Charon](https://github.com/vicsn/charon) (`extract.sh` says how to install both). The Lean library is the `commonware-lean-models-merkle`
 branch of the Aeneas fork at the revision each `lakefile.toml` names. They add to upstream Aeneas
 models of the std items that production calls, and the binaries also fix the translation of
 loops, nested borrows and the trait items production uses.

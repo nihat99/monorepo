@@ -18,24 +18,29 @@
 # CHARON and AENEAS name the binaries. By default they come from the hax tool cache: for a crate
 # target, Charon from `cargo hax tools install charon@nightly-2026.10.31` and Aeneas from the
 # release build-f45e8f5 of the commonware-trusted-reductions branch of
-# https://github.com/vicsn/aeneas, which the hax installer does not list. Install that release (on
-# Linux, take aeneas-linux-x86_64.tar.gz or aeneas-linux-aarch64.tar.gz) with
+# https://github.com/vicsn/aeneas; for a production target, both from the release build-c9b289a
+# of its commonware-production-merkle branch, which bundles the Charon of the
+# commonware-hide-traits branch of https://github.com/vicsn/charon (c831a61c). The hax installer
+# does not list these releases. Install each (on Linux, take aeneas-linux-x86_64.tar.gz or
+# aeneas-linux-aarch64.tar.gz) with
 #
-#   dir=${XDG_CACHE_HOME:-$HOME/.cache}/hax/tools/aeneas/build-f45e8f5
+#   release=build-f45e8f5 # or build-c9b289a
+#   dir=${XDG_CACHE_HOME:-$HOME/.cache}/hax/tools/aeneas/$release
 #   mkdir -p "$dir"
-#   gh release download build-f45e8f5 -R vicsn/aeneas -p aeneas-macos-aarch64.tar.gz -O - |
+#   gh release download "$release" -R vicsn/aeneas -p aeneas-macos-aarch64.tar.gz -O - |
 #     tar xz -C "$dir"
-#
-# A production target needs the Charon of the commonware-hide-traits branch of
-# https://github.com/vicsn/charon and the Aeneas of the commonware-production-merkle branch of
-# https://github.com/vicsn/aeneas, built locally and named by CHARON and AENEAS.
 set -eu
 target=${1:?usage: extract.sh TARGET}
 cd "$(dirname "$0")/$target"
 lib=$(sed -n '/^\[\[lean_lib\]\]/,$ s/^name = "\(.*\)"/\1/p' lean/lakefile.toml)
 tools_dir=${XDG_CACHE_HOME:-"$HOME/.cache"}/hax/tools
-charon=${CHARON:-"$tools_dir/charon/nightly-2026.10.31/charon"}
-aeneas=${AENEAS:-"$tools_dir/aeneas/build-f45e8f5/aeneas"}
+if [ -f production.args ]; then
+  charon=${CHARON:-"$tools_dir/aeneas/build-c9b289a/charon"}
+  aeneas=${AENEAS:-"$tools_dir/aeneas/build-c9b289a/aeneas"}
+else
+  charon=${CHARON:-"$tools_dir/charon/nightly-2026.10.31/charon"}
+  aeneas=${AENEAS:-"$tools_dir/aeneas/build-f45e8f5/aeneas"}
+fi
 
 mkdir -p target/llbc
 llbc_dir=$(cd target/llbc && pwd)
