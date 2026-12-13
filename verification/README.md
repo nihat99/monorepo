@@ -1,9 +1,9 @@
 # Formal verification
 
 Each target proves claims about production Rust in Lean, the same way: the claims are Rust
-functions that return `true`, in a `formal` module beside the code under proof; a crate here
-compiles that code and the module unchanged; Charon and Aeneas extract it to Lean; and Lean proves
-that every claim returns `true` on every input.
+functions that return `true`, in a `formal` module beside the code under proof; Charon and
+Aeneas extract that code and the module to Lean, from a crate here that compiles them unchanged or
+from the production crate itself; and Lean proves that every claim returns `true` on every input.
 
 | Directory | What it holds |
 | --- | --- |
@@ -15,32 +15,38 @@ that every claim returns `true` on every input.
 | [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): its field arithmetic, transforms, and MDS recovery of both rates on shards of one field element. |
 | [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), and how much of what each claim runs is trusted (`trusted.sh`). |
 
-A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, the Lean package `T/lean` (library
+A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted from the
+production crate (Merkle), the file `T/production.args`; the Lean package `T/lean` (library
 `CommonwareT`, its extraction in `Gen/`, its proofs, `Holds.lean` with one `<claim>.holds` theorem
 per claim, and a root file whose `#check_claims` lists the claims), and `T/check.sh`, which runs
 the target's Rust checks and then `prove.sh T`.
 
-- `extract.sh T [PIPELINE]` extracts target `T` with the pinned Charon and Aeneas. A target with a
-  file `T/pipeline` (Merkle) extracts by the pipeline it names or `PIPELINE`: `stock`, its crate with
-  `--cfg formal_stock`, or `production`, the production crate with the options of
-  `T/production.args`. It writes `Gen/Pipeline.lean`, which imports the proofs specific to that pipeline.
+- `extract.sh T` extracts target `T` with the pinned Charon and Aeneas: its crate, or the
+  production crate with `--cfg formal_production` and the arguments of `T/production.args`. For
+  the production crate it also writes `Gen/{Types,Funs}External.lean`, which declare as `opaque`
+  the standard library items that Aeneas neither extracts nor models; a proof holds for every
+  definition of them, so they trust nothing.
 - `prove.sh T [LAKE_TARGET...]` extracts again, fails if the committed extraction differs, and
   builds the Lean, failing on an error or `sorry`.
 
 A target's root Lean file runs `#check_claims` on `formal::claims`. It fails unless every
 function of that module has a theorem `<claim>.holds` stating exactly that, for all arguments, the
 claim returns `ok true`, assuming only that the functions of the trait implementations it is given
-return, and depending on no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. So the
+return (those of the implementations it requires included, such as the `PartialEq` beneath a
+`Digest`), and depending on no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. So the
 theorem also says that the claim terminates on every input; a claim's kind ignores that.
 
 The trusted base of every target is Charon, Aeneas and its Lean library, Lean, and
-`lean/CommonwareVerification/{Check,Prelude}.lean`, and, in a target that extracts one, the
-`surface/trusted.rs` copy of production's API. Everything else in Lean is checked proof.
-Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): the
-binary is the release `build-f45e8f5` of its `commonware-trusted-reductions` branch (`extract.sh`
-says how to install it), and the Lean library is its `commonware-lean-models-merkle` branch at the
-revision each `lakefile.toml` names. Both add to upstream Aeneas models of the std items that
-production calls, and the binary also fixes the translation of loops and nested borrows.
+`lean/CommonwareVerification/{Check,Prelude}.lean`. Everything else in Lean is checked proof.
+Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): for a
+target with its own crate, the binary is the release `build-f45e8f5` of its
+`commonware-trusted-reductions` branch; for a target extracted from the production crate, it is
+built from its `commonware-production-merkle` branch, with the Charon of the
+`commonware-hide-traits` branch of the [vicsn fork of Charon](https://github.com/vicsn/charon)
+(`extract.sh` says how to install both). The Lean library is the `commonware-lean-models-merkle`
+branch of the Aeneas fork at the revision each `lakefile.toml` names. They add to upstream Aeneas
+models of the std items that production calls, and the binaries also fix the translation of
+loops, nested borrows and the trait items production uses.
 
 Each target's README says only what is specific to it: which production code the claims run,
 what they state, what they assume and what they leave out. What this README says (the method,
@@ -65,14 +71,13 @@ the same rules, which `just check-formal-layout` checks:
    | `environment/model.rs` | What the claims run on or compare with that production does not compute: symbolic instances, honest structures, reference definitions. | All of it: these are the assumptions. |
    | `environment/harness.rs` | Plumbing that runs production's code for the claims, adding no assumption. | Little. |
    | `environment/extract.rs` | Searches that find what a claim reports, such as a collision, which the claim checks. | None. |
-   | `surface.rs` | What the claims call of production's public API, re-exported from production. | Little. |
-   | `surface/trusted.rs` | A trusted copy of that API, for production code Aeneas cannot extract. A verification crate compiles with `--cfg formal_stock` and mounts it at production's paths in place of production, so the claims and the Lean names are the same; under that cfg it mounts production's own files beneath it. The fuzzer checks that it agrees with production. | All of it: it is trusted in place of production. |
    | `fuzz.rs` | Glue that runs the claims under a fuzzer: an `Arbitrary` `Claim` enum with one variant per input, `check`, production's environments, and comparisons with production. | As tests. |
    | `tests.rs` | Tests that run the claims on production. | As tests. |
 
    The input structs live in `claims/inputs.rs`, not `claims.rs`, because `#check_claims` rejects any constant of the claims namespace that is
    not a claim. The environment is a separate argument, not a field of the input, because
-   `#check_claims` grants its "returns" hypotheses only for the function fields of an argument,
+   `#check_claims` grants its "returns" hypotheses only for the function fields of an argument
+   and of the trait implementations it requires,
    and because a fuzzer runs a claim on a fixed production environment. The hash model that every
    target shares is `cryptography/src/formal/environment.rs`, reached as `crate::formal_hash`; a
    formal module with only an `environment`, such as that one, needs no `claims.rs`.
@@ -127,9 +132,6 @@ A claim's doc comment has the form
 /// Depends P% on trusted code (statement S%, assumptions A%, plumbing H%) of N lines.
 ```
 
-A claim that runs a trusted copy of production's API (`surface/trusted.rs`) also lists
-`surface T%` after the plumbing.
-
 - The title is a short sentence in the present tense stating the property. Properties are not
   numbered, here or in a README: a number goes stale as soon as a claim is merged or removed. A
   claim is referred to by its name.
@@ -153,8 +155,7 @@ A claim that runs a trusted copy of production's API (`surface/trusted.rs`) also
   in the repository. It splits that share by the role of each file in the layout above:
   the statement (`claims.rs` and `claims/`), the assumptions (`attacker.rs`, `environment/model`
   and the shared hash model) and plumbing (`environment/harness` and `environment/extract`),
-  and, for a claim that runs a trusted copy of production's API, the surface (`surface/`), each
-  a share of all `N` lines. Lines of Rust's core library count as neither, and the trait
+  each a share of all `N` lines. Lines of Rust's core library count as neither, and the trait
   implementations a claim is given are not reached. `verification/coverage/trusted.sh --write`
   writes this line and `--check` fails if it is stale. In this line only, *trusted* means the
   formal modules, not the trusted base above.

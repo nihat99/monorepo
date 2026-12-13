@@ -2,8 +2,9 @@
 //! sends. Every field of these types is the adversary's choice, so they bound what the claims
 //! quantify over and need review. Elements are bytes, or any type the claim reads as bytes (`E`).
 
-use super::surface::{Digest, Family, Location, Proof as Verified};
+use super::super::{Family, Location, proof::Proof as Verified};
 use alloc::vec::Vec;
+use commonware_cryptography::Digest;
 
 /// An opening of one leaf of a peak: the element claimed at the leaf, and the digests of the other
 /// subtrees on its path to the peak, in left-first order.

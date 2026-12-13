@@ -13,12 +13,9 @@ production otherwise. Trusted lines are split by the role of their file (verific
   model       environment/model and the shared hash model: what production does not compute
   harness     environment/harness: plumbing that runs production
   extract     environment/extract: searches whose result the claim checks
-  surface     surface.rs and surface/: a trusted copy of production's API, which the extraction
-              runs in place of production
   other       any other file of a formal module
-The doc line groups them as statement, assumptions (attacker and model), plumbing (harness,
-extract and other) and, when the claim runs any of it, surface, each a share of all the lines the
-claim runs. Lines outside the repository (Rust's core library, which Aeneas extracts
+The doc line groups them as statement, assumptions (attacker and model) and plumbing (harness,
+extract and other), each a share of all the lines the claim runs. Lines outside the repository (Rust's core library, which Aeneas extracts
 from /rustc) count as neither. Lines are counted once per claim, so a loop that Aeneas extracts
 as a function of its own does not count twice.
 
@@ -35,15 +32,12 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MARKER = re.compile(r"^(\s*)/// Depends \d+% on trusted code")
-ROLES = ("statement", "attacker", "model", "harness", "extract", "surface", "other")
+ROLES = ("statement", "attacker", "model", "harness", "extract", "other")
 GROUPS = {
     "statement": ("statement",),
     "assumptions": ("attacker", "model"),
     "plumbing": ("harness", "extract", "other"),
-    "surface": ("surface",),
 }
-# Groups the doc line names only when the claim runs some of their lines.
-OPTIONAL = ("surface",)
 
 
 def is_formal(path):
@@ -64,8 +58,6 @@ def role(path):
         return "harness"
     if rest.startswith("environment/extract"):
         return "extract"
-    if rest == "surface.rs" or rest.startswith("surface/"):
-        return "surface"
     return "other"
 
 
@@ -73,7 +65,12 @@ def repo_path(target, file):
     """The path of `file` from the repository root, or None if it lies outside it."""
     if os.path.isabs(file):
         return None
-    path = os.path.normpath(os.path.join("verification", target, file))
+    # A target extracted from the production crate (production.args) records paths from the
+    # repository root, where Charon runs; the others, from the target's crate.
+    crate = os.path.join("verification", target)
+    if os.path.exists(os.path.join(ROOT, crate, "production.args")):
+        crate = ""
+    path = os.path.normpath(os.path.join(crate, file))
     return None if path.startswith("..") else path
 
 
@@ -129,11 +126,7 @@ def doc_line(indent, lines):
     groups = [sum(lines[r] for r in roles) for roles in GROUPS.values()]
     shares = percents([*groups, lines["production"]])
     total = sum(groups) + lines["production"]
-    split = ", ".join(
-        f"{name} {p}%"
-        for name, p, lines_ in zip(GROUPS, shares, groups)
-        if name not in OPTIONAL or lines_
-    )
+    split = ", ".join(f"{name} {p}%" for name, p in zip(GROUPS, shares))
     return f"{indent}/// Depends {sum(shares[:-1])}% on trusted code ({split}) of {total} lines.\n"
 
 

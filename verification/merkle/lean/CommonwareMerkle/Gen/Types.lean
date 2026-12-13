@@ -2,6 +2,7 @@
 -- [commonware_storage]: type definitions
 module
 public import Aeneas
+public import CommonwareMerkle.Gen.TypesExternal
 public import CommonwareVerification.Prelude
 @[expose] public section
 open Aeneas Aeneas.Std RustM ControlFlow Error
@@ -28,29 +29,319 @@ namespace commonware_storage
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
-/-- Trait declaration: [commonware_storage::formal_hash::Hash]
-    Source: 'src/../../../cryptography/src/formal/environment.rs', lines 8:0-14:1
+/-- Trait declaration: [bytes::buf::buf_impl::Buf]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bytes-1.12.1/src/buf/buf_impl.rs', lines 122:0-122:13
+    Name pattern: [bytes::buf::buf_impl::Buf]
     Visibility: public -/
-structure formal_hash.Hash (Self : Type _) (I : Type _) (Self_Digest : Type _)
-  where
-  hash : Self → I → RustM Self_Digest
+@[rust_trait "bytes::buf::buf_impl::Buf"]
+structure bytes.buf.buf_impl.Buf (Self : Type _) where
+  remaining : Self → RustM Std.Usize
+  chunk : Self → RustM (Slice Std.U8)
+  advance : Self → Std.Usize → RustM Self
 
-/-- [commonware_storage::formal_hash::Collision]
-    Source: 'src/../../../cryptography/src/formal/environment.rs', lines 17:0-22:1
+/-- Trait declaration: [bytes::buf::buf_mut::BufMut]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bytes-1.12.1/src/buf/buf_mut.rs', lines 30:0-30:23
+    Name pattern: [bytes::buf::buf_mut::BufMut]
     Visibility: public -/
-structure formal_hash.Collision (I : Type _) where
-  a : I
-  b : I
+@[rust_trait "bytes::buf::buf_mut::BufMut"]
+structure bytes.buf.buf_mut.BufMut (Self : Type _) where
+  remaining_mut : Self → RustM Std.Usize
+  advance_mut : Self → Std.Usize → RustM Self
+  chunk_mut : Self → RustM (bytes.buf.uninit_slice.UninitSlice ×
+    (bytes.buf.uninit_slice.UninitSlice → Self))
+
+/-- Trait declaration: [commonware_codec::buf::Buf]
+    Source: 'codec/src/buf.rs', lines 28:0-28:25
+    Name pattern: [commonware_codec::buf::Buf]
+    Visibility: public -/
+@[rust_trait "commonware_codec::buf::Buf"
+  (parentClauses := ["bytesbufbuf_implBufInst"])]
+structure commonware_codec.buf.Buf (Self : Type _) where
+  bytesbufbuf_implBufInst : bytes.buf.buf_impl.Buf Self
+
+/-- Trait declaration: [commonware_codec::codec::FixedSize]
+    Source: 'codec/src/codec.rs', lines 16:0-16:19
+    Name pattern: [commonware_codec::codec::FixedSize]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::FixedSize" (consts := ["SIZE"])]
+structure commonware_codec.codec.FixedSize (Self : Type _) where
+  SIZE : RustM Std.Usize
+
+/-- Trait declaration: [commonware_codec::codec::EncodeSize]
+    Source: 'codec/src/codec.rs', lines 38:0-38:20
+    Name pattern: [commonware_codec::codec::EncodeSize]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::EncodeSize"]
+structure commonware_codec.codec.EncodeSize (Self : Type _) where
+  encode_size : Self → RustM Std.Usize
+
+/-- Trait declaration: [commonware_codec::codec::Write]
+    Source: 'codec/src/codec.rs', lines 126:0-126:15
+    Name pattern: [commonware_codec::codec::Write]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::Write"]
+structure commonware_codec.codec.Write (Self : Type _) where
+  write : forall {T1 : Type} (bytesbufbuf_mutBufMutInst :
+    bytes.buf.buf_mut.BufMut T1), Self → T1 → RustM T1
+
+/-- Trait declaration: [commonware_codec::codec::Read]
+    Source: 'codec/src/codec.rs', lines 210:0-210:21
+    Name pattern: [commonware_codec::codec::Read]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::Read"
+  (parentClauses := ["corecloneCloneInst"])]
+structure commonware_codec.codec.Read (Self : Type _) (Self_Cfg : Type _) where
+  corecloneCloneInst : core.clone.Clone Self_Cfg
+  read_cfg : forall {T1 : Type} (bufBufInst : commonware_codec.buf.Buf T1), T1
+    → Self_Cfg → RustM ((core.result.Result Self
+    commonware_codec.error.Error) × T1)
+
+/-- Trait declaration: [commonware_codec::codec::Encode]
+    Source: 'codec/src/codec.rs', lines 288:0-288:36
+    Name pattern: [commonware_codec::codec::Encode]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::Encode"
+  (parentClauses := ["WriteInst", "EncodeSizeInst"])]
+structure commonware_codec.codec.Encode (Self : Type _) where
+  WriteInst : commonware_codec.codec.Write Self
+  EncodeSizeInst : commonware_codec.codec.EncodeSize Self
+
+/-- Trait declaration: [commonware_codec::codec::Decode]
+    Source: 'codec/src/codec.rs', lines 336:0-336:22
+    Name pattern: [commonware_codec::codec::Decode]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::Decode" (parentClauses := ["ReadInst"])]
+structure commonware_codec.codec.Decode (Self : Type _) (Self_Clause0_Cfg :
+  Type _) where
+  ReadInst : commonware_codec.codec.Read Self Self_Clause0_Cfg
+
+/-- Trait declaration: [commonware_codec::codec::Codec]
+    Source: 'codec/src/codec.rs', lines 364:0-364:32
+    Name pattern: [commonware_codec::codec::Codec]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::Codec"
+  (parentClauses := ["EncodeInst", "DecodeInst"])]
+structure commonware_codec.codec.Codec (Self : Type _)
+  (Self_Clause1_Clause0_Cfg : Type _) where
+  EncodeInst : commonware_codec.codec.Encode Self
+  DecodeInst : commonware_codec.codec.Decode Self Self_Clause1_Clause0_Cfg
+
+/-- Trait declaration: [commonware_codec::codec::EncodeFixed]
+    Source: 'codec/src/codec.rs', lines 370:0-370:40
+    Name pattern: [commonware_codec::codec::EncodeFixed]
+    Visibility: public -/
+@[rust_trait "commonware_codec::codec::EncodeFixed"
+  (parentClauses := ["WriteInst", "FixedSizeInst"])]
+structure commonware_codec.codec.EncodeFixed (Self : Type _) where
+  WriteInst : commonware_codec.codec.Write Self
+  FixedSizeInst : commonware_codec.codec.FixedSize Self
+
+/-- Trait declaration: [commonware_utils::sequence::Span]
+    Source: 'utils/src/sequence/mod.rs', lines 26:0-27:82
+    Name pattern: [commonware_utils::sequence::Span]
+    Visibility: public -/
+@[rust_trait "commonware_utils::sequence::Span"
+  (parentClauses := ["corecloneCloneInst", "corecmpOrdInst", "corefmtDebugInst", "corehashHashInst", "corefmtDisplayInst", "commonware_codeccodecCodecSelfTupleInst"])]
+structure commonware_utils.sequence.Span (Self : Type _) where
+  corecloneCloneInst : core.clone.Clone Self
+  corecmpOrdInst : core.cmp.Ord Self
+  corefmtDebugInst : core.fmt.Debug Self
+  corehashHashInst : core.hash.Hash Self
+  corefmtDisplayInst : core.fmt.Display Self
+  commonware_codeccodecCodecSelfTupleInst : commonware_codec.codec.Codec Self
+    Unit
+
+/-- Trait declaration: [commonware_utils::sequence::Array]
+    Source: 'utils/src/sequence/mod.rs', lines 47:0-47:72
+    Name pattern: [commonware_utils::sequence::Array]
+    Visibility: public -/
+@[rust_trait "commonware_utils::sequence::Array"
+  (parentClauses := ["SpanInst", "commonware_codeccodecEncodeFixedInst", "coreconvertAsRefSelfSliceU8Inst", "coreopsderefDerefSelfSliceU8Inst"])]
+structure commonware_utils.sequence.Array (Self : Type _) where
+  SpanInst : commonware_utils.sequence.Span Self
+  commonware_codeccodecEncodeFixedInst : commonware_codec.codec.EncodeFixed
+    Self
+  coreconvertAsRefSelfSliceU8Inst : core.convert.AsRef Self (Slice Std.U8)
+  coreopsderefDerefSelfSliceU8Inst : core.ops.deref.Deref Self (Slice Std.U8)
+
+/-- Trait declaration: [rand_core::TryRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 189:0-189:16
+    Name pattern: [rand_core::TryRng]
+    Visibility: public -/
+@[rust_trait "rand_core::TryRng" (parentClauses := ["coreerrorErrorInst"])]
+structure rand_core.TryRng (Self : Type _) (Self_Error : Type _) where
+  coreerrorErrorInst : core.error.Error Self_Error
+  try_next_u32 : Self → RustM ((core.result.Result Std.U32 Self_Error) ×
+    Self)
+  try_next_u64 : Self → RustM ((core.result.Result Std.U64 Self_Error) ×
+    Self)
+  try_fill_bytes : Self → Slice Std.U8 → RustM ((core.result.Result Unit
+    Self_Error) × Self × (Slice Std.U8))
+
+/-- Trait declaration: [rand_core::TryCryptoRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 249:0-249:30
+    Name pattern: [rand_core::TryCryptoRng]
+    Visibility: public -/
+@[rust_trait "rand_core::TryCryptoRng" (parentClauses := ["TryRngInst"])]
+structure rand_core.TryCryptoRng (Self : Type _) (Self_Clause0_Error : Type _)
+  where
+  TryRngInst : rand_core.TryRng Self Self_Clause0_Error
+
+/-- Trait declaration: [rand_core::Rng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 49:0-49:41
+    Name pattern: [rand_core::Rng]
+    Visibility: public -/
+@[rust_trait "rand_core::Rng" (parentClauses := ["TryRngSelfNeverInst"])]
+structure rand_core.Rng (Self : Type _) where
+  TryRngSelfNeverInst : rand_core.TryRng Self Never
+  next_u32 : Self → RustM (Std.U32 × Self)
+  next_u64 : Self → RustM (Std.U64 × Self)
+  fill_bytes : Self → Slice Std.U8 → RustM (Self × (Slice Std.U8))
+
+/-- Trait declaration: [rand_core::CryptoRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 95:0-95:59
+    Name pattern: [rand_core::CryptoRng]
+    Visibility: public -/
+@[rust_trait "rand_core::CryptoRng"
+  (parentClauses := ["RngInst", "TryCryptoRngInst"])]
+structure rand_core.CryptoRng (Self : Type _) (Self_Clause1_Clause0_Error :
+  Type _) where
+  RngInst : rand_core.Rng Self
+  TryCryptoRngInst : rand_core.TryCryptoRng Self Self_Clause1_Clause0_Error
+
+/-- Trait declaration: [commonware_math::algebra::Random]
+    Source: 'math/src/algebra.rs', lines 439:0-439:16
+    Name pattern: [commonware_math::algebra::Random]
+    Visibility: public -/
+@[rust_trait "commonware_math::algebra::Random"]
+structure commonware_math.algebra.Random (Self : Type _) where
+  random : forall {T1 : Type} (rand_coreCryptoRngPNeverInst :
+    rand_core.CryptoRng T1 Never), T1 → RustM Self
+
+/-- Trait declaration: [commonware_cryptography::Digest]
+    Source: 'cryptography/src/lib.rs', lines 279:4-279:43
+    Name pattern: [commonware_cryptography::Digest]
+    Visibility: public -/
+@[rust_trait "commonware_cryptography::Digest"
+  (parentClauses := ["commonware_utilssequenceArrayInst", "coremarkerCopyInst", "commonware_mathalgebraRandomInst"])
+  (consts := ["EMPTY"])]
+structure commonware_cryptography.Digest (Self : Type _) where
+  EMPTY : RustM Self
+  commonware_utilssequenceArrayInst : commonware_utils.sequence.Array Self
+  coremarkerCopyInst : core.marker.Copy Self
+  commonware_mathalgebraRandomInst : commonware_math.algebra.Random Self
+
+/-- [commonware_runtime::BlobLayout]
+    Source: 'runtime/src/lib.rs', lines 89:4-89:23
+    Name pattern: [commonware_runtime::BlobLayout]
+    Visibility: public -/
+@[discriminant u16, rust_type "commonware_runtime::BlobLayout"]
+inductive commonware_runtime.BlobLayout where
+| V0 : commonware_runtime.BlobLayout
+| V1 : commonware_runtime.BlobLayout
+
+/-- [commonware_runtime::Error]
+    Source: 'runtime/src/lib.rs', lines 175:4-175:18
+    Name pattern: [commonware_runtime::Error]
+    Visibility: public -/
+@[discriminant isize, rust_type "commonware_runtime::Error"]
+inductive commonware_runtime.Error where
+| Exited : commonware_runtime.Error
+| Closed : commonware_runtime.Error
+| Aborted : commonware_runtime.Error
+| Timeout : commonware_runtime.Error
+| BindFailed : commonware_runtime.Error
+| ConnectionFailed : commonware_runtime.Error
+| WriteFailed : commonware_runtime.Error
+| ReadFailed : commonware_runtime.Error
+| SendFailed : commonware_runtime.Error
+| RecvFailed : commonware_runtime.Error
+| ResolveFailed : String → commonware_runtime.Error
+| PartitionNameInvalid : String → commonware_runtime.Error
+| PartitionCreationFailed : String → commonware_runtime.Error
+| PartitionMissing : String → commonware_runtime.Error
+| PartitionCorrupt : String → commonware_runtime.Error
+| BlobAlreadyOpen : String → String → commonware_runtime.Error
+| BlobOpenFailed :
+  String →
+  String →
+  alloc.sync.Arc core.io.error.Error →
+  commonware_runtime.Error
+| BlobMissing : String → String → commonware_runtime.Error
+| BlobResizeFailed :
+  String →
+  String →
+  alloc.sync.Arc core.io.error.Error →
+  commonware_runtime.Error
+| BlobSyncFailed :
+  String →
+  String →
+  alloc.sync.Arc core.io.error.Error →
+  commonware_runtime.Error
+| BlobInsufficientLength : commonware_runtime.Error
+| BlobCorrupt : String → String → String → commonware_runtime.Error
+| BlobLayoutMismatch :
+  core.ops.range.RangeInclusive commonware_runtime.BlobLayout →
+  commonware_runtime.BlobLayout →
+  commonware_runtime.Error
+| BlobVersionMismatch :
+  core.ops.range.RangeInclusive commonware_runtime.BlobVersion →
+  commonware_runtime.BlobVersion →
+  commonware_runtime.Error
+| InvalidChecksum : commonware_runtime.Error
+| OffsetOverflow : commonware_runtime.Error
+| Io : alloc.sync.Arc core.io.error.Error → commonware_runtime.Error
+
+/-- [commonware_storage::metadata::Error]
+    Source: 'storage/src/metadata/mod.rs', lines 76:0-81:1
+    Visibility: public -/
+@[discriminant isize]
+inductive metadata.Error where
+| Runtime : commonware_runtime.Error → metadata.Error
+| Corruption : String → metadata.Error
+
+/-- [commonware_storage::journal::Error]
+    Source: 'storage/src/journal/mod.rs', lines 23:0-77:1
+    Visibility: public -/
+@[discriminant isize]
+inductive journal.Error where
+| Runtime : commonware_runtime.Error → journal.Error
+| Codec : commonware_codec.error.Error → journal.Error
+| Metadata : metadata.Error → journal.Error
+| InvalidBlobName : String → journal.Error
+| InvalidBlobSize : Std.U64 → Std.U64 → journal.Error
+| ItemTooLarge : Std.Usize → journal.Error
+| AlreadyPrunedToSection : Std.U64 → journal.Error
+| SectionOutOfRange : Std.U64 → journal.Error
+| OffsetOverflow : journal.Error
+| ReplayInterrupted : journal.Error
+| ReplayFailed : journal.Error
+| SizeOverflow : journal.Error
+| ItemOutOfRange : Std.U64 → journal.Error
+| ItemPruned : Std.U64 → journal.Error
+| CompressionFailed : journal.Error
+| DecompressionFailed : journal.Error
+| ValueTooLarge : journal.Error
+| Corruption : String → journal.Error
+| OffsetDataMismatch :
+  Std.U64 →
+  Std.U64 →
+  Std.Usize →
+  Std.Usize →
+  journal.Error
+| InvalidConfiguration : String → journal.Error
+| ChecksumMismatch : Std.U32 → Std.U32 → journal.Error
+| EmptyAppend : journal.Error
 
 /-- [commonware_storage::merkle::formal::attacker::PeakOpening]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/attacker.rs', lines 11:0-16:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 12:0-17:1
     Visibility: public -/
 structure merkle.formal.attacker.PeakOpening (D : Type _) where
   element : alloc.vec.Vec Std.U8
   siblings : alloc.vec.Vec D
 
 /-- [commonware_storage::merkle::formal::attacker::Proof]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/attacker.rs', lines 20:0-27:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 21:0-28:1
     Visibility: public -/
 structure merkle.formal.attacker.Proof (D : Type _) where
   leaves : Std.U64
@@ -58,14 +349,14 @@ structure merkle.formal.attacker.Proof (D : Type _) where
   digests : alloc.vec.Vec D
 
 /-- [commonware_storage::merkle::formal::attacker::Opening]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/attacker.rs', lines 31:0-36:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 32:0-37:1
     Visibility: public -/
 structure merkle.formal.attacker.Opening (D : Type _) where
   element : alloc.vec.Vec Std.U8
   proof : merkle.formal.attacker.Proof D
 
 /-- [commonware_storage::merkle::formal::attacker::RangeProof]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/attacker.rs', lines 40:0-47:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 41:0-48:1
     Visibility: public -/
 structure merkle.formal.attacker.RangeProof (D : Type _) (E : Type _) where
   start : Std.U64
@@ -73,19 +364,21 @@ structure merkle.formal.attacker.RangeProof (D : Type _) (E : Type _) where
   proof : merkle.formal.attacker.Proof D
 
 /-- [commonware_storage::merkle::location::Location]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 88:4-88:63 -/
+    Source: 'storage/src/merkle/location.rs', lines 19:0-19:52
+    Visibility: public -/
 def merkle.location.Location (F : Type _) :=
   Std.U64 × core.marker.PhantomData F
 
 /-- [commonware_storage::merkle::proof::Proof]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 232:4-239:5 -/
+    Source: 'storage/src/merkle/proof.rs', lines 63:0-73:1
+    Visibility: public -/
 structure merkle.proof.Proof (F : Type _) (D : Type _) where
   leaves : merkle.location.Location F
   inactive_peaks : Std.Usize
   digests : alloc.vec.Vec D
 
 /-- [commonware_storage::merkle::formal::attacker::RangeInclusion]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/attacker.rs', lines 56:0-63:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 57:0-64:1
     Visibility: public -/
 structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   Type _) where
@@ -94,7 +387,7 @@ structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   elements : alloc.vec.Vec E
 
 /-- [commonware_storage::merkle::formal::attacker::MultiInclusion]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/attacker.rs', lines 72:0-77:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 73:0-78:1
     Visibility: public -/
 structure merkle.formal.attacker.MultiInclusion (F : Type _) (D : Type _) (E :
   Type _) where
@@ -102,7 +395,7 @@ structure merkle.formal.attacker.MultiInclusion (F : Type _) (D : Type _) (E :
   elements : alloc.vec.Vec ((merkle.location.Location F) × E)
 
 /-- [commonware_storage::merkle::formal::attacker::MultiProof]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/attacker.rs', lines 82:0-91:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 83:0-92:1
     Visibility: public -/
 structure merkle.formal.attacker.MultiProof (D : Type _) (E : Type _) where
   locations : alloc.vec.Vec Std.U64
@@ -111,7 +404,7 @@ structure merkle.formal.attacker.MultiProof (D : Type _) (E : Type _) where
   proof : merkle.formal.attacker.Proof D
 
 /-- [commonware_storage::merkle::formal::environment::model::Peak]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/environment/model.rs', lines 21:0-28:1
+    Source: 'storage/src/merkle/formal/environment/model.rs', lines 21:0-28:1
     Visibility: public -/
 structure merkle.formal.environment.model.Peak where
   position : Std.U64
@@ -119,7 +412,7 @@ structure merkle.formal.environment.model.Peak where
   start : Std.U64
 
 /-- [commonware_storage::merkle::formal::claims::inputs::Completeness]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 18:0-25:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 19:0-26:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.Completeness (E : Type _) where
   peak : merkle.formal.environment.model.Peak
@@ -127,7 +420,7 @@ structure merkle.formal.claims.inputs.Completeness (E : Type _) where
   index : Std.U64
 
 /-- [commonware_storage::merkle::formal::claims::inputs::Binding]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 29:0-38:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 30:0-39:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.Binding (D : Type _) where
   peak : merkle.formal.environment.model.Peak
@@ -136,7 +429,7 @@ structure merkle.formal.claims.inputs.Binding (D : Type _) where
   b : merkle.formal.attacker.PeakOpening D
 
 /-- [commonware_storage::merkle::formal::claims::inputs::RootBinding]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 42:0-49:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 43:0-50:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.RootBinding (D : Type _) where
   location : Std.U64
@@ -144,14 +437,14 @@ structure merkle.formal.claims.inputs.RootBinding (D : Type _) where
   b : merkle.formal.attacker.Opening D
 
 /-- [commonware_storage::merkle::formal::claims::inputs::SingleRange]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 54:0-57:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 55:0-58:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.SingleRange (D : Type _) (E : Type _)
   where
   proof : merkle.formal.attacker.RangeProof D E
 
 /-- [commonware_storage::merkle::formal::claims::inputs::RangeBinding]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 61:0-68:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 62:0-69:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.RangeBinding (D : Type _) (E : Type _)
   where
@@ -160,7 +453,7 @@ structure merkle.formal.claims.inputs.RangeBinding (D : Type _) (E : Type _)
   b : merkle.formal.attacker.RangeProof D E
 
 /-- [commonware_storage::merkle::formal::claims::inputs::MultiBinding]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 73:0-84:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 74:0-85:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.MultiBinding (D : Type _) (E : Type _)
   where
@@ -171,7 +464,7 @@ structure merkle.formal.claims.inputs.MultiBinding (D : Type _) (E : Type _)
   index_b : Std.Usize
 
 /-- [commonware_storage::merkle::formal::claims::inputs::VerifyRangeBinding]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 93:0-102:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 94:0-103:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.VerifyRangeBinding (F : Type _) (D :
   Type _) (E : Type _) where
@@ -181,7 +474,7 @@ structure merkle.formal.claims.inputs.VerifyRangeBinding (F : Type _) (D :
   b : merkle.formal.attacker.RangeInclusion F D E
 
 /-- [commonware_storage::merkle::formal::claims::inputs::VerifyMultiBinding]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 111:0-124:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 112:0-125:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.VerifyMultiBinding (F : Type _) (D :
   Type _) (E : Type _) where
@@ -193,7 +486,7 @@ structure merkle.formal.claims.inputs.VerifyMultiBinding (F : Type _) (D :
   index_b : Std.Usize
 
 /-- [commonware_storage::merkle::formal::claims::inputs::MultiCompleteness]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/inputs.rs', lines 130:0-139:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 131:0-140:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.MultiCompleteness (E : Type _) where
   inactive : Std.Usize
@@ -202,7 +495,7 @@ structure merkle.formal.claims.inputs.MultiCompleteness (E : Type _) where
   chosen : alloc.vec.Vec E
 
 /-- [commonware_storage::merkle::formal::claims::terms::Collision]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/claims/terms.rs', lines 23:0-35:1 -/
+    Source: 'storage/src/merkle/formal/claims/terms.rs', lines 23:0-35:1 -/
 @[discriminant isize]
 inductive merkle.formal.claims.terms.Collision (D : Type _) where
 | Leaf : Std.U64 → merkle.formal.claims.terms.Collision D
@@ -224,14 +517,14 @@ inductive merkle.formal.claims.terms.Collision (D : Type _) where
   merkle.formal.claims.terms.Collision D
 
 /-- [commonware_storage::merkle::proof::element::Peak]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/element.rs', lines 55:0-62:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 55:0-62:1 -/
 structure merkle.proof.element.Peak where
   position : Std.U64
   height : Std.U32
   start : Std.U64
 
 /-- Trait declaration: [commonware_storage::merkle::proof::element::Nodes]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/element.rs', lines 23:0-51:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 23:0-51:1 -/
 structure merkle.proof.element.Nodes (Self : Type _) (Self_Digest : Type _)
   where
   coremarkerCopyInst : core.marker.Copy Self_Digest
@@ -246,7 +539,7 @@ structure merkle.proof.element.Nodes (Self : Type _) (Self_Digest : Type _)
     merkle.proof.element.Peak))
 
 /-- [commonware_storage::merkle::proof::element::Layout]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/element.rs', lines 69:0-82:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 69:0-82:1 -/
 structure merkle.proof.element.Layout where
   before : Std.Usize
   after : Std.Usize
@@ -256,7 +549,7 @@ structure merkle.proof.element.Layout where
   to_fold : Std.Usize
 
 /-- [commonware_storage::merkle::proof::range::Inputs]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/range.rs', lines 164:0-173:1 -/
+    Source: 'storage/src/merkle/proof/range.rs', lines 164:0-173:1 -/
 structure merkle.proof.range.Inputs (E : Type _) (D : Type _) where
   start : Std.U64
   «end» : Std.U64
@@ -264,7 +557,7 @@ structure merkle.proof.range.Inputs (E : Type _) (D : Type _) where
   siblings : Slice D
 
 /-- [commonware_storage::merkle::proof::element::Error]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/element.rs', lines 86:0-99:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 86:0-99:1 -/
 @[discriminant isize]
 inductive merkle.proof.element.Error where
 | Outside : merkle.proof.element.Error
@@ -275,7 +568,7 @@ inductive merkle.proof.element.Error where
 | MissingElements : merkle.proof.element.Error
 
 /-- [commonware_storage::merkle::formal::environment::extract::Found]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/environment/extract.rs', lines 40:0-45:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 40:0-45:1 -/
 @[discriminant isize]
 inductive merkle.formal.environment.extract.Found (D : Type _) where
 | Nothing : merkle.formal.environment.extract.Found D
@@ -284,20 +577,20 @@ inductive merkle.formal.environment.extract.Found (D : Type _) where
   merkle.formal.environment.extract.Found D
 
 /-- [commonware_storage::merkle::formal::environment::extract::Both]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/environment/extract.rs', lines 51:0-58:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 51:0-58:1 -/
 structure merkle.formal.environment.extract.Both (D : Type _) where
   a : D
   b : D
   found : merkle.formal.environment.extract.Found D
 
 /-- [commonware_storage::merkle::formal::environment::extract::Pair]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../formal/environment/extract.rs', lines 64:0-69:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 64:0-69:1 -/
 structure merkle.formal.environment.extract.Pair (N : Type _) where
   nodes : N
   b : Slice Std.U8
 
 /-- [commonware_storage::merkle::proof::range::RangeLayout]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/range.rs', lines 27:0-36:1 -/
+    Source: 'storage/src/merkle/proof/range.rs', lines 27:0-36:1 -/
 structure merkle.proof.range.RangeLayout where
   first : Std.Usize
   last : Std.Usize
@@ -305,7 +598,7 @@ structure merkle.proof.range.RangeLayout where
   listed_after : Std.Usize
 
 /-- [commonware_storage::merkle::proof::range::Listed]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/range.rs', lines 123:0-138:1 -/
+    Source: 'storage/src/merkle/proof/range.rs', lines 123:0-138:1 -/
 structure merkle.proof.range.Listed (D : Type _) where
   list : alloc.vec.Vec D
   to_fold : Std.Usize
@@ -315,81 +608,259 @@ structure merkle.proof.range.Listed (D : Type _) where
   head : Std.Usize
 
 /-- [commonware_storage::merkle::proof::multi::Multi]
-    Source: 'src/../../../storage/src/merkle/formal/surface/../../proof/multi.rs', lines 25:0-34:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 25:0-34:1 -/
 structure merkle.proof.multi.Multi (E : Type _) (D : Type _) where
   locations : Slice Std.U64
   elements : Slice E
   positions : Slice Std.U64
   digests : Slice D
 
-/-- [commonware_storage::merkle::position::Position]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 141:4-141:63 -/
-def merkle.position.Position (F : Type _) :=
-  Std.U64 × core.marker.PhantomData F
-
-/-- Trait declaration: [commonware_storage::merkle::Family]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 61:0-80:1 -/
-structure merkle.Family (Self : Type _) where
-  MAX_LEAVES : RustM (merkle.location.Location Self)
-  coremarkerCopyInst : core.marker.Copy Self
-  location_to_position : merkle.location.Location Self → RustM
-    (merkle.position.Position Self)
-  peaks : merkle.position.Position Self → RustM (alloc.vec.Vec
-    ((merkle.position.Position Self) × Std.U32))
-  children : merkle.position.Position Self → Std.U32 → RustM
-    ((merkle.position.Position Self) × (merkle.position.Position Self))
-  multi_proof_positions : merkle.location.Location Self → Slice
-    (merkle.location.Location Self) → RustM (Option (alloc.vec.Vec
-    (merkle.position.Position Self)))
-
 /-- [commonware_storage::merkle::proof::FamilyNodes]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 462:4-465:5 -/
-structure merkle.proof.FamilyNodes (F : Type _) (H : Type _) (Clause1_Digest :
-  Type _) where
+    Source: 'storage/src/merkle/proof.rs', lines 576:0-579:1 -/
+structure merkle.proof.FamilyNodes (F : Type _) (H : Type _) where
   hasher : H
   family : core.marker.PhantomData F
 
-/-- Trait declaration: [commonware_storage::merkle::Digest]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 53:0-53:32 -/
-structure merkle.Digest (Self : Type _) where
+/-- [commonware_storage::merkle::position::Position]
+    Source: 'storage/src/merkle/position.rs', lines 19:0-19:52
+    Visibility: public -/
+def merkle.position.Position (F : Type _) :=
+  Std.U64 × core.marker.PhantomData F
+
+/-- [commonware_storage::merkle::Error]
+    Source: 'storage/src/merkle/mod.rs', lines 331:0-442:1
+    Visibility: public -/
+@[discriminant isize]
+inductive merkle.Error (F : Type _) where
+| NonLeaf : merkle.position.Position F → merkle.Error F
+| PositionOverflow : merkle.position.Position F → merkle.Error F
+| LocationOverflow : merkle.location.Location F → merkle.Error F
+| Empty : merkle.Error F
+| RangeOutOfBounds : merkle.location.Location F → merkle.Error F
+| InvalidSize : Std.U64 → merkle.Error F
+| LeafOutOfBounds : merkle.location.Location F → merkle.Error F
+| DuplicateLocation : merkle.location.Location F → merkle.Error F
+| UnsortedLocation : merkle.location.Location F → merkle.Error F
+| ElementPruned : merkle.position.Position F → merkle.Error F
+| CompressedDigest : merkle.position.Position F → merkle.Error F
+| InvalidPinnedNodes : merkle.Error F
+| StaleBatch :
+  merkle.position.Position F →
+  merkle.position.Position F →
+  merkle.Error F
+| AncestorDropped :
+  merkle.position.Position F →
+  merkle.position.Position F →
+  merkle.Error F
+| InvalidProof : merkle.Error F
+| InvalidInactivePeaks : Std.Usize → Std.Usize → merkle.Error F
+| RootMismatch : merkle.Error F
+| Metadata : metadata.Error → merkle.Error F
+| Journal : journal.Error → merkle.Error F
+| MissingNode : merkle.position.Position F → merkle.Error F
+| DataCorrupted : Str → merkle.Error F
+| BitOutOfBounds : Std.U64 → Std.U64 → merkle.Error F
+
+/-- Trait declaration: [commonware_storage::merkle::Family]
+    Source: 'storage/src/merkle/mod.rs', lines 79:0-202:1
+    Visibility: public -/
+structure merkle.Family (Self : Type _) (Self_peaks_ty : Type _)
+  (Self_nodes_to_pin_ty : Type _) (Self_parent_heights_ty : Type _) where
+  DOMAIN : RustM Std.U8
+  MAX_NODES : RustM (merkle.position.Position Self)
+  MAX_LEAVES : RustM (merkle.location.Location Self)
   coremarkerCopyInst : core.marker.Copy Self
+  corefmtDebugInst : core.fmt.Debug Self
+  coredefaultDefaultInst : core.default.Default Self
+  coreitertraitsiteratorIteratorSelf_peaks_tyPairPositionU32Inst :
+    core.iter.traits.iterator.Iterator Self_peaks_ty ((merkle.position.Position
+    Self) × Std.U32)
+  coreitertraitsiteratorIteratorSelf_nodes_to_pin_tyPositionInst :
+    core.iter.traits.iterator.Iterator Self_nodes_to_pin_ty
+    (merkle.position.Position Self)
+  coreitertraitsiteratorIteratorSelf_parent_heights_tyU32Inst :
+    core.iter.traits.iterator.Iterator Self_parent_heights_ty Std.U32
+  location_to_position : merkle.location.Location Self → RustM
+    (merkle.position.Position Self)
+  position_to_location : merkle.position.Position Self → RustM (Option
+    (merkle.location.Location Self))
+  is_valid_size : merkle.position.Position Self → RustM Bool
+  to_nearest_size : merkle.position.Position Self → RustM
+    (merkle.position.Position Self)
+  peaks : merkle.position.Position Self → RustM Self_peaks_ty
+  inactive_peaks : merkle.location.Location Self → merkle.location.Location
+    Self → RustM Std.Usize
+  nodes_to_pin : merkle.location.Location Self → RustM Self_nodes_to_pin_ty
+  children : merkle.position.Position Self → Std.U32 → RustM
+    ((merkle.position.Position Self) × (merkle.position.Position Self))
+  parent_heights : merkle.location.Location Self → RustM
+    Self_parent_heights_ty
+  subtree_root_position : merkle.location.Location Self → Std.U32 → RustM
+    (merkle.position.Position Self)
+  leftmost_leaf : merkle.position.Position Self → Std.U32 → RustM
+    (merkle.location.Location Self)
+  pos_to_height : merkle.position.Position Self → RustM Std.U32
+  birth_offset : Std.U32 → RustM Std.U64
 
 /-- [commonware_storage::merkle::Bagging]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 45:0-50:1 -/
+    Source: 'storage/src/merkle/mod.rs', lines 48:0-53:1
+    Visibility: public -/
 @[discriminant isize]
 inductive merkle.Bagging where
 | ForwardFold : merkle.Bagging
 | BackwardFold : merkle.Bagging
 
 /-- Trait declaration: [commonware_storage::merkle::hasher::Hasher]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 169:4-207:5 -/
+    Source: 'storage/src/merkle/hasher.rs', lines 12:0-170:1
+    Visibility: public -/
 structure merkle.hasher.Hasher (Self : Type _) (F : Type _) (Self_Digest :
-  Type _) where
-  FamilyInst : merkle.Family F
-  DigestInst : merkle.Digest Self_Digest
+  Type _) (Self_Clause3_peaks_ty : Type _) (Self_Clause3_nodes_to_pin_ty :
+  Type _) (Self_Clause3_parent_heights_ty : Type _) where
+  corecloneCloneInst : core.clone.Clone Self
+  FamilyInst : merkle.Family F Self_Clause3_peaks_ty
+    Self_Clause3_nodes_to_pin_ty Self_Clause3_parent_heights_ty
+  commonware_cryptographyDigestInst : commonware_cryptography.Digest
+    Self_Digest
+  hash : Self → Slice (Slice Std.U8) → RustM Self_Digest
   root_bagging : Self → RustM merkle.Bagging
   node_digest : Self → merkle.position.Position F → Self_Digest →
     Self_Digest → RustM Self_Digest
+  node_digest_pair : Self → Array ((merkle.position.Position F) ×
+    Self_Digest × Self_Digest) 2#usize → RustM (Self_Digest × Self_Digest)
   leaf_digest : Self → merkle.position.Position F → Slice Std.U8 → RustM
     Self_Digest
+  digest : Self → Slice Std.U8 → RustM Self_Digest
   fold : Self → Self_Digest → Self_Digest → RustM Self_Digest
-  root : Self → merkle.location.Location F → Std.Usize → Slice
-    Self_Digest → RustM (Option Self_Digest)
+  root : forall {I : Type} {Clause0_IntoIter : Type}
+    (coreitertraitscollectIntoIteratorPSharedPPInst :
+    core.iter.traits.collect.IntoIterator I Self_Digest Clause0_IntoIter)
+    (coreitertraitsexact_sizeExactSizeIteratorPSharedPInst :
+    core.iter.traits.exact_size.ExactSizeIterator Clause0_IntoIter Self_Digest)
+    (coreitertraitsdouble_endedDoubleEndedIteratorPSharedPInst :
+    core.iter.traits.double_ended.DoubleEndedIterator Clause0_IntoIter
+    Self_Digest), Self → merkle.location.Location F → Std.Usize → I →
+    RustM (core.result.Result Self_Digest (merkle.Error F))
+  root_with_folded_peaks : forall {I : Type} {Clause0_IntoIter : Type}
+    (coreitertraitscollectIntoIteratorPSharedPPInst :
+    core.iter.traits.collect.IntoIterator I Self_Digest Clause0_IntoIter)
+    (coreitertraitsdouble_endedDoubleEndedIteratorPSharedPInst :
+    core.iter.traits.double_ended.DoubleEndedIterator Clause0_IntoIter
+    Self_Digest), Self → merkle.location.Location F → Std.Usize →
+    Std.Usize → I → RustM (Option Self_Digest)
   root_from_folded_peaks : Self → merkle.location.Location F → Std.Usize
     → Self_Digest → RustM Self_Digest
 
-/-- [commonware_storage::merkle::Error]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 58:0-58:24 -/
-@[reducible]
-def merkle.Error := Unit
+/-- [commonware_storage::merkle::proof::ReconstructionError]
+    Source: 'storage/src/merkle/proof.rs', lines 23:0-38:1
+    Visibility: public -/
+@[discriminant isize]
+inductive merkle.proof.ReconstructionError where
+| InvalidProof : merkle.proof.ReconstructionError
+| MissingDigests : merkle.proof.ReconstructionError
+| ExtraDigests : merkle.proof.ReconstructionError
+| InvalidStartLoc : merkle.proof.ReconstructionError
+| InvalidEndLoc : merkle.proof.ReconstructionError
+| MissingElements : merkle.proof.ReconstructionError
+| InvalidSize : merkle.proof.ReconstructionError
 
-/-- [commonware_storage::merkle::proof::Element]
-    Source: 'src/../../../storage/src/merkle/formal/surface/trusted.rs', lines 389:4-389:33 -/
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::reconstruct_root_inner::{closure}]
+    Source: 'storage/src/merkle/proof.rs', lines 557:25-557:79 -/
 @[reducible]
-def merkle.proof.Element := Slice Std.U8
+def merkle.proof.Proof.reconstruct_root_inner.closure (F : Type _) (D : Type _)
+  (H : Type _) (E : Type _) (T4 : Type _) (Clause0_peaks_ty : Type _)
+  (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty : Type _)
+  (Clause4_IntoIter : Type _) :=
+Unit
+
+/-- [commonware_storage::merkle::proof::multi_proof_positions::{closure#1}]
+    Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/
+@[reducible]
+def merkle.proof.multi_proof_positions.closure_1 (F : Type _) (Clause0_peaks_ty
+  : Type _) (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty :
+  Type _) :=
+  merkle.location.Location F
+
+/-- [commonware_storage::merkle::proof::multi_proof_positions::{closure}]
+    Source: 'storage/src/merkle/proof.rs', lines 1178:23-1186:5 -/
+@[reducible]
+def merkle.proof.multi_proof_positions.closure (F : Type _) (Clause0_peaks_ty :
+  Type _) (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty :
+  Type _) :=
+  merkle.location.Location F
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Subtree<F>}::collect_multi_siblings::{closure}]
+    Source: 'storage/src/merkle/proof.rs', lines 719:57-719:86 -/
+@[reducible]
+def merkle.proof.Subtree.collect_multi_siblings.closure (F : Type _)
+  (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
+  (Clause0_parent_heights_ty : Type _) :=
+  merkle.location.Location F
+
+/-- [commonware_storage::merkle::proof::Subtree]
+    Source: 'storage/src/merkle/proof.rs', lines 644:0-649:1 -/
+structure merkle.proof.Subtree (F : Type _) where
+  pos : merkle.position.Position F
+  height : Std.U32
+  leaf_start : merkle.location.Location F
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::multi_inputs::{closure#3}]
+    Source: 'storage/src/merkle/proof.rs', lines 260:17-260:48 -/
+@[reducible]
+def merkle.proof.Proof.multi_inputs.closure_3 (F : Type _) (D : Type _) (E :
+  Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
+  (Clause0_parent_heights_ty : Type _) :=
+Unit
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::multi_inputs::{closure#2}]
+    Source: 'storage/src/merkle/proof.rs', lines 257:55-257:66 -/
+@[reducible]
+def merkle.proof.Proof.multi_inputs.closure_2 (F : Type _) (D : Type _) (E :
+  Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
+  (Clause0_parent_heights_ty : Type _) :=
+Unit
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::multi_inputs::{closure#1}]
+    Source: 'storage/src/merkle/proof.rs', lines 256:55-256:66 -/
+@[reducible]
+def merkle.proof.Proof.multi_inputs.closure_1 (F : Type _) (D : Type _) (E :
+  Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
+  (Clause0_parent_heights_ty : Type _) :=
+Unit
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::multi_inputs::{closure}]
+    Source: 'storage/src/merkle/proof.rs', lines 249:52-249:67 -/
+@[reducible]
+def merkle.proof.Proof.multi_inputs.closure (F : Type _) (D : Type _) (E :
+  Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
+  (Clause0_parent_heights_ty : Type _) :=
+Unit
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::verify_multi_inclusion::{closure}]
+    Source: 'storage/src/merkle/proof.rs', lines 233:21-233:59 -/
+@[reducible]
+def merkle.proof.Proof.verify_multi_inclusion.closure (F : Type _) (D : Type _)
+  (H : Type _) (E : Type _) (Clause0_peaks_ty : Type _)
+  (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty : Type _) :=
+  D
+
+/-- [commonware_storage::merkle::Family::nodes_to_pin::{closure#1}]
+    Source: 'storage/src/merkle/mod.rs', lines 154:17-154:31 -/
+@[reducible]
+def merkle.Family.nodes_to_pin.closure_1 (Self : Type _) (Clause0_peaks_ty :
+  Type _) (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty :
+  Type _) :=
+Unit
+
+/-- [commonware_storage::merkle::Family::nodes_to_pin::{closure}]
+    Source: 'storage/src/merkle/mod.rs', lines 153:20-153:52 -/
+@[reducible]
+def merkle.Family.nodes_to_pin.closure (Self : Type _) (Clause0_peaks_ty :
+  Type _) (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty :
+  Type _) :=
+  merkle.position.Position Self
 
 /-- [commonware_storage::qmdb::operation::frame::Keyless]
-    Source: 'src/../../../storage/src/qmdb/operation/frame.rs', lines 52:0-57:1
+    Source: 'storage/src/qmdb/operation/frame.rs', lines 52:0-57:1
     Visibility: public -/
 @[discriminant isize]
 inductive qmdb.operation.frame.Keyless (V : Type _) (L : Type _) where
@@ -397,7 +868,7 @@ inductive qmdb.operation.frame.Keyless (V : Type _) (L : Type _) where
 | Commit : Option V → L → qmdb.operation.frame.Keyless V L
 
 /-- [commonware_storage::qmdb::formal::attacker::OperationProof]
-    Source: 'src/../../../storage/src/qmdb/formal/attacker.rs', lines 10:0-15:1
+    Source: 'storage/src/qmdb/formal/attacker.rs', lines 10:0-15:1
     Visibility: public -/
 structure qmdb.formal.attacker.OperationProof (D : Type _) where
   operation : qmdb.operation.frame.Keyless (alloc.vec.Vec Std.U8)
@@ -405,7 +876,7 @@ structure qmdb.formal.attacker.OperationProof (D : Type _) where
   proof : merkle.formal.attacker.Proof D
 
 /-- [commonware_storage::qmdb::formal::attacker::LocatedProof]
-    Source: 'src/../../../storage/src/qmdb/formal/attacker.rs', lines 20:0-27:1
+    Source: 'storage/src/qmdb/formal/attacker.rs', lines 20:0-27:1
     Visibility: public -/
 structure qmdb.formal.attacker.LocatedProof (D : Type _) where
   location : Std.U64
@@ -414,7 +885,7 @@ structure qmdb.formal.attacker.LocatedProof (D : Type _) where
   proof : merkle.formal.attacker.Proof D
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::VariableInjective]
-    Source: 'src/../../../storage/src/qmdb/formal/claims/inputs.rs', lines 17:0-22:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 17:0-22:1
     Visibility: public -/
 structure qmdb.formal.claims.inputs.VariableInjective where
   a : qmdb.operation.frame.Keyless (alloc.vec.Vec Std.U8) (alloc.vec.Vec
@@ -423,7 +894,7 @@ structure qmdb.formal.claims.inputs.VariableInjective where
     Std.U8)
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::FixedInjective]
-    Source: 'src/../../../storage/src/qmdb/formal/claims/inputs.rs', lines 26:0-33:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 26:0-33:1
     Visibility: public -/
 structure qmdb.formal.claims.inputs.FixedInjective where
   value_size : Std.Usize
@@ -433,7 +904,7 @@ structure qmdb.formal.claims.inputs.FixedInjective where
     Std.U8)
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::ValueBinding]
-    Source: 'src/../../../storage/src/qmdb/formal/claims/inputs.rs', lines 37:0-44:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 37:0-44:1
     Visibility: public -/
 structure qmdb.formal.claims.inputs.ValueBinding (D : Type _) where
   location : Std.U64
@@ -441,26 +912,26 @@ structure qmdb.formal.claims.inputs.ValueBinding (D : Type _) where
   b : qmdb.formal.attacker.OperationProof D
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::CommitBinding]
-    Source: 'src/../../../storage/src/qmdb/formal/claims/inputs.rs', lines 48:0-53:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 48:0-53:1
     Visibility: public -/
 structure qmdb.formal.claims.inputs.CommitBinding (D : Type _) where
   a : qmdb.formal.attacker.LocatedProof D
   b : qmdb.formal.attacker.LocatedProof D
 
 /-- Trait declaration: [commonware_storage::qmdb::operation::frame::Sink]
-    Source: 'src/../../../storage/src/qmdb/operation/frame.rs', lines 36:0-42:1 -/
+    Source: 'storage/src/qmdb/operation/frame.rs', lines 36:0-42:1 -/
 structure qmdb.operation.frame.Sink (Self : Type _) where
   put_u8 : Self → Std.U8 → RustM Self
   put_zeros : Self → Std.Usize → RustM Self
 
 /-- Trait declaration: [commonware_storage::qmdb::operation::frame::Part]
-    Source: 'src/../../../storage/src/qmdb/operation/frame.rs', lines 45:0-48:1 -/
+    Source: 'storage/src/qmdb/operation/frame.rs', lines 45:0-48:1 -/
 structure qmdb.operation.frame.Part (Self : Type _) (S : Type _) where
   SinkInst : qmdb.operation.frame.Sink S
   write_to : Self → S → RustM S
 
 /-- [commonware_storage::qmdb::formal::environment::harness::ByteSink]
-    Source: 'src/../../../storage/src/qmdb/formal/environment/harness.rs', lines 10:0-13:1 -/
+    Source: 'storage/src/qmdb/formal/environment/harness.rs', lines 10:0-13:1 -/
 structure qmdb.formal.environment.harness.ByteSink where
   bytes : alloc.vec.Vec Std.U8
 

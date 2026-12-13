@@ -2,27 +2,25 @@
 //! target. `Claim` and `check` run any claim on production's nodes and hasher; the builders turn
 //! production's proofs and honest structures into the claims' inputs; `check_range_verifier` and
 //! `check_multi_verifier` compare production's verifiers with the reconstructions the claims are
-//! about and with the trusted copy of the verifiers in `surface::trusted`, which the extraction
-//! runs in their place. This glue is not extracted or proved.
+//! about. This glue is not extracted or proved.
 
 use super::{
     attacker,
     claims::{self, inputs},
     environment::model,
-    surface::trusted,
 };
 use crate::merkle::{
-    Bagging, Family, Location, Position,
+    Family, Location, Position,
     hasher::Hasher,
     proof::{
         FamilyNodes, Proof,
+        element::Nodes as _,
         multi::{Multi, multi_root},
         range::{Inputs, range_root},
     },
 };
 use alloc::{vec, vec::Vec};
 use commonware_cryptography::Digest;
-use core::marker::PhantomData;
 
 /// A claim of `super::claims` with its input, for elements of bytes, the family `F` and digests `D`.
 #[cfg_attr(
@@ -300,9 +298,9 @@ pub fn range_claims<F: Family, H: Hasher<F>>(
 
 /// Compare production's `verify_range_inclusion` with the `range_root` that Lean proves the
 /// claims about: it accepts `elements` from location `start` with `proof` under `root` exactly
-/// when `range_root` gives `root` for them, compared by bytes. The trusted copy of the verifier
-/// must give the same verdict, and so must both `verify_element_inclusion` for one element.
-/// Returns production's verdict, or `None` if any two disagree.
+/// when `range_root` gives `root` for them, compared by bytes, and so must
+/// `verify_element_inclusion` for one element. Returns production's verdict, or `None` if any
+/// two disagree.
 pub fn check_range_verifier<F: Family, H: Hasher<F>>(
     hasher: &H,
     root: &H::Digest,
@@ -324,14 +322,9 @@ pub fn check_range_verifier<F: Family, H: Hasher<F>>(
         false,
         &mut unused,
     );
-    let copy = trusted_proof(proof);
-    let trusted_hasher = TrustedHasher::<F, H>(hasher, PhantomData);
-    let trusted_start = trusted::Location::new(start);
-    let mut agree = accepted == copy.verify_range_inclusion(&trusted_hasher, trusted_start, elements, root);
+    let mut agree = true;
     if let [element] = elements {
         agree &= accepted == proof.verify_element_inclusion(hasher, Location::new(start), element, root);
-        agree &= accepted
-            == copy.verify_element_inclusion(&trusted_hasher, trusted_start, element, root);
     }
     (agree && accepted == reconstructed.is_ok_and(|r| crate::formal_hash::same(&r, root)))
         .then_some(accepted)
@@ -398,8 +391,9 @@ fn pairs<F: Family>(locations: &[u64], elements: &[Vec<u8>]) -> Vec<(Location<F>
 /// `multi_root` gives `root` over the digest positions that
 /// `super::super::multi_proof_positions` reads for `locations`. `locations` and `elements` are
 /// the adversary's, so they may repeat, descend or differ in length; the proof's digests are not
-/// checked against the positions here. The trusted copy of the verifier must give production's
-/// verdict. Returns `false` if any two disagree.
+/// checked against the positions here. Production's family must also keep its promise of at most
+/// `MAX_PINNED_NODES` peaks at the proof's leaf count, which `claims::verify_multi_binding`
+/// assumes. Returns `false` if either fails.
 pub fn check_multi_verifier<F: Family, H: Hasher<F>>(
     hasher: &H,
     locations: &[u64],
@@ -419,18 +413,7 @@ pub fn check_multi_verifier<F: Family, H: Hasher<F>>(
         .zip(elements)
         .collect();
     let accepted = proof.verify_multi_inclusion(hasher, &pairs, root);
-    let copied: Vec<(trusted::Location<TrustedFamily<F>>, &Vec<u8>)> = locations
-        .iter()
-        .map(|l| trusted::Location::new(*l))
-        .zip(elements)
-        .collect();
-    if accepted
-        != trusted_proof(proof).verify_multi_inclusion(
-            &TrustedHasher::<F, H>(hasher, PhantomData),
-            &copied,
-            root,
-        )
-    {
+    if proof.leaves.is_valid() && nodes.peaks(*proof.leaves).is_none() {
         return false;
     }
     let expected = positions.is_some_and(|positions| {
@@ -499,114 +482,4 @@ pub fn multi_completeness_applies<F: Family, H: Hasher<F>>(
     let (mut sorted_positions, mut sorted_digests) = (Vec::new(), Vec::new());
     model::sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
     !claims::terms::descends(&sorted_positions, 0)
-}
-
-/// Production's family `F`, as the trusted copy of the verifiers takes a family.
-pub struct TrustedFamily<F>(PhantomData<F>);
-
-impl<F> Clone for TrustedFamily<F> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<F> Copy for TrustedFamily<F> {}
-
-impl<F: Family> trusted::Family for TrustedFamily<F> {
-    const MAX_LEAVES: trusted::Location<Self> = trusted::Location::new(F::MAX_LEAVES.as_u64());
-
-    fn location_to_position(loc: trusted::Location<Self>) -> trusted::Position<Self> {
-        trusted::Position::new(*F::location_to_position(Location::new(loc.as_u64())))
-    }
-
-    fn peaks(size: trusted::Position<Self>) -> Vec<(trusted::Position<Self>, u32)> {
-        F::peaks(Position::new(size.as_u64()))
-            .map(|(position, height)| (trusted::Position::new(*position), height))
-            .collect()
-    }
-
-    fn children(
-        pos: trusted::Position<Self>,
-        height: u32,
-    ) -> (trusted::Position<Self>, trusted::Position<Self>) {
-        let (left, right) = F::children(Position::new(pos.as_u64()), height);
-        (trusted::Position::new(*left), trusted::Position::new(*right))
-    }
-
-    fn multi_proof_positions(
-        leaves: trusted::Location<Self>,
-        locations: &[trusted::Location<Self>],
-    ) -> Option<Vec<trusted::Position<Self>>> {
-        let locations: Vec<Location<F>> =
-            locations.iter().map(|l| Location::new(l.as_u64())).collect();
-        super::super::multi_proof_positions(Location::new(leaves.as_u64()), &locations)
-            .ok()
-            .map(|positions| positions.iter().map(|p| trusted::Position::new(**p)).collect())
-    }
-}
-
-/// Production's hasher `H` of family `F`, as the trusted copy of the verifiers takes a hasher.
-pub struct TrustedHasher<'a, F, H>(&'a H, PhantomData<F>);
-
-impl<F: Family, H: Hasher<F>> trusted::hasher::Hasher<TrustedFamily<F>> for TrustedHasher<'_, F, H> {
-    type Digest = H::Digest;
-
-    fn root_bagging(&self) -> trusted::Bagging {
-        match self.0.root_bagging() {
-            Bagging::ForwardFold => trusted::Bagging::ForwardFold,
-            Bagging::BackwardFold => trusted::Bagging::BackwardFold,
-        }
-    }
-
-    fn node_digest(
-        &self,
-        pos: trusted::Position<TrustedFamily<F>>,
-        left: &H::Digest,
-        right: &H::Digest,
-    ) -> H::Digest {
-        self.0.node_digest(Position::new(pos.as_u64()), left, right)
-    }
-
-    fn leaf_digest(&self, pos: trusted::Position<TrustedFamily<F>>, element: &[u8]) -> H::Digest {
-        self.0.leaf_digest(Position::new(pos.as_u64()), element)
-    }
-
-    fn fold(&self, acc: &H::Digest, peak: &H::Digest) -> H::Digest {
-        self.0.fold(acc, peak)
-    }
-
-    fn root(
-        &self,
-        leaves: trusted::Location<TrustedFamily<F>>,
-        inactive_peaks: usize,
-        peak_digests: &[H::Digest],
-    ) -> Option<H::Digest> {
-        self.0
-            .root(Location::new(leaves.as_u64()), inactive_peaks, peak_digests)
-            .ok()
-    }
-
-    fn root_from_folded_peaks(
-        &self,
-        leaves: trusted::Location<TrustedFamily<F>>,
-        committed_inactive_peaks: usize,
-        folded_peaks: &H::Digest,
-    ) -> H::Digest {
-        self.0.root_from_folded_peaks(
-            Location::new(leaves.as_u64()),
-            committed_inactive_peaks,
-            folded_peaks,
-        )
-    }
-}
-
-/// `proof`, as the trusted copy of the verifiers takes a proof.
-fn trusted_proof<F: Family, D: Digest>(
-    proof: &Proof<F, D>,
-) -> trusted::proof::Proof<TrustedFamily<F>, D> {
-    trusted::proof::Proof {
-        leaves: trusted::Location::new(*proof.leaves),
-        inactive_peaks: proof.inactive_peaks,
-        digests: proof.digests.clone(),
-    }
 }

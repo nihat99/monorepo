@@ -6,7 +6,7 @@ defaultTargets = ["CommonwareMerkle"]
 [[require]]
 name = "aeneas"
 git = { url = "https://github.com/vicsn/aeneas", subDir = "backends/lean" }
-rev = "3493e231786ab28a82e13b3d35b3baaef1c6d5f4"
+rev = "37d5f6933cff797a80ebc93235106574d6f0cc77"
 
 # The claim check, the result-monad prelude and shared lemmas (verification/lean).
 [[require]]

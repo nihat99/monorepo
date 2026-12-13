@@ -36,7 +36,7 @@ fn multi_completeness_holds_on_mmb() {
     multi_completeness_holds::<mmb::Family>();
 }
 
-/// Production's verifiers and the trusted copy the extraction runs give the same verdicts on honest
+/// Production's verifiers give the verdicts of the reconstructions the claims are about on honest
 /// and altered single-element, range and multi-proofs, and the claims about the verifiers hold on
 /// them, under both baggings.
 fn verifiers_agree<F: Family>() {

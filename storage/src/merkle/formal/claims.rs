@@ -9,17 +9,20 @@ pub(crate) mod inputs;
 pub(crate) mod terms;
 
 use super::{
-    super::proof::{
-        element::{Error, Nodes, opened_peaks, root_digest},
-        multi::{Multi, multi_root},
-        range::{Inputs, range_root, rebuild},
+    super::{
+        Family, Location,
+        hasher::Hasher,
+        proof::{
+            FamilyNodes,
+            element::{Error, Nodes, opened_peaks, root_digest},
+            multi::{Multi, multi_root},
+            range::{Inputs, range_root, rebuild},
+        },
     },
     environment::{
         extract::{extract, extract_multi, extract_range, extract_root},
-        harness::multi_inputs,
         model::{siblings, sort_nodes},
     },
-    surface::{FamilyNodes, Family, Hasher, Location},
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
@@ -37,7 +40,7 @@ use terms::{descends, fills, is_collision, one_peak, selects};
 /// would satisfy every binding claim. The hypothesis holds for every peak of an honest structure,
 /// and the claim pins the digest, not only acceptance: a `reconstruct` that put a sibling on the
 /// wrong side would yield another digest than `rebuild`.
-/// Depends 40% on trusted code (statement 20%, assumptions 20%, plumbing 0%) of 275 lines.
+/// Depends 39% on trusted code (statement 20%, assumptions 19%, plumbing 0%) of 273 lines.
 pub(crate) fn completeness<N: Nodes, E: AsRef<[u8]>>(
     nodes: &N,
     input: &inputs::Completeness<E>,
@@ -88,7 +91,7 @@ where
 /// leaf of a peak to two elements, the step that `root_binding` extends to the root. The digests of
 /// the openings are arbitrary, and a `reconstruct` that left an input out of a hash would let two
 /// openings agree with no collision.
-/// Depends 69% on trusted code (statement 22%, assumptions 2%, plumbing 45%) of 309 lines.
+/// Depends 69% on trusted code (statement 23%, assumptions 1%, plumbing 45%) of 305 lines.
 pub(crate) fn binding<N: Nodes>(nodes: &N, input: &inputs::Binding<N::Digest>) -> bool
 where
     N::Digest: AsRef<[u8]>,
@@ -133,7 +136,7 @@ where
 /// carries it to production's verifier, and `value_binding` and `commit_binding` build on it. The
 /// sizes are the adversary's, so a `root_digest` that did not commit the leaf count and inactive
 /// peaks would break it.
-/// Depends 44% on trusted code (statement 13%, assumptions 1%, plumbing 30%) of 486 lines.
+/// Depends 43% on trusted code (statement 13%, assumptions 0%, plumbing 30%) of 482 lines.
 pub(crate) fn root_binding<N: Nodes>(nodes: &N, input: &inputs::RootBinding<N::Digest>) -> bool
 where
     N::Digest: AsRef<[u8]>,
@@ -181,7 +184,7 @@ where
 /// those claims would be about code that does not ship. It equates the roots of two different
 /// reconstructions, so a `range.rs` that read the digests in another order or bagged the peaks
 /// differently would break it, and every honest one-element proof meets its hypothesis.
-/// Depends 7% on trusted code (statement 6%, assumptions 1%, plumbing 0%) of 593 lines.
+/// Depends 7% on trusted code (statement 7%, assumptions 0%, plumbing 0%) of 591 lines.
 pub(crate) fn single_range<N: Nodes, E: AsRef<[u8]>>(
     nodes: &N,
     input: &inputs::SingleRange<N::Digest, E>,
@@ -231,7 +234,7 @@ where
 /// root, against `verify_range_inclusion` itself. The ranges may start and end anywhere, so the
 /// location may sit in different peaks of different layouts, and a `range_root` that did not tie
 /// each element to its position would break it.
-/// Depends 47% on trusted code (statement 10%, assumptions 0%, plumbing 37%) of 1044 lines.
+/// Depends 47% on trusted code (statement 10%, assumptions 0%, plumbing 37%) of 1040 lines.
 pub(crate) fn range_binding<N: Nodes, E: AsRef<[u8]>>(
     nodes: &N,
     input: &inputs::RangeBinding<N::Digest, E>,
@@ -321,7 +324,7 @@ where
 /// location through `verify_multi_inclusion`, including one proof that lists a location twice with
 /// two elements (take `input.a` and `input.b` to be the same proof). The positions are the
 /// adversary's, so a `multi_root` that trusted them to place an element would break it.
-/// Depends 46% on trusted code (statement 11%, assumptions 1%, plumbing 34%) of 908 lines.
+/// Depends 45% on trusted code (statement 11%, assumptions 0%, plumbing 34%) of 904 lines.
 pub(crate) fn multi_binding<N: Nodes, E: AsRef<[u8]>>(
     nodes: &N,
     input: &inputs::MultiBinding<N::Digest, E>,
@@ -408,14 +411,11 @@ where
 /// verifier accepts only what `range_root` reconstructs to the root, with the leaf count,
 /// inactive peaks, start and elements the caller gave: a verifier that skipped `range_root`,
 /// passed it other arguments or ignored its error would break it.
-/// Depends 56% on trusted code (statement 10%, assumptions 1%, plumbing 31%, surface 14%) of 1242 lines.
+/// Depends 39% on trusted code (statement 9%, assumptions 0%, plumbing 30%) of 1284 lines.
 pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::VerifyRangeBinding<F, H::Digest, E>,
-) -> bool
-where
-    H::Digest: PartialEq + AsRef<[u8]>,
-{
+) -> bool {
     let root = &input.root;
     let location = input.location;
     let pa = &input.a.proof;
@@ -514,22 +514,22 @@ where
 /// give different elements there and that production's public `Proof::verify_multi_inclusion`
 /// accepts against the same `input.root` with the hasher `hasher` yield a collision in the hash,
 /// unless `D`'s `==` accepts as `input.root` two reconstructed roots whose bytes differ. The
-/// elements are compared as `E`'s `clone` copies them, which is what the verifier reads. Both
+/// elements are compared as `E`'s `as_ref` reads them, which is what the verifier reads. Both
 /// proofs are the adversary's, including the selected locations, the leaf counts, the inactive
 /// peaks and the root, and so are the indices; the positions of the digests are those that
-/// `multi_proof_positions` gives, for every function of the family that gives them.
+/// production's `multi_proof_positions` gives. The claim speaks of every family that keeps
+/// `Family`'s promise of at most `MAX_PINNED_NODES` peaks at the leaf counts of the proofs, as
+/// `FamilyNodes::peaks` checks; at other leaf counts `multi_proof_positions` may panic on a
+/// family that breaks it.
 /// `multi_binding` states the same of `multi_root` over positions the adversary picks; this claim
 /// also says that the public verifier accepts only what `multi_root` reconstructs to the root from
 /// the elements, leaf count and inactive peaks the caller gave: a verifier that skipped
 /// `multi_root` or passed it other arguments would break it.
-/// Depends 57% on trusted code (statement 9%, assumptions 1%, plumbing 31%, surface 16%) of 1151 lines.
-pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]> + Clone>(
+/// Depends 35% on trusted code (statement 9%, assumptions 0%, plumbing 26%) of 1205 lines.
+pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::VerifyMultiBinding<F, H::Digest, E>,
-) -> bool
-where
-    H::Digest: PartialEq + AsRef<[u8]>,
-{
+) -> bool {
     let root = &input.root;
     let location = input.location;
     let pa = &input.a.proof;
@@ -538,11 +538,12 @@ where
     let pb = &input.b.proof;
     let eb: &[(Location<F>, E)] = &input.b.elements;
     let kb = input.index_b;
-    // Slices of `usize::MAX` entries cannot exist.
+    // Slices of `usize::MAX` entries cannot exist, and a multi-proof of `n` elements can read up
+    // to `63 * n + 64` positions, which do not fit in memory for `n >= usize::MAX / 64`.
     if pa.digests.len() == usize::MAX
         || pb.digests.len() == usize::MAX
-        || ea.len() == usize::MAX
-        || eb.len() == usize::MAX
+        || ea.len() >= usize::MAX / 64
+        || eb.len() >= usize::MAX / 64
     {
         return true;
     }
@@ -552,24 +553,28 @@ where
     if ea[ka].0.as_u64() != location || eb[kb].0.as_u64() != location {
         return true;
     }
+    let nodes = FamilyNodes::new(hasher);
+    // The family keeps its promise at both leaf counts, or one is not a valid leaf count.
+    if nodes.peaks(pa.leaves.as_u64()).is_none() || nodes.peaks(pb.leaves.as_u64()).is_none() {
+        return true;
+    }
     if !pa.verify_multi_inclusion(hasher, ea, root) || !pb.verify_multi_inclusion(hasher, eb, root)
     {
         return true;
     }
-    let (la, xa, qa) = match multi_inputs(pa.leaves, ea) {
+    let (la, xa, qa) = match pa.multi_inputs(ea) {
         Some(inputs) => inputs,
         None => return false,
     };
-    let (lb, xb, qb) = match multi_inputs(pb.leaves, eb) {
+    let (lb, xb, qb) = match pb.multi_inputs(eb) {
         Some(inputs) => inputs,
         None => return false,
     };
-    let a = xa[ka].as_ref();
-    let b = xb[kb].as_ref();
+    let a = xa[ka];
+    let b = xb[kb];
     if bytes_eq(a, b) {
         return true;
     }
-    let nodes = FamilyNodes::new(hasher);
     let (na, ia) = (pa.leaves.as_u64(), pa.inactive_peaks);
     let (nb, ib) = (pb.leaves.as_u64(), pb.inactive_peaks);
     let inputs_a = Multi {
@@ -628,7 +633,7 @@ where
 /// Without it, a `multi_root` that rejects every proof would satisfy `multi_binding`. The
 /// hypotheses hold on production's MMR and MMB, which the fuzzer asserts with
 /// `multi_completeness_applies`, and the claim pins the root to the one `range_root` gives.
-/// Depends 16% on trusted code (statement 12%, assumptions 4%, plumbing 0%) of 718 lines.
+/// Depends 15% on trusted code (statement 12%, assumptions 3%, plumbing 0%) of 714 lines.
 pub(crate) fn multi_completeness<N: Nodes, E: AsRef<[u8]>>(
     nodes: &N,
     input: &inputs::MultiCompleteness<E>,

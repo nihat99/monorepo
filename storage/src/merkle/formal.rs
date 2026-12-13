@@ -2,10 +2,13 @@
 //!
 //! Production verifies ranges, a single element included, with `proof/range.rs` and multi-proofs
 //! with `proof/multi.rs`; `proof/element.rs` holds the single-element reconstruction the
-//! single-element claims are stated over. `verification/merkle` compiles this module and those
-//! files unchanged, extracts them to Lean with Aeneas and proves that every function of
-//! `claims` returns `true` on every input, for every implementation of its traits (`Nodes`, or
-//! `Family` and `Hasher`, and `AsRef<[u8]>` for digests and elements) whose functions return.
+//! single-element claims are stated over; the public verifiers `Proof::verify_range_inclusion`
+//! and `Proof::verify_multi_inclusion` of `proof.rs` run them. `verification/merkle` extracts
+//! `commonware-storage` from this module's claims to Lean with Charon and Aeneas and proves that
+//! every function of `claims` returns `true` on every input, for every implementation of its
+//! traits (`Nodes`, or `Family` and `Hasher`, and `AsRef<[u8]>` for elements) and of the
+//! traits they require (such as the `Digest` of a `Hasher` and the iterator of `Family::peaks`)
+//! whose functions return.
 //! Digests are compared by their bytes, so nothing is assumed about their `==`, and the hash is
 //! not assumed collision resistant.
 //!
@@ -15,9 +18,6 @@
 //!   are stated in, such as what a collision is. An auditor reads all of it.
 //! - `attacker`: the openings and proofs the adversary sends, which bound what the binding claims
 //!   quantify over. An auditor reads all of it.
-//! - `surface`: what the claims call of production's public API (`Proof::verify_*`), which
-//!   `verification/merkle` replaces with the trusted copy `surface::trusted`, because Aeneas
-//!   cannot extract `proof.rs`. An auditor reads the copy.
 //! - `environment`: what the claims run on. Its `environment::model` is the honest structure,
 //!   which production computes in code that is not extracted, and the trusted shape of a peak;
 //!   the completeness claims are stated over it, so an auditor reads it too. Its
@@ -41,8 +41,6 @@ pub(crate) mod attacker;
 pub(crate) mod claims;
 #[path = "formal/environment.rs"]
 pub(crate) mod environment;
-#[path = "formal/surface.rs"]
-pub(crate) mod surface;
 #[cfg(feature = "fuzzing")]
 #[path = "formal/fuzz.rs"]
 mod fuzz;

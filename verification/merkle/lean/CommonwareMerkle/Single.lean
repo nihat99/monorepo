@@ -17,7 +17,7 @@ set_option linter.unusedSimpArgs false
 open Aeneas Aeneas.Std Result
 
 namespace commonware_storage.merkle.formal
-open formal_hash (bytes_eq same)
+open commonware_cryptography.formal.environment (bytes_eq same)
 open commonware_storage.merkle.proof
 open claims.terms environment.model
 
@@ -265,8 +265,6 @@ theorem listing_one (n : Std.U64) (i : Std.Usize) (s : Std.U64) (els : Slice E)
     have hpl : l.last.val ≤ pk.len.val := by simp [vec_length]; omega
     have hfo : L.folded.val ≤ L.first.val := by rw [hfold]; split_ifs <;> omega
     have htl : L.tail.val ≤ pk.length := by rw [htail]; split_ifs <;> omega
-    all_goals try (split <;> step*)
-    all_goals try (split <;> step*)
     all_goals try (split <;> step*)
     all_goals try (split <;> step*)
     all_goals refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩

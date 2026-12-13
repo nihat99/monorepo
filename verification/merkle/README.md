@@ -8,9 +8,8 @@ proof out as range verification does (`single_layout` of `range.rs`), rebuilds t
 the peak list as `Hasher::root_with_folded_peaks` does (`fold_peaks`; `root_folded` does all
 three) and commits the leaf count and inactive peaks (`commit`). Two claims run production's public
 verifiers, `Proof::verify_range_inclusion` and `verify_multi_inclusion` of
-[`proof.rs`](../../storage/src/merkle/proof.rs), which call `range_root` and `multi_root`; Aeneas
-cannot extract `proof.rs`, so the default extraction runs a trusted copy of them
-([below](#the-public-verifiers-and-their-trusted-copy)). Production writes every keyless QMDB operation through
+[`proof.rs`](../../storage/src/merkle/proof.rs), which call `range_root` and `multi_root`
+([below](#the-public-verifiers)). Production writes every keyless QMDB operation through
 [`frame.rs`](../../storage/src/qmdb/operation/frame.rs). The claims run these functions; how they
 are proved is in [`verification/README.md`](../README.md).
 
@@ -28,11 +27,8 @@ only with the `fuzzing` feature. Each follows the layout of
 | [`merkle/formal/claims/terms.rs`](../../storage/src/merkle/formal/claims/terms.rs) | Strict order (`descends`), what a collision is (`Collision`, `is_collision`), which leaves a claim selects (`fills`, `selects`) and the layout of a structure with one peak (`one_peak`). Byte equality (`bytes_eq`, `same`) is the shared [`formal_hash`](../../cryptography/src/formal/environment.rs). | All of it. |
 | [`merkle/formal/attacker.rs`](../../storage/src/merkle/formal/attacker.rs) | What the adversary sends: a peak opening (`PeakOpening`), the size and digests of a proof (`Proof`), and single-element, range and multi-proofs (`Opening`, `RangeProof`, `MultiProof`). | All of it. |
 | [`merkle/formal/environment/model.rs`](../../storage/src/merkle/formal/environment/model.rs) | The trusted shape of a peak (`Peak`) and what the model picks from the honest structure, whose digests production's `range.rs` computes from all the leaves: the honest opening of a peak's leaf (`siblings`), which takes each digest from `rebuild`, and the order by position (`sort_nodes`) of the nodes `range_root` collects. `completeness` and `multi_completeness` are stated over it. | All of it. |
-| [`merkle/formal/environment/harness.rs`](../../storage/src/merkle/formal/environment/harness.rs) | `multi_inputs`, which rebuilds from the elements `verify_multi_inclusion` is given what it passes to `multi_root`, so that `verify_multi_binding` can search the same reconstruction. | Little. |
 | [`merkle/formal/environment/extract.rs`](../../storage/src/merkle/formal/environment/extract.rs) | The searches that find the collisions the claims report. Where two proofs take the same steps, production's own code runs both at once over `Pair`, whose hash operations record the collision. | None: a claim returns `true` only if `is_collision` accepts what they find. |
-| [`merkle/formal/surface.rs`](../../storage/src/merkle/formal/surface.rs) | What the claims call of production's public API: `Proof`, `Location`, `Family`, `Hasher`, `FamilyNodes` and `multi_proof_positions`, re-exported from production. | Little. |
-| [`merkle/formal/surface/trusted.rs`](../../storage/src/merkle/formal/surface/trusted.rs) | The trusted copy of those items that the default extraction runs in production's place. | All of it: it is trusted in place of `proof.rs`. |
-| [`merkle/formal/fuzz.rs`](../../storage/src/merkle/formal/fuzz.rs) | `Claim` and `check`, which run any Merkle claim on production's structures and verifiers; builders of claim inputs from production's proofs and honest structures (`range_proof`, `opening`, `multi_proof`, `honest_peak`, `honest_opening`, `range_claims`, `multi_binding_claims`, `multi_completeness_claim`); `multi_completeness_applies`; the comparisons `check_range_verifier` and `check_multi_verifier`; and `TrustedFamily` and `TrustedHasher`, through which the comparisons run the trusted copy on production's families and hashers. Not extracted. | As tests. |
+| [`merkle/formal/fuzz.rs`](../../storage/src/merkle/formal/fuzz.rs) | `Claim` and `check`, which run any Merkle claim on production's structures and verifiers; builders of claim inputs from production's proofs and honest structures (`range_proof`, `opening`, `multi_proof`, `honest_peak`, `honest_opening`, `range_claims`, `multi_binding_claims`, `multi_completeness_claim`); `multi_completeness_applies`; and the comparisons `check_range_verifier` and `check_multi_verifier`. Not extracted. | As tests. |
 | [`merkle/formal/tests.rs`](../../storage/src/merkle/formal/tests.rs) | Tests that run `multi_completeness` on production's MMR and MMB, and `verifiers_agree`, which runs the comparisons and the claims about the verifiers on honest and altered proofs of both. | As tests. |
 | [`qmdb/formal/claims.rs`](../../storage/src/qmdb/formal/claims.rs) | The keyless claims, each over one input, after a `Nodes` for the binding claims. | All of it. |
 | [`qmdb/formal/claims/inputs.rs`](../../storage/src/qmdb/formal/claims/inputs.rs) | An operation given by the encodings of its parts (`Operation`, production's `frame::Keyless` over bytes), and one input struct per keyless claim. | All of it. |
@@ -97,55 +93,41 @@ family.
   honest root does not exist. The fuzzer asserts with `multi_completeness_applies` that none of
   these happens on production's MMR and MMB. Any other error of `range_root` fails the claim.
 - `verify_range_binding` and `verify_multi_binding` hold for every `Family` and `Hasher` whose
-  functions return (the geometry, `multi_proof_positions` and every hash, including the root
-  commitment `root_from_folded_peaks`), every digest whose `==` and `as_ref` return and every
-  element whose `as_ref` and `clone` return. `==` is not assumed to be byte equality: both claims
+  functions return (the geometry, the iterator `Family::peaks` returns and every hash, including
+  the root commitment `root_from_folded_peaks`), every digest whose `==` and `as_ref` return and
+  every element whose `as_ref` returns. `==` is not assumed to be byte equality: both claims
   return `true` if the two reconstructed roots that `==` accepted as the root differ in bytes.
   Production's digests compare by bytes. `verify_multi_binding` compares the elements as their
-  `clone` copies them, which is what the trusted verifier reads.
-- The claims exclude proofs with `usize::MAX` digests or elements and structures of more than
-  `usize::MAX / 4` leaves, which cannot exist in memory.
+  `as_ref` reads them, which is what the verifier reads.
+- `verify_multi_binding` speaks only of a family that keeps `Family`'s promise of at most
+  `MAX_PINNED_NODES` peaks at both proofs' leaf counts, as `FamilyNodes::peaks` checks: on a
+  family that breaks it, `multi_proof_positions` may panic. At a leaf count that is not valid,
+  `FamilyNodes::peaks` and the verifier both reject. The fuzzer asserts the promise on
+  production's MMR and MMB (`check_multi_verifier`).
+- The claims exclude proofs with `usize::MAX` digests or elements, multi-proofs of
+  `usize::MAX / 64` elements or more, whose up to `63 n + 64` digest positions do not fit in
+  memory, and structures of more than `usize::MAX / 4` leaves, which cannot exist in memory.
 
-## The public verifiers and their trusted copy
+## The public verifiers
 
-`verify_range_binding` and `verify_multi_binding` call `Proof::verify_range_inclusion` and
-`Proof::verify_multi_inclusion` through [`surface.rs`](../../storage/src/merkle/formal/surface.rs),
-which re-exports production's items. The extraction can be made by two pipelines, which give the
-same Lean names (`commonware_storage.merkle.proof.Proof.verify_range_inclusion`,
-`commonware_storage.merkle.formal.claims.verify_range_binding`) and share every proof but
-`SurfaceStock.lean` or `SurfaceProduction.lean`, which prove the one spec of each public verifier
-that [`Surface.lean`](lean/CommonwareMerkle/Surface.lean) states:
-
-- `stock` (the default, named in [`pipeline`](pipeline)): this crate, compiled with
-  `--cfg formal_stock`, mounts [`surface/trusted.rs`](../../storage/src/merkle/formal/surface/trusted.rs)
-  as `crate::merkle`, so production's paths name its copy of the verifiers, `FamilyNodes`,
-  `Location`, `Family` and `Hasher`. The copy calls production's `range_root` and `multi_root`,
-  which the stock crate mounts from `proof/` beneath it. It makes production's checks in
-  production's order: the empty input, the start location, the checked end, the leaf count, the
-  digest positions and their number, and the root's `==`. It differs in types only: elements are a
-  slice, `Family::peaks` returns a vector, `Hasher::root` takes a slice, the selected elements of
-  a multi-proof are cloned rather than borrowed, and `multi_proof_positions` is a function of the
-  family, so the claims hold for every function that picks the positions. `check_range_verifier`
-  and `check_multi_verifier` assert that the copy and production give the same verdict on every
-  proof the fuzzer and `verifiers_agree` try, and the claims run on production's own verifiers.
-- `production`: Charon on `commonware-storage` itself, from the claims and
-  `verify_element_inclusion`, with the arguments of [`production.args`](production.args), one per
-  line, and `--cfg formal_production`, which leaves out the `tracing::debug!` of
-  `verify_range_inclusion` (`verification/extract.sh merkle production`). It needs Charon from the
-  `commonware-hide-traits` branch of the [vicsn fork of Charon](https://github.com/vicsn/charon)
-  and Aeneas from the `commonware-production-merkle` branch of the vicsn fork of Aeneas, built
-  locally and named by `CHARON` and `AENEAS`. It makes opaque `commonware_codec::Error`, the
-  `Debug` implementations and the default bodies of `Hasher::root_with_folded_peaks` and
-  `Family::nodes_to_pin`, which no claim reads: the claims hold for every hasher and family.
-  `extract.sh` declares the standard library items that Aeneas neither extracts nor models as
-  `opaque` constants in `Gen/TypesExternal.lean` and `Gen/FunsExternal.lean`. A proof holds for
-  every definition of them, so these files trust nothing, but a proof that needs what one of them
-  does needs a model of it first. The Lean it writes type-checks; no `SurfaceProduction.lean`
-  proves it yet.
+`verify_range_binding` and `verify_multi_binding` call production's `Proof::verify_range_inclusion`
+and `Proof::verify_multi_inclusion`, and `verify_multi_binding` reads what the verifier passes to
+`multi_root` from production's `Proof::multi_inputs`, which `verify_multi_inclusion` calls. The
+extraction runs Charon on `commonware-storage` itself, from the claims and
+`verify_element_inclusion`, with the arguments of [`production.args`](production.args), one per
+line, and `--cfg formal_production`, which leaves out the `tracing::debug!` of
+`verify_range_inclusion`. It makes opaque `commonware_codec::Error`, the `Debug`
+implementations and the default bodies of `Hasher::root_with_folded_peaks` and
+`Family::nodes_to_pin`, which no claim reads: the claims hold for every hasher and family.
+`extract.sh` declares the standard library items that Aeneas neither extracts nor models as
+`opaque` constants in `Gen/TypesExternal.lean` and `Gen/FunsExternal.lean`. A proof holds for
+every definition of them, so these files trust nothing; `#check_claims` passing shows that no
+claim needs what one of them does.
 
 `FamilyNodes` commits the root with `Hasher::root_from_folded_peaks`, the last step of
-`root_with_folded_peaks`, and its `peaks` reject a peak of `2^64` leaves or more, so it returns
-whenever the hasher and the family do, which is all `#check_claims` grants.
+`root_with_folded_peaks`, and its `peaks` reject a peak of `2^64` leaves or more and more than
+`MAX_PINNED_NODES` peaks, so it returns whenever the hasher and the family do, which is all
+`#check_claims` grants.
 
 ## The encoding of keyless operations
 
@@ -172,11 +154,11 @@ collision in the root's commitment to the size.
   `children` and `peaks`, and the hasher's
   `leaf_digest`, `node_digest`, `fold` and `root_from_folded_peaks` (for `commit`).
 - `check_range_verifier` checks that production's `verify_range_inclusion` accepts a proof
-  exactly when `range_root` gives the root, and that the trusted copy, and for one element both
-  `verify_element_inclusion`, give the same verdict.
+  exactly when `range_root` gives the root, and that for one element `verify_element_inclusion`
+  gives the same verdict.
 - `check_multi_verifier` checks that production's `verify_multi_inclusion` accepts exactly when
   `multi_root` gives the root over the digest positions `multi_proof_positions` reads, and that
-  the trusted copy gives the same verdict.
+  the family keeps its promise of at most `MAX_PINNED_NODES` peaks.
 - `encodes_variable` and `encodes_fixed` check that production's `encode` writes the bytes
   the harness renders.
 
@@ -219,14 +201,13 @@ divergence between the proved reconstruction and the rest of the verifier.
 
 | Gap | Why |
 | --- | --- |
-| `FamilyNodes`, the production `Nodes`. | The claims about the reconstructions hold for every `Nodes` whose functions return; the claims about the verifiers run the trusted copy's. |
-| Production's `proof.rs`: its verifiers, `FamilyNodes` and `multi_proof_positions`. | The default extraction runs the trusted copy, which the fuzzer and `verifiers_agree` compare with production. The `production` pipeline translates `proof.rs` to Lean that type-checks, but nothing proves it yet, and it calls standard library items that it declares opaque (`Iterator::map`, `filter` and `copied` and their adapters, `ExactSizeIterator::len`, `slice::partition_point` and `sort_unstable`, `Vec::extend`, `u64::checked_shl`, `Option::map_or`, `Result::ok`, the `?` of `Option`, `AsRef` of references and slices), which a proof needs models of. |
+| That the claims about the reconstructions hold for `FamilyNodes`, the production `Nodes`. | They hold for every `Nodes` whose functions return; the claims about the verifiers run `FamilyNodes`. |
+| `verify_element_inclusion`. | It is `verify_range_inclusion` of one element, which `check_range_verifier` compares on every proof the fuzzer tries; no claim calls it. |
 | The geometry: that the family's peaks and children are those of the structure. | Binding holds whatever peaks and children the geometry gives: `single_layout` lays the proof out from them. The fuzzer's comparison of production's verdict with `range_root` covers it. |
 | `Hasher`'s byte encodings. | A collision the claims report is of `leaf_digest`, `node_digest`, `fold` or `commit`; with the standard encodings, which prefix positions and commit the leaf count, each is a collision of the underlying hash. |
 | That production accepts the honest single-element or range proof under the honest root. | No claim states completeness at the root for range proofs. The fuzzer checks it for every element and a longer range. |
 | That the witnesses `multi_proof_positions` selects suffice, and that the proof `verify_multi_inclusion` builds from them is accepted. | `multi_completeness` lists every node. The fuzzer checks it on production's structures. |
 | Range verification that collects the proof's nodes. | The binding claims and `single_range` run `range_root` with `collect` false. `multi_completeness` reads what it collects only for the range of every location with no digest. |
-| That the trusted copy of the verifiers is production's. | `check_range_verifier` and `check_multi_verifier` compare the two, and both with the proved reconstruction, on every proof the fuzzer tries. |
 | The peak lookup in `honest_peak`. | The claims hold for every peak, so a wrong lookup only makes the check weaker. |
 | The codecs of values and floors, and `Operation::encode`. | The keyless claims assume nothing about the codecs; the fuzzer checks that `encode` writes the bytes the harness renders. |
 | That a keyless database's root and proofs are built over its operations' variable encodings. | The database is not extracted; the fuzzer runs the binding claims on its proofs. |
@@ -237,13 +218,11 @@ divergence between the proved reconstruction and the rest of the verifier.
 verification/merkle/check.sh   # fuzzing of the claims, reproducible extraction, Lean proofs
 ```
 
-Beyond `prove.sh merkle`, it runs the unit tests of `merkle::formal`, builds the crate and runs the
-fuzz targets `proofs_malleability` and
+Beyond `prove.sh merkle`, it runs the unit tests of `merkle::formal` and the fuzz targets `proofs_malleability` and
 `qmdb_keyless_operations` (`FUZZ_SECONDS` each, 60 by default) in the background while the
 extraction and the Lean build run. For a quick loop on the proofs,
 `FAST=1 verification/merkle/check.sh CommonwareMerkle.Claims` skips the fuzz targets and builds
 only the named Lean targets. Run the full script before each commit.
 
 `verification/extract.sh merkle` regenerates `lean/CommonwareMerkle/Gen` after a change to the
-files under proof or under `formal/`, by the pipeline [`pipeline`](pipeline) names; commit the
-result. `verification/extract.sh merkle production` tries the production pipeline.
+files under proof or under `formal/`; commit the result.

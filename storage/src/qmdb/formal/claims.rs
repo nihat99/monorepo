@@ -26,7 +26,7 @@ use terms::{fits, fixed_sizes, is_commit, prefix_conflict, same_operation};
 /// The database's root commits to these bytes, so two operations with one encoding would share
 /// every proof; `value_binding` relies on it. A frame that left out the tag or the metadata's
 /// presence would break it, as an append's value could then read as a commit.
-/// Depends 66% on trusted code (statement 47%, assumptions 3%, plumbing 16%) of 117 lines.
+/// Depends 65% on trusted code (statement 48%, assumptions 1%, plumbing 16%) of 115 lines.
 pub(crate) fn variable_injective(input: &inputs::VariableInjective) -> bool {
     let a = &input.a;
     let b = &input.b;
@@ -49,7 +49,7 @@ pub(crate) fn variable_injective(input: &inputs::VariableInjective) -> bool {
 /// database's root commits to these bytes, so two operations with one encoding would share every
 /// proof. A commit without metadata is padded with zeros, so a frame without a presence marker
 /// would give it the encoding of a commit with all-zero metadata.
-/// Depends 57% on trusted code (statement 37%, assumptions 3%, plumbing 17%) of 112 lines.
+/// Depends 56% on trusted code (statement 38%, assumptions 1%, plumbing 17%) of 110 lines.
 pub(crate) fn fixed_injective(input: &inputs::FixedInjective) -> bool {
     let value_size = input.value_size;
     let a = &input.a;
@@ -72,7 +72,7 @@ pub(crate) fn fixed_injective(input: &inputs::FixedInjective) -> bool {
 /// they claim. It rules out a server substituting another operation at a location, or passing one
 /// variant off as the other, which `root_binding` alone does not: it binds bytes, and this claim
 /// needs `variable_injective` to bind the operation.
-/// Depends 47% on trusted code (statement 18%, assumptions 1%, plumbing 28%) of 590 lines.
+/// Depends 47% on trusted code (statement 19%, assumptions 0%, plumbing 28%) of 586 lines.
 pub(crate) fn value_binding<N: Nodes>(nodes: &N, input: &inputs::ValueBinding<N::Digest>) -> bool
 where
     N::Digest: AsRef<[u8]>,
@@ -125,7 +125,7 @@ where
 /// different last commits, and so two inactivity floors or metadata, under one root.
 /// `root_binding` does not cover it, as the two locations differ: it needs the root's commitment
 /// to the size.
-/// Depends 48% on trusted code (statement 20%, assumptions 1%, plumbing 27%) of 602 lines.
+/// Depends 48% on trusted code (statement 20%, assumptions 1%, plumbing 27%) of 598 lines.
 pub(crate) fn commit_binding<N: Nodes>(nodes: &N, input: &inputs::CommitBinding<N::Digest>) -> bool
 where
     N::Digest: AsRef<[u8]>,

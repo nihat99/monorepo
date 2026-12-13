@@ -6,9 +6,11 @@ public import CommonwareMerkle.MultiClaim
 /-! # `verify_range_binding` and `verify_multi_binding` return `true`
 
 Proves `verify_range_binding` and `verify_multi_binding` of
-`storage/src/merkle/formal/claims.rs`: once the public verifiers accept both proofs, the roots
-they rebuilt are those of `range_root` and `multi_root` (`Surface.lean`), and the proofs of
-`range_binding` and `multi_binding` apply. Checked; nothing here is trusted.
+`storage/src/merkle/formal/claims.rs`: once production's public verifiers accept both proofs, the
+roots they rebuilt are those of `range_root` and `multi_root` (`Surface.lean`), on the inputs the
+claims pass them (for multi-proofs, the inputs `Proof::multi_inputs` returns, which the claim
+computes with the same call), and the proofs of `range_binding` and `multi_binding` apply.
+Checked; nothing here is trusted.
 -/
 
 set_option linter.unusedSimpArgs false
@@ -18,20 +20,19 @@ set_option linter.unusedSimpArgs false
 open Aeneas Aeneas.Std Result
 
 namespace commonware_storage.merkle.formal
-open formal_hash (bytes_eq same)
+open commonware_cryptography.formal.environment (bytes_eq same)
 open commonware_storage.merkle.proof
 open claims.terms environment.model environment.extract
 
-variable {F H D E : Type _} {FI : merkle.Family F} {HI : merkle.hasher.Hasher H F D}
+variable {F H D E PT NT PHT : Type _} {FI : merkle.Family F PT NT PHT}
+  {HI : merkle.hasher.Hasher H F D PT NT PHT}
 
 set_option maxHeartbeats 4000000 in
 theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
-    {PE : core.cmp.PartialEq D D} {AD : core.convert.AsRef D (Slice Std.U8)}
-    (ret : pipeline.Returns FI HI) (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
-    (pe : ∀ a b, ∃ v, PE.eq a b = ok v) (ad : ∀ d, ∃ s, AD.as_ref d = ok s) (hasher : H)
+    (ret : surface.Returns FI HI) (ae : ∀ e, ∃ s, AE.as_ref e = ok s) (hasher : H)
     (input : claims.inputs.VerifyRangeBinding F D E) :
-    claims.verify_range_binding FI HI AE PE AD hasher input ⦃ r => r = true ⦄ := by
-  have law := surface.lawful ret ad hasher
+    claims.verify_range_binding FI HI AE hasher input ⦃ r => r = true ⦄ := by
+  have law := surface.lawful ret hasher
   obtain ⟨root, location, ⟨proofA, startA, eaV⟩, ⟨proofB, startB, ebV⟩⟩ := input
   obtain ⟨xa, hxa, hxap⟩ := spec_exists (range_root_listed law ae proofA.leaves.1
     proofA.inactive_peaks startA.1 (UScalar.cast .U64 (alloc.vec.Vec.deref eaV).len)
@@ -56,10 +57,10 @@ theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
   step*
   all_goals try (have := cast_usize_val ea i12 (by scalar_tac); scalar_tac)
   all_goals try (have := cast_usize_val eb i14 (by scalar_tac); scalar_tac)
-  step with surface.verify_range_inclusion.spec ret ae pe ad proofA hasher startA ea root
+  step with surface.verify_range_inclusion.spec ret ae proofA hasher startA ea root
     (by scalar_tac)
   split
-  · step with surface.verify_range_inclusion.spec ret ae pe ad proofB hasher startB eb root
+  · step with surface.verify_range_inclusion.spec ret ae proofB hasher startB eb root
       (by scalar_tac)
     split
     · obtain ⟨ra', hra', -⟩ := b2_post ‹_›
@@ -110,84 +111,88 @@ theorem multi_root_some {N : Type _} {H : element.Nodes N D}
 
 set_option maxHeartbeats 4000000 in
 theorem verify_multi_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
-    {CE : core.clone.Clone E} {PE : core.cmp.PartialEq D D}
-    {AD : core.convert.AsRef D (Slice Std.U8)} (ret : pipeline.Returns FI HI)
-    (ae : ∀ e, ∃ s, AE.as_ref e = ok s) (ce : ∀ e, ∃ v, CE.clone e = ok v)
-    (pe : ∀ a b, ∃ v, PE.eq a b = ok v) (ad : ∀ d, ∃ s, AD.as_ref d = ok s) (hasher : H)
+    (ret : surface.Returns FI HI) (ae : ∀ e, ∃ s, AE.as_ref e = ok s) (hasher : H)
     (input : claims.inputs.VerifyMultiBinding F D E) :
-    claims.verify_multi_binding FI HI AE CE PE AD hasher input ⦃ r => r = true ⦄ := by
-  have law := surface.lawful ret ad hasher
+    claims.verify_multi_binding FI HI AE hasher input ⦃ r => r = true ⦄ := by
+  have law := surface.lawful ret hasher
+  have ae' : ∀ s, ∃ s',
+      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s =
+        ok s' := fun s => ⟨s, rfl⟩
   obtain ⟨root, location, ⟨proofA, eaV⟩, ka, ⟨proofB, ebV⟩, kb⟩ := input
   unfold claims.verify_multi_binding
   simp only [surface.location_as_u64_eq, surface.nodes_new_eq, Std.bind_ok, lift]
   generalize alloc.vec.Vec.deref eaV = ea
   generalize alloc.vec.Vec.deref ebV = eb
   step*
-  step with surface.verify_multi_inclusion.spec ret ae pe ad ce proofA hasher ea root
-    (by scalar_tac)
+  obtain ⟨pa, rfl⟩ : ∃ pa, o = some pa := by cases o <;> simp_all
+  obtain ⟨pb, rfl⟩ : ∃ pb, o1 = some pb := by cases o1 <;> simp_all
+  step with surface.verify_multi_inclusion.spec ret ae proofA hasher ea root (by scalar_tac) pa
+    o_post (by scalar_tac)
   split
-  · step with surface.verify_multi_inclusion.spec ret ae pe ad ce proofB hasher eb root
-      (by scalar_tac)
+  · step with surface.verify_multi_inclusion.spec ret ae proofB hasher eb root (by scalar_tac) pb
+      o1_post (by scalar_tac)
     split
-    · obtain ⟨LsA, psA, LA, QA, XA, rA, hLsA, hpsA, hlenA, hLA, hXA, hQA, hrootA, -⟩ :=
-        b_post ‹_›
-      obtain ⟨LsB, psB, LB, QB, XB, rB, hLsB, hpsB, hlenB, hLB, hXB, hQB, hrootB, -⟩ :=
-        b1_post ‹_›
-      step with surface.multi_inputs.spec ret.multi_proof_positions ce proofA.leaves ea
-      obtain ⟨la, xa, qa, rfl, hla, hxa, hqa⟩ := o_post LsA psA hLsA hpsA
-      obtain rfl : la = LA := alloc.vec.Vec.ext _ _ (by rw [hla, hLA])
-      obtain rfl : xa = XA := alloc.vec.Vec.ext _ _ (by rw [hxa, hXA])
-      obtain rfl : qa = QA := alloc.vec.Vec.ext _ _ (by rw [hqa, hQA])
-      simp only [uncurry]
-      step with surface.multi_inputs.spec ret.multi_proof_positions ce proofB.leaves eb
-      obtain ⟨lb, xb, qb, rfl, hlb, hxb, hqb⟩ := o1_post LsB psB hLsB hpsB
-      obtain rfl : lb = LB := alloc.vec.Vec.ext _ _ (by rw [hlb, hLB])
-      obtain rfl : xb = XB := alloc.vec.Vec.ext _ _ (by rw [hxb, hXB])
-      obtain rfl : qb = QB := alloc.vec.Vec.ext _ _ (by rw [hqb, hQB])
-      simp only [uncurry]
-      -- The verifiers' roots are those the claim rebuilds.
-      have hsA := multi_root_some law ae hrootA
-      have hsB := multi_root_some law ae hrootB
+    · obtain ⟨LA, XA, QA, rA, hinA, hrootA, -⟩ := b2_post ‹_›
+      obtain ⟨LB, XB, QB, rB, hinB, hrootB, -⟩ := b3_post ‹_›
+      obtain ⟨oA, hoA, hvA⟩ := spec_exists (surface.multi_inputs.spec ret
+        (DI := HI.commonware_cryptographyDigestInst) ae proofA ea _ pa o_post (by scalar_tac))
+      rw [hinA, ok.injEq] at hoA
+      subst hoA
+      obtain ⟨hLA, hXA⟩ := hvA LA XA QA rfl
+      obtain ⟨oB, hoB, hvB⟩ := spec_exists (surface.multi_inputs.spec ret
+        (DI := HI.commonware_cryptographyDigestInst) ae proofB eb _ pb o1_post (by scalar_tac))
+      rw [hinB, ok.injEq] at hoB
+      subst hoB
+      obtain ⟨hLB, hXB⟩ := hvB LB XB QB rfl
+      rw [hinA]
+      simp only [Std.bind_ok, uncurry]
+      rw [hinB]
+      simp only [Std.bind_ok, uncurry]
+      have hsA := multi_root_some law ae' hrootA
+      have hsB := multi_root_some law ae' hrootB
       step*
-      -- The roots fold and commit the listed peaks.
-      rw [‹o2 = some ra›] at o2_post
-      rw [‹o3 = some rb›] at o3_post
-      obtain ⟨LA, hLA', hra⟩ := Option.bind_eq_some_iff.mp o2_post.symm
+      rw [‹o4 = some ra›] at o4_post
+      rw [‹o5 = some rb›] at o5_post
+      obtain ⟨LA', hLA', hra⟩ := Option.bind_eq_some_iff.mp o4_post.symm
       obtain ⟨fa, hfa, rfl⟩ := Option.map_eq_some_iff.mp hra
-      obtain ⟨LB, hLB', hrb⟩ := Option.bind_eq_some_iff.mp o3_post.symm
+      obtain ⟨LB', hLB', hrb⟩ := Option.bind_eq_some_iff.mp o5_post.symm
       obtain ⟨fb, hfb, rfl⟩ := Option.map_eq_some_iff.mp hrb
-      -- The location's index in each proof.
       have hka1 : ka.val < ea.length := by scalar_tac
       have hkb1 : kb.val < eb.length := by scalar_tac
-      have hka : ∃ h : ka.val < la.deref.length,
-          (la.deref.val[ka.val]'h).val = location.val := by
-        have hv : la.deref.val = ea.val.map (fun x => x.1.1) := by
-          rw [deref_val, hla, hLsA]; exact List.map_map ..
+      have hka : ∃ h : ka.val < LA.deref.length,
+          (LA.deref.val[ka.val]'h).val = location.val := by
+        have hv : LA.deref.val = ea.val.map (fun x => x.1.1) := by rw [deref_val, hLA]
         refine ⟨by simp only [Slice.length, hv, List.length_map]; exact hka1, ?_⟩
         simp only [hv, List.getElem_map]
         rw [← l_post]
         simpa using ‹¬(l.1 != location) = true›
-      have hkb : ∃ h : kb.val < lb.deref.length,
-          (lb.deref.val[kb.val]'h).val = location.val := by
-        have hv : lb.deref.val = eb.val.map (fun x => x.1.1) := by
-          rw [deref_val, hlb, hLsB]; exact List.map_map ..
+      have hkb : ∃ h : kb.val < LB.deref.length,
+          (LB.deref.val[kb.val]'h).val = location.val := by
+        have hv : LB.deref.val = eb.val.map (fun x => x.1.1) := by rw [deref_val, hLB]
         refine ⟨by simp only [Slice.length, hv, List.length_map]; exact hkb1, ?_⟩
         simp only [hv, List.getElem_map]
         rw [← l1_post]
         simpa using ‹¬(l1.1 != location) = true›
-      have hea : ka.val < xa.deref.val.length := by simp [deref_val, hxa]; exact hka1
-      have heb : kb.val < xb.deref.val.length := by simp [deref_val, hxb]; exact hkb1
-      have ea_eq : a = elemF ae (xa.deref.val[ka.val]'hea) := by
-        rw [a_post, t_post]; simp [deref_val]
-      have eb_eq : b2 = elemF ae (xb.deref.val[kb.val]'heb) := by
-        rw [b2_post, t1_post]; simp [deref_val]
-      have differ : elemF ae (xa.deref.val[ka.val]'hea) ≠ elemF ae (xb.deref.val[kb.val]'heb) := by
-        rw [← ea_eq, ← eb_eq]; exact fun h => ‹¬b3 = true› (b3_post.mpr h)
+      have hE : ∀ s, elemF ae' s = s := fun s => by
+        have h1 : (Shared0T.Insts.CoreConvertAsRef
+            (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s = ok s := rfl
+        have h2 := elem.spec ae' s
+        rw [h1, Std.WP.spec_ok] at h2
+        exact h2.symm
+      have hea : ka.val < XA.deref.val.length := by simp [deref_val, hXA]; exact hka1
+      have heb : kb.val < XB.deref.val.length := by simp [deref_val, hXB]; exact hkb1
+      have ea_eq : a = elemF ae' (XA.deref.val[ka.val]'hea) := by
+        rw [hE, a_post]; simp [deref_val]
+      have eb_eq : b4 = elemF ae' (XB.deref.val[kb.val]'heb) := by
+        rw [hE, b4_post]; simp [deref_val]
+      have differ : elemF ae' (XA.deref.val[ka.val]'hea) ≠
+          elemF ae' (XB.deref.val[kb.val]'heb) := by
+        rw [← ea_eq, ← eb_eq]; exact fun h => ‹¬b5 = true› (b5_post.mpr h)
       rw [ea_eq, eb_eq]
-      step with extract_multi.spec law ae location proofA.leaves.1 proofB.leaves.1
-        proofA.inactive_peaks proofB.inactive_peaks _ _ LA LB fa fb hLA' hLB' hfa hfb
-        (b4_post.mp ‹_›) ka.val kb.val hka hkb (fun h1 h2 => differ) hea heb
-      obtain ⟨c, hc, coll⟩ := o4_post hea heb
+      step with extract_multi.spec law ae' location proofA.leaves.1 proofB.leaves.1
+        proofA.inactive_peaks proofB.inactive_peaks _ _ LA' LB' fa fb hLA' hLB' hfa hfb
+        (b6_post.mp ‹_›) ka.val kb.val hka hkb (fun h1 h2 => differ) hea heb
+      obtain ⟨c, hc, coll⟩ := o6_post hea heb
       rw [hc]
       simp only
       rw [← ea_eq, ← eb_eq] at coll

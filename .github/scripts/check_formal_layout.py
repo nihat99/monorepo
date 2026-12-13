@@ -20,7 +20,7 @@ Rules
 1. A formal/ directory sits beside a formal.rs that declares its files, and a formal.rs has a
    formal/ directory beside it.
 2. The files of formal/ are named for their role: claims.rs (required unless environment.rs is
-   the only file), and optionally attacker.rs, environment.rs, surface.rs, fuzz.rs and tests.rs.
+   the only file), and optionally attacker.rs, environment.rs, fuzz.rs and tests.rs.
 3. A file that outgrows itself becomes a directory of the same name beside it: environment.rs
    declares the files of environment/, which are named for what they hold, such as
    environment/model.rs (never environment_model.rs).
@@ -28,10 +28,6 @@ Rules
    file's name is its module's name. No mod.rs, no undeclared file, and no file module without
    #[path] (the verification crates need it).
 5. Names are snake_case.
-
-A declaration under #[cfg(formal_stock)] is not a file of the formal module: it is how a
-trusted copy that a verification crate mounts in production's place (surface/trusted.rs) mounts
-production's own files, so it is not checked.
 
 Usage
 -----
@@ -45,7 +41,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROLES = ("claims", "attacker", "environment", "surface", "fuzz", "tests")
+ROLES = ("claims", "attacker", "environment", "fuzz", "tests")
 REQUIRED = ("claims",)
 NAME = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 # Outer attributes, then a file module declaration `mod name;`.
@@ -53,8 +49,6 @@ DECLARATION = re.compile(
     r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;"
 )
 PATH = re.compile(r'#\[path\s*=\s*"([^"]*)"\]')
-# The cfg under which a verification crate mounts production's files through a trusted copy.
-STOCK = re.compile(r"#\[cfg\(\s*formal_stock\s*\)\]")
 
 
 def git(root: Path, *args: str) -> str:
@@ -79,8 +73,6 @@ def declarations(path: Path) -> list[tuple[str, str | None]]:
     found = []
     for match in DECLARATION.finditer(text):
         attrs, name = match.groups()
-        if STOCK.search(attrs):
-            continue
         paths = PATH.findall(attrs)
         found.append((name, paths[-1] if paths else None))
     return found

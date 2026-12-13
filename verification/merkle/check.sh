@@ -5,8 +5,7 @@
 #
 # Usage: check.sh [LAKE_TARGET...]
 #   FUZZ_SECONDS  how long each fuzz target runs (default 60).
-#   FAST=1        skip the fuzz targets, the unit tests and `cargo build` for a quick loop on the
-#                 proofs.
+#   FAST=1        skip the fuzz targets and the unit tests for a quick loop on the proofs.
 #   LAKE_TARGET   build only these Lean targets, for example CommonwareMerkle.Range.
 # Run it without FAST and without targets before each commit.
 set -eu
@@ -29,7 +28,6 @@ if [ -z "${FAST:-}" ]; then
     pids="$pids $!"
   done
   (cd ../.. && cargo test --locked -p commonware-storage --features fuzzing --lib -- merkle::formal)
-  RUSTFLAGS="--cfg formal_stock" cargo build --locked
 fi
 
 ../prove.sh merkle "$@"

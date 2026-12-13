@@ -6,11 +6,12 @@
 //! [`attacker`]: super::super::attacker
 
 use super::super::{
+    super::Family,
     attacker::{MultiInclusion, MultiProof, Opening, PeakOpening, RangeInclusion, RangeProof},
     environment::model::Peak,
-    surface::{Digest, Family},
 };
 use alloc::vec::Vec;
+use commonware_cryptography::Digest;
 
 /// The input of [`super::completeness`]: the structure whose leaf at each location `i` holds
 /// `elements[i]`, one of its peaks, and the index of the leaf of that peak to open.

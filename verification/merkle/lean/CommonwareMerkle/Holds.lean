@@ -11,110 +11,56 @@ import CommonwareMerkle.Verify
 
 /-! # The theorems that `#check_claims` requires
 
-`<claim>.holds` for each claim of `formal::claims`, from the proofs in `Claims.lean`: the
-hypotheses of `claim%` are the fields of `Lawful`, or, for the claims that call the public
-verifiers (`Verify.lean`), those of `pipeline.Returns` and the returns of the other traits.
+`<claim>.holds` for each claim of `formal::claims`, from the proofs in `Claims.lean` and the
+files it lists: the hypotheses of `claim%` give the fields of `Lawful`, or, for the claims that
+call the public verifiers (`Verify.lean`), those of `surface.Returns`, and the returns of
+`as_ref` on elements. `grant` introduces every hypothesis and picks the ones a proof needs by
+their types, so the proofs do not depend on the order or the number of the hypotheses.
 Checked; nothing here is trusted. Like `Check.lean`, which it imports, this file is not a
 module.
 -/
 
 open Aeneas Aeneas.Std Result CommonwareVerification
 
+/-- `grant t`: prove `claim% c` from `t : ... → c ... ⦃ r => r = true ⦄`, discharging each
+hypothesis of `t` with a hypothesis of the claim, or each field of a structure hypothesis
+(`Lawful`, `Returns`) with a hypothesis of the claim applied to its arguments. -/
+local macro "grant " t:term : tactic =>
+  `(tactic| (intros; apply ok_true; apply $t; all_goals (first | assumption | (constructor <;> intros <;> apply_assumption))))
+
 namespace commonware_storage.merkle.formal.claims
 
-theorem completeness.holds : claim% completeness := by
-  intro N E D H AE A nodes input
-    children leaf node fold commit backward peaks ae as_ref
-  exact ok_true (completeness_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ ae input)
+theorem completeness.holds : claim% completeness := by grant completeness_true
 
-theorem binding.holds : claim% binding := by
-  intro N D H A nodes input
-    children leaf node fold commit backward peaks as_ref
-  exact ok_true (binding_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ input)
+theorem binding.holds : claim% binding := by grant binding_true
 
-theorem root_binding.holds : claim% root_binding := by
-  intro N D H A nodes input
-    children leaf node fold commit backward peaks as_ref
-  exact ok_true (root_binding_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ input)
+theorem root_binding.holds : claim% root_binding := by grant root_binding_true
 
+theorem range_binding.holds : claim% range_binding := by grant range_binding_true
 
-theorem range_binding.holds : claim% range_binding := by
-  intro N E D H AE A nodes input
-    children leaf node fold commit backward peaks ae as_ref
-  exact ok_true (range_binding_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ ae input)
+theorem single_range.holds : claim% single_range := by grant single_range_true
 
-theorem single_range.holds : claim% single_range := by
-  intro N E D H AE A nodes input
-    children leaf node fold commit backward peaks ae as_ref
-  exact ok_true (single_range_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ ae input)
-
-theorem multi_binding.holds : claim% multi_binding := by
-  intro N E D H AE A nodes input
-    children leaf node fold commit backward peaks ae as_ref
-  exact ok_true (multi_binding_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ ae input)
+theorem multi_binding.holds : claim% multi_binding := by grant multi_binding_true
 
 theorem multi_completeness.holds : claim% multi_completeness := by
-  intro N E D H AE A nodes input
-    children leaf node fold commit backward peaks ae as_ref
-  exact ok_true (multi_completeness_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ ae input)
+  grant multi_completeness_true
 
 theorem verify_range_binding.holds : claim% verify_range_binding := by
-  intro F H E D FI HI AE PE AD hasher input
-    max_leaves location_to_position peaks children multi_proof_positions
-    root_bagging node_digest leaf_digest fold root root_from_folded_peaks ae eq _ne as_ref
-  exact ok_true (verify_range_binding_true
-    ⟨max_leaves, location_to_position, peaks, children, multi_proof_positions,
-      root_bagging, node_digest, leaf_digest, fold, root, root_from_folded_peaks⟩
-    ae eq as_ref hasher input)
+  grant verify_range_binding_true
 
 theorem verify_multi_binding.holds : claim% verify_multi_binding := by
-  intro F H E D FI HI AE CE PE AD hasher input
-    max_leaves location_to_position peaks children multi_proof_positions
-    root_bagging node_digest leaf_digest fold root root_from_folded_peaks ae clone _clone_from
-    eq _ne as_ref
-  exact ok_true (verify_multi_binding_true
-    ⟨max_leaves, location_to_position, peaks, children, multi_proof_positions,
-      root_bagging, node_digest, leaf_digest, fold, root, root_from_folded_peaks⟩
-    ae clone eq as_ref hasher input)
+  grant verify_multi_binding_true
 
 end commonware_storage.merkle.formal.claims
 
 namespace commonware_storage.qmdb.formal.claims
 
-theorem variable_injective.holds : claim% variable_injective := by
-  intro input
-  exact ok_true (variable_injective_true input)
+theorem variable_injective.holds : claim% variable_injective := by grant variable_injective_true
 
-theorem fixed_injective.holds : claim% fixed_injective := by
-  intro input
-  exact ok_true (fixed_injective_true input)
+theorem fixed_injective.holds : claim% fixed_injective := by grant fixed_injective_true
 
-theorem value_binding.holds : claim% value_binding := by
-  intro N D H A nodes input
-    children leaf node fold commit backward peaks as_ref
-  exact ok_true (value_binding_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ input)
+theorem value_binding.holds : claim% value_binding := by grant value_binding_true
 
-theorem commit_binding.holds : claim% commit_binding := by
-  intro N D H A nodes input
-    children leaf node fold commit backward peaks as_ref
-  exact ok_true (commit_binding_true
-    ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
-      backward nodes, peaks nodes, as_ref⟩ input)
+theorem commit_binding.holds : claim% commit_binding := by grant commit_binding_true
 
 end commonware_storage.qmdb.formal.claims
