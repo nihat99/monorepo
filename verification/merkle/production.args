@@ -1,0 +1,3 @@
+--start-from crate::merkle::formal::claims
+--start-from crate::qmdb::formal::claims
+-- --locked --lib -p commonware-storage --features fuzzing

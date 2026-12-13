@@ -20,7 +20,10 @@ A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, the Lean package `
 per claim, and a root file whose `#check_claims` lists the claims), and `T/check.sh`, which runs
 the target's Rust checks and then `prove.sh T`.
 
-- `extract.sh T` extracts target `T` with the pinned Charon and Aeneas.
+- `extract.sh T [PIPELINE]` extracts target `T` with the pinned Charon and Aeneas. A target with a
+  file `T/pipeline` (Merkle) extracts by the pipeline it names or `PIPELINE`: `stock`, its crate with
+  `--cfg formal_stock`, or `production`, the production crate with the options of
+  `T/production.args`. It writes `Gen/Pipeline.lean`, which imports the proofs specific to that pipeline.
 - `prove.sh T [LAKE_TARGET...]` extracts again, fails if the committed extraction differs, and
   builds the Lean, failing on an error or `sorry`.
 
@@ -31,7 +34,8 @@ return, and depending on no axiom beyond `propext`, `Classical.choice` and `Quot
 theorem also says that the claim terminates on every input; a claim's kind ignores that.
 
 The trusted base of every target is Charon, Aeneas and its Lean library, Lean, and
-`lean/CommonwareVerification/{Check,Prelude}.lean`. Everything else in Lean is checked proof.
+`lean/CommonwareVerification/{Check,Prelude}.lean`, and, in a target that extracts one, the
+`surface/trusted.rs` copy of production's API. Everything else in Lean is checked proof.
 Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): the
 binary is the release `build-f45e8f5` of its `commonware-trusted-reductions` branch (`extract.sh`
 says how to install it), and the Lean library is its `commonware-lean-models` branch at the
@@ -61,6 +65,8 @@ the same rules, which `just check-formal-layout` checks:
    | `environment/model.rs` | What the claims run on or compare with that production does not compute: symbolic instances, honest structures, reference definitions. | All of it: these are the assumptions. |
    | `environment/harness.rs` | Plumbing that runs production's code for the claims, adding no assumption. | Little. |
    | `environment/extract.rs` | Searches that find what a claim reports, such as a collision, which the claim checks. | None. |
+   | `surface.rs` | What the claims call of production's public API, re-exported from production. | Little. |
+   | `surface/trusted.rs` | A trusted copy of that API, for production code Aeneas cannot extract. A verification crate compiles with `--cfg formal_stock` and mounts it at production's paths in place of production, so the claims and the Lean names are the same; under that cfg it mounts production's own files beneath it. The fuzzer checks that it agrees with production. | All of it: it is trusted in place of production. |
    | `fuzz.rs` | Glue that runs the claims under a fuzzer: an `Arbitrary` `Claim` enum with one variant per input, `check`, production's environments, and comparisons with production. | As tests. |
    | `tests.rs` | Tests that run the claims on production. | As tests. |
 

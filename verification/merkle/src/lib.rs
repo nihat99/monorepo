@@ -7,8 +7,16 @@
 //! sit at production's paths (`merkle::proof::range`, `merkle::formal`, `qmdb::formal`, ...),
 //! so the files' relative paths resolve as they do in `storage` and the extracted Lean names are
 //! those of `commonware-storage`. See the README for what an auditor reads.
+//!
+//! `crate::merkle` is the trusted copy of what the claims call of production's `proof.rs`,
+//! `merkle/formal/surface/trusted.rs`, which, compiled with `--cfg formal_stock` as
+//! `extract.sh` does, mounts `merkle/formal.rs` and `merkle/proof/{element,range,multi}.rs`
+//! itself.
 
 #![allow(dead_code)]
+
+#[cfg(not(formal_stock))]
+compile_error!("build with RUSTFLAGS='--cfg formal_stock', as verification/extract.sh does");
 
 extern crate alloc;
 
@@ -16,18 +24,8 @@ extern crate alloc;
 #[path = "../../../cryptography/src/formal/environment.rs"]
 mod formal_hash;
 
-/// Mirrors `storage::merkle`.
-#[path = "../../../storage/src/merkle"]
-mod merkle {
-    pub(crate) mod formal;
-
-    /// Mirrors `storage::merkle::proof`: the files under proof, without `proof.rs`.
-    pub(crate) mod proof {
-        pub(crate) mod element;
-        pub(crate) mod multi;
-        pub(crate) mod range;
-    }
-}
+#[path = "../../../storage/src/merkle/formal/surface/trusted.rs"]
+mod merkle;
 
 /// Mirrors `storage::qmdb`.
 #[path = "../../../storage/src/qmdb"]

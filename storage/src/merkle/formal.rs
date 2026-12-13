@@ -4,10 +4,10 @@
 //! with `proof/multi.rs`; `proof/element.rs` holds the single-element reconstruction the
 //! single-element claims are stated over. `verification/merkle` compiles this module and those
 //! files unchanged, extracts them to Lean with Aeneas and proves that every function of
-//! `claims` returns `true` on every input, for every implementation of its traits (`Nodes`,
-//! and `AsRef<[u8]>` for digests and elements) whose functions return. Digests are compared by
-//! their bytes, so nothing is assumed about their `==`, and the hash is not assumed collision
-//! resistant.
+//! `claims` returns `true` on every input, for every implementation of its traits (`Nodes`, or
+//! `Family` and `Hasher`, and `AsRef<[u8]>` for digests and elements) whose functions return.
+//! Digests are compared by their bytes, so nothing is assumed about their `==`, and the hash is
+//! not assumed collision resistant.
 //!
 //! The module is split by how much review each part needs:
 //!
@@ -15,6 +15,9 @@
 //!   are stated in, such as what a collision is. An auditor reads all of it.
 //! - `attacker`: the openings and proofs the adversary sends, which bound what the binding claims
 //!   quantify over. An auditor reads all of it.
+//! - `surface`: what the claims call of production's public API (`Proof::verify_*`), which
+//!   `verification/merkle` replaces with the trusted copy `surface::trusted`, because Aeneas
+//!   cannot extract `proof.rs`. An auditor reads the copy.
 //! - `environment`: what the claims run on. Its `environment::model` is the honest structure,
 //!   which production computes in code that is not extracted, and the trusted shape of a peak;
 //!   the completeness claims are stated over it, so an auditor reads it too. Its
@@ -38,6 +41,8 @@ pub(crate) mod attacker;
 pub(crate) mod claims;
 #[path = "formal/environment.rs"]
 pub(crate) mod environment;
+#[path = "formal/surface.rs"]
+pub(crate) mod surface;
 #[cfg(feature = "fuzzing")]
 #[path = "formal/fuzz.rs"]
 mod fuzz;
@@ -48,6 +53,6 @@ mod tests;
 #[cfg(feature = "fuzzing")]
 pub use fuzz::{
     Claim, check, check_multi_verifier, check_range_verifier, honest_opening, honest_peak,
-    multi_binding_claim, multi_completeness_applies, multi_completeness_claim, multi_proof,
+    multi_binding_claims, multi_completeness_applies, multi_completeness_claim, multi_proof,
     opening, range_claims, range_proof,
 };

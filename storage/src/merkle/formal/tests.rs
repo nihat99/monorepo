@@ -1,8 +1,17 @@
 //! Tests that run the claims of [`super`] on production's MMR and MMB, through [`super::fuzz`].
 
-use super::fuzz::{check, multi_completeness_applies, multi_completeness_claim};
-use crate::merkle::{Bagging::ForwardFold, Family, hasher::Standard, mmb, mmr};
-use commonware_cryptography::Sha256;
+use super::fuzz::{
+    check, check_multi_verifier, check_range_verifier, multi_binding_claims,
+    multi_completeness_applies, multi_completeness_claim, range_claims,
+};
+use crate::merkle::{
+    Bagging::{BackwardFold, ForwardFold},
+    Family, Location,
+    hasher::Standard,
+    mem::Mem,
+    mmb, mmr, multi_proof_positions,
+};
+use commonware_cryptography::{Sha256, sha256::Digest};
 
 fn multi_completeness_holds<F: Family>() {
     let hasher = Standard::<Sha256>::new(ForwardFold);
@@ -11,7 +20,7 @@ fn multi_completeness_holds<F: Family>() {
         assert!(multi_completeness_applies::<F, _>(&hasher, &elements));
         let n = u64::from(leaves);
         for locations in [vec![0], vec![n - 1], vec![0, n - 1], (0..n).collect()] {
-            let claim = multi_completeness_claim(&elements, &locations);
+            let claim = multi_completeness_claim::<F, _>(&elements, &locations);
             assert!(check::<F, _>(&hasher, &claim));
         }
     }
@@ -25,4 +34,90 @@ fn multi_completeness_holds_on_mmr() {
 #[test]
 fn multi_completeness_holds_on_mmb() {
     multi_completeness_holds::<mmb::Family>();
+}
+
+/// Production's verifiers and the trusted copy the extraction runs give the same verdicts on honest
+/// and altered single-element, range and multi-proofs, and the claims about the verifiers hold on
+/// them, under both baggings.
+fn verifiers_agree<F: Family>() {
+    for bagging in [ForwardFold, BackwardFold] {
+        let hasher = Standard::<Sha256>::new(bagging);
+        for leaves in 1..24u8 {
+            let elements: Vec<Vec<u8>> = (0..leaves).map(|i| vec![i, i ^ 0x5a]).collect();
+            let mut mem = Mem::<F, Digest>::new();
+            let batch = {
+                let mut batch = mem.new_batch();
+                for element in &elements {
+                    batch = batch.add(&hasher, element);
+                }
+                batch.merkleize(&mem, &hasher)
+            };
+            mem.apply_batch(&batch).unwrap();
+            let root = mem.root(&hasher, 0).unwrap();
+            let n = u64::from(leaves);
+            for (start, count) in [(0, 1), (n - 1, 1), (0, n), (n / 2, n - n / 2)] {
+                let range = Location::new(start)..Location::new(start + count);
+                let proof = mem.range_proof(&hasher, range, 0).unwrap();
+                let honest = &elements[start as usize..(start + count) as usize];
+                let mut changed = honest.to_vec();
+                changed[0][0] ^= 1;
+                assert_eq!(
+                    check_range_verifier::<F, _>(&hasher, &root, &proof, start, honest),
+                    Some(true)
+                );
+                assert_eq!(
+                    check_range_verifier::<F, _>(&hasher, &root, &proof, start, &changed),
+                    Some(false)
+                );
+                for claim in range_claims::<F, _>(
+                    &hasher, &elements, &root, start, count, &proof, start, &changed, &proof,
+                ) {
+                    assert!(check::<F, _>(&hasher, &claim));
+                }
+            }
+            for mut selected in [vec![0], vec![n - 1], vec![0, n - 1], (0..n).collect::<Vec<_>>()] {
+                selected.dedup();
+                let locations: Vec<Location<F>> =
+                    selected.iter().map(|l| Location::new(*l)).collect();
+                let proof = crate::merkle::Proof::<F, Digest> {
+                    leaves: mem.leaves(),
+                    inactive_peaks: 0,
+                    digests: multi_proof_positions(mem.leaves(), &locations)
+                        .unwrap()
+                        .into_iter()
+                        .map(|pos| mem.get_node(pos).unwrap())
+                        .collect(),
+                };
+                let chosen: Vec<Vec<u8>> = selected
+                    .iter()
+                    .map(|l| elements[*l as usize].clone())
+                    .collect();
+                let mut changed = chosen.clone();
+                changed[0][0] ^= 1;
+                assert!(check_multi_verifier::<F, _>(
+                    &hasher, &selected, &chosen, &proof, &root
+                ));
+                assert!(check_multi_verifier::<F, _>(
+                    &hasher, &selected, &changed, &proof, &root
+                ));
+                for claim in multi_binding_claims(
+                    &root, selected[0], &selected, &chosen, &proof, &selected, &changed, &proof,
+                )
+                .unwrap()
+                {
+                    assert!(check::<F, _>(&hasher, &claim));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn verifiers_agree_on_mmr() {
+    verifiers_agree::<mmr::Family>();
+}
+
+#[test]
+fn verifiers_agree_on_mmb() {
+    verifiers_agree::<mmb::Family>();
 }

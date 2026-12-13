@@ -6,8 +6,9 @@
 //! [`attacker`]: super::super::attacker
 
 use super::super::{
-    attacker::{MultiProof, Opening, PeakOpening, RangeProof},
+    attacker::{MultiInclusion, MultiProof, Opening, PeakOpening, RangeInclusion, RangeProof},
     environment::model::Peak,
+    surface::{Digest, Family},
 };
 use alloc::vec::Vec;
 
@@ -79,6 +80,46 @@ pub struct MultiBinding<D, E> {
     /// The second proof.
     pub b: MultiProof<D, E>,
     /// The index of `location` among the locations of `b`.
+    pub index_b: usize,
+}
+
+/// The input of [`super::verify_range_binding`]: a root, two range proofs of it as production's
+/// verifier takes them, and a location both may hold.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+)]
+pub struct VerifyRangeBinding<F: Family, D: Digest, E> {
+    /// The root both proofs are verified against.
+    pub root: D,
+    /// The location compared.
+    pub location: u64,
+    /// The first proof.
+    pub a: RangeInclusion<F, D, E>,
+    /// The second proof.
+    pub b: RangeInclusion<F, D, E>,
+}
+
+/// The input of [`super::verify_multi_binding`]: a root, two multi-proofs of it as production's
+/// verifier takes them, a location both may select, and the index at which each lists it.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+)]
+pub struct VerifyMultiBinding<F: Family, D: Digest, E> {
+    /// The root both proofs are verified against.
+    pub root: D,
+    /// The location compared.
+    pub location: u64,
+    /// The first proof.
+    pub a: MultiInclusion<F, D, E>,
+    /// The index of `location` among the elements of `a`.
+    pub index_a: usize,
+    /// The second proof.
+    pub b: MultiInclusion<F, D, E>,
+    /// The index of `location` among the elements of `b`.
     pub index_b: usize,
 }
 

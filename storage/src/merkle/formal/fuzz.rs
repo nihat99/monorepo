@@ -1,16 +1,18 @@
 //! Runs the claims of `super` on production's structures, for the `proofs_malleability` fuzz
-//! target. `Claim` and `check` run any claim on production's nodes; the builders turn
+//! target. `Claim` and `check` run any claim on production's nodes and hasher; the builders turn
 //! production's proofs and honest structures into the claims' inputs; `check_range_verifier` and
 //! `check_multi_verifier` compare production's verifiers with the reconstructions the claims are
-//! about. This glue is not extracted or proved.
+//! about and with the trusted copy of the verifiers in `surface::trusted`, which the extraction
+//! runs in their place. This glue is not extracted or proved.
 
 use super::{
     attacker,
     claims::{self, inputs},
     environment::model,
+    surface::trusted,
 };
 use crate::merkle::{
-    Family, Location, Position,
+    Bagging, Family, Location, Position,
     hasher::Hasher,
     proof::{
         FamilyNodes, Proof,
@@ -18,12 +20,17 @@ use crate::merkle::{
         range::{Inputs, range_root},
     },
 };
-use alloc::vec::Vec;
+use alloc::{vec, vec::Vec};
 use commonware_cryptography::Digest;
+use core::marker::PhantomData;
 
-/// A claim of `super::claims` with its input, for elements of bytes and digests `D`.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub enum Claim<D> {
+/// A claim of `super::claims` with its input, for elements of bytes, the family `F` and digests `D`.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>")
+)]
+pub enum Claim<F: Family, D: Digest> {
     /// `claims::completeness`.
     Completeness(inputs::Completeness<Vec<u8>>),
     /// `claims::binding`.
@@ -38,12 +45,17 @@ pub enum Claim<D> {
     MultiBinding(inputs::MultiBinding<D, Vec<u8>>),
     /// `claims::multi_completeness`.
     MultiCompleteness(inputs::MultiCompleteness<Vec<u8>>),
+    /// `claims::verify_range_binding`.
+    VerifyRangeBinding(inputs::VerifyRangeBinding<F, D, Vec<u8>>),
+    /// `claims::verify_multi_binding`.
+    VerifyMultiBinding(inputs::VerifyMultiBinding<F, D, Vec<u8>>),
 }
 
-/// Whether `claim` holds on production's nodes of family `F` under `hasher`. Lean proves every
-/// claim true: with SHA-256, a binding claim that fails would show a hash collision, and a
-/// completeness claim that fails would mean the extracted code is not the code that runs.
-pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<H::Digest>) -> bool {
+/// Whether `claim` holds on production's nodes of family `F` under `hasher`, or on production's
+/// verifiers with `hasher`. Lean proves every claim true: with SHA-256, a binding claim that
+/// fails would show a hash collision, and a completeness claim that fails would mean the extracted
+/// code is not the code that runs.
+pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<F, H::Digest>) -> bool {
     let nodes = FamilyNodes::<F, H>::new(hasher);
     match claim {
         Claim::Completeness(input) => claims::completeness(&nodes, input),
@@ -53,6 +65,8 @@ pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<H::Digest>) -> b
         Claim::RangeBinding(input) => claims::range_binding(&nodes, input),
         Claim::MultiBinding(input) => claims::multi_binding(&nodes, input),
         Claim::MultiCompleteness(input) => claims::multi_completeness(&nodes, input),
+        Claim::VerifyRangeBinding(input) => claims::verify_range_binding(hasher, input),
+        Claim::VerifyMultiBinding(input) => claims::verify_multi_binding(hasher, input),
     }
 }
 
@@ -177,7 +191,8 @@ pub fn honest_opening<F: Family, H: Hasher<F>>(
 /// structure's proof of the `count` elements from location `start`, and `other`, the adversary's
 /// proof of `other_elements` from `other_start`. They are:
 ///
-/// - `claims::range_binding` at every location both ranges hold;
+/// - `claims::range_binding`, and `claims::verify_range_binding` against `root`, at every location
+///   both ranges hold;
 /// - `claims::single_range` and `claims::root_binding` (of the proof with itself, at its
 ///   location) for each proof of one element;
 /// - when `honest` proves one element, `claims::completeness` for it on the peak that
@@ -193,13 +208,14 @@ pub fn honest_opening<F: Family, H: Hasher<F>>(
 pub fn range_claims<F: Family, H: Hasher<F>>(
     hasher: &H,
     elements: &[Vec<u8>],
+    root: &H::Digest,
     start: u64,
     count: u64,
     honest: &Proof<F, H::Digest>,
     other_start: u64,
     other_elements: &[Vec<u8>],
     other: &Proof<F, H::Digest>,
-) -> Vec<Claim<H::Digest>> {
+) -> Vec<Claim<F, H::Digest>> {
     let leaves = elements.len() as u64;
     assert!(
         count > 0 && start < leaves && count <= leaves - start,
@@ -215,6 +231,20 @@ pub fn range_claims<F: Family, H: Hasher<F>>(
             location,
             a: range_proof(honest, start, honest_elements),
             b: range_proof(other, other_start, other_elements),
+        }));
+        claims.push(Claim::VerifyRangeBinding(inputs::VerifyRangeBinding {
+            root: *root,
+            location,
+            a: attacker::RangeInclusion {
+                proof: honest.clone(),
+                start: Location::new(start),
+                elements: honest_elements.to_vec(),
+            },
+            b: attacker::RangeInclusion {
+                proof: other.clone(),
+                start: Location::new(other_start),
+                elements: other_elements.to_vec(),
+            },
         }));
     }
 
@@ -270,8 +300,9 @@ pub fn range_claims<F: Family, H: Hasher<F>>(
 
 /// Compare production's `verify_range_inclusion` with the `range_root` that Lean proves the
 /// claims about: it accepts `elements` from location `start` with `proof` under `root` exactly
-/// when `range_root` gives `root` for them, compared by bytes. Returns production's verdict, or
-/// `None` if the two disagree.
+/// when `range_root` gives `root` for them, compared by bytes. The trusted copy of the verifier
+/// must give the same verdict, and so must both `verify_element_inclusion` for one element.
+/// Returns production's verdict, or `None` if any two disagree.
 pub fn check_range_verifier<F: Family, H: Hasher<F>>(
     hasher: &H,
     root: &H::Digest,
@@ -293,16 +324,28 @@ pub fn check_range_verifier<F: Family, H: Hasher<F>>(
         false,
         &mut unused,
     );
-    (accepted == reconstructed.is_ok_and(|r| crate::formal_hash::same(&r, root)))
+    let copy = trusted_proof(proof);
+    let trusted_hasher = TrustedHasher::<F, H>(hasher, PhantomData);
+    let trusted_start = trusted::Location::new(start);
+    let mut agree = accepted == copy.verify_range_inclusion(&trusted_hasher, trusted_start, elements, root);
+    if let [element] = elements {
+        agree &= accepted == proof.verify_element_inclusion(hasher, Location::new(start), element, root);
+        agree &= accepted
+            == copy.verify_element_inclusion(&trusted_hasher, trusted_start, element, root);
+    }
+    (agree && accepted == reconstructed.is_ok_and(|r| crate::formal_hash::same(&r, root)))
         .then_some(accepted)
 }
 
-/// The multi-proof binding claim on two multi-proofs of the structure of family `F`, at
+/// The multi-proof binding claims on two multi-proofs of the structure of family `F`, at
 /// `location`: `honest` of `honest_elements` at `honest_locations`, and `other` of
-/// `other_elements` at `other_locations`, as `multi_proof` reads them, each at the first index
-/// that lists `location`. Returns `None` if a proof does not select `location`.
+/// `other_elements` at `other_locations`, each at the first index that lists `location`:
+/// `claims::multi_binding`, as `multi_proof` reads them, and `claims::verify_multi_binding` against
+/// `root`. Returns `None` if a proof does not select `location`, and no
+/// `verify_multi_binding` if the locations and elements of a proof differ in number.
 #[allow(clippy::too_many_arguments)]
-pub fn multi_binding_claim<F: Family, D: Digest>(
+pub fn multi_binding_claims<F: Family, D: Digest>(
+    root: &D,
     location: u64,
     honest_locations: &[u64],
     honest_elements: &[Vec<u8>],
@@ -310,15 +353,44 @@ pub fn multi_binding_claim<F: Family, D: Digest>(
     other_locations: &[u64],
     other_elements: &[Vec<u8>],
     other: &Proof<F, D>,
-) -> Option<Claim<D>> {
+) -> Option<Vec<Claim<F, D>>> {
     let index = |locations: &[u64]| locations.iter().position(|l| *l == location);
-    Some(Claim::MultiBinding(inputs::MultiBinding {
+    let (index_a, index_b) = (index(honest_locations)?, index(other_locations)?);
+    let mut claims = vec![Claim::MultiBinding(inputs::MultiBinding {
         location,
-        index_a: index(honest_locations)?,
+        index_a,
         a: multi_proof(honest, honest_locations, honest_elements),
-        index_b: index(other_locations)?,
+        index_b,
         b: multi_proof(other, other_locations, other_elements),
-    }))
+    })];
+    let inclusion = |proof: &Proof<F, D>, locations: &[u64], elements: &[Vec<u8>]| {
+        attacker::MultiInclusion {
+            proof: proof.clone(),
+            elements: pairs(locations, elements),
+        }
+    };
+    if honest_locations.len() == honest_elements.len()
+        && other_locations.len() == other_elements.len()
+    {
+        claims.push(Claim::VerifyMultiBinding(inputs::VerifyMultiBinding {
+            root: *root,
+            location,
+            a: inclusion(honest, honest_locations, honest_elements),
+            index_a,
+            b: inclusion(other, other_locations, other_elements),
+            index_b,
+        }));
+    }
+    Some(claims)
+}
+
+/// The pairs of `locations` and `elements` that production's `verify_multi_inclusion` takes.
+fn pairs<F: Family>(locations: &[u64], elements: &[Vec<u8>]) -> Vec<(Location<F>, Vec<u8>)> {
+    locations
+        .iter()
+        .map(|l| Location::new(*l))
+        .zip(elements.iter().cloned())
+        .collect()
 }
 
 /// Compare production's `verify_multi_inclusion` with the `multi_root` that Lean proves the
@@ -326,7 +398,8 @@ pub fn multi_binding_claim<F: Family, D: Digest>(
 /// `multi_root` gives `root` over the digest positions that
 /// `super::super::multi_proof_positions` reads for `locations`. `locations` and `elements` are
 /// the adversary's, so they may repeat, descend or differ in length; the proof's digests are not
-/// checked against the positions here. Returns `false` if the two disagree.
+/// checked against the positions here. The trusted copy of the verifier must give production's
+/// verdict. Returns `false` if any two disagree.
 pub fn check_multi_verifier<F: Family, H: Hasher<F>>(
     hasher: &H,
     locations: &[u64],
@@ -346,6 +419,20 @@ pub fn check_multi_verifier<F: Family, H: Hasher<F>>(
         .zip(elements)
         .collect();
     let accepted = proof.verify_multi_inclusion(hasher, &pairs, root);
+    let copied: Vec<(trusted::Location<TrustedFamily<F>>, &Vec<u8>)> = locations
+        .iter()
+        .map(|l| trusted::Location::new(*l))
+        .zip(elements)
+        .collect();
+    if accepted
+        != trusted_proof(proof).verify_multi_inclusion(
+            &TrustedHasher::<F, H>(hasher, PhantomData),
+            &copied,
+            root,
+        )
+    {
+        return false;
+    }
     let expected = positions.is_some_and(|positions| {
         positions.len() == proof.digests.len()
             && multi_root(
@@ -367,7 +454,10 @@ pub fn check_multi_verifier<F: Family, H: Hasher<F>>(
 /// The multi-proof completeness claim on the structure whose leaf at each location `i` holds
 /// `elements[i]`, with no inactive peaks, for `locations` and the elements there. The claim
 /// runs on no digest of the input, so it fits a `Claim` of any digest type.
-pub fn multi_completeness_claim<D>(elements: &[Vec<u8>], locations: &[u64]) -> Claim<D> {
+pub fn multi_completeness_claim<F: Family, D: Digest>(
+    elements: &[Vec<u8>],
+    locations: &[u64],
+) -> Claim<F, D> {
     Claim::MultiCompleteness(inputs::MultiCompleteness {
         inactive: 0,
         elements: elements.to_vec(),
@@ -409,4 +499,114 @@ pub fn multi_completeness_applies<F: Family, H: Hasher<F>>(
     let (mut sorted_positions, mut sorted_digests) = (Vec::new(), Vec::new());
     model::sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
     !claims::terms::descends(&sorted_positions, 0)
+}
+
+/// Production's family `F`, as the trusted copy of the verifiers takes a family.
+pub struct TrustedFamily<F>(PhantomData<F>);
+
+impl<F> Clone for TrustedFamily<F> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<F> Copy for TrustedFamily<F> {}
+
+impl<F: Family> trusted::Family for TrustedFamily<F> {
+    const MAX_LEAVES: trusted::Location<Self> = trusted::Location::new(F::MAX_LEAVES.as_u64());
+
+    fn location_to_position(loc: trusted::Location<Self>) -> trusted::Position<Self> {
+        trusted::Position::new(*F::location_to_position(Location::new(loc.as_u64())))
+    }
+
+    fn peaks(size: trusted::Position<Self>) -> Vec<(trusted::Position<Self>, u32)> {
+        F::peaks(Position::new(size.as_u64()))
+            .map(|(position, height)| (trusted::Position::new(*position), height))
+            .collect()
+    }
+
+    fn children(
+        pos: trusted::Position<Self>,
+        height: u32,
+    ) -> (trusted::Position<Self>, trusted::Position<Self>) {
+        let (left, right) = F::children(Position::new(pos.as_u64()), height);
+        (trusted::Position::new(*left), trusted::Position::new(*right))
+    }
+
+    fn multi_proof_positions(
+        leaves: trusted::Location<Self>,
+        locations: &[trusted::Location<Self>],
+    ) -> Option<Vec<trusted::Position<Self>>> {
+        let locations: Vec<Location<F>> =
+            locations.iter().map(|l| Location::new(l.as_u64())).collect();
+        super::super::multi_proof_positions(Location::new(leaves.as_u64()), &locations)
+            .ok()
+            .map(|positions| positions.iter().map(|p| trusted::Position::new(**p)).collect())
+    }
+}
+
+/// Production's hasher `H` of family `F`, as the trusted copy of the verifiers takes a hasher.
+pub struct TrustedHasher<'a, F, H>(&'a H, PhantomData<F>);
+
+impl<F: Family, H: Hasher<F>> trusted::hasher::Hasher<TrustedFamily<F>> for TrustedHasher<'_, F, H> {
+    type Digest = H::Digest;
+
+    fn root_bagging(&self) -> trusted::Bagging {
+        match self.0.root_bagging() {
+            Bagging::ForwardFold => trusted::Bagging::ForwardFold,
+            Bagging::BackwardFold => trusted::Bagging::BackwardFold,
+        }
+    }
+
+    fn node_digest(
+        &self,
+        pos: trusted::Position<TrustedFamily<F>>,
+        left: &H::Digest,
+        right: &H::Digest,
+    ) -> H::Digest {
+        self.0.node_digest(Position::new(pos.as_u64()), left, right)
+    }
+
+    fn leaf_digest(&self, pos: trusted::Position<TrustedFamily<F>>, element: &[u8]) -> H::Digest {
+        self.0.leaf_digest(Position::new(pos.as_u64()), element)
+    }
+
+    fn fold(&self, acc: &H::Digest, peak: &H::Digest) -> H::Digest {
+        self.0.fold(acc, peak)
+    }
+
+    fn root(
+        &self,
+        leaves: trusted::Location<TrustedFamily<F>>,
+        inactive_peaks: usize,
+        peak_digests: &[H::Digest],
+    ) -> Option<H::Digest> {
+        self.0
+            .root(Location::new(leaves.as_u64()), inactive_peaks, peak_digests)
+            .ok()
+    }
+
+    fn root_from_folded_peaks(
+        &self,
+        leaves: trusted::Location<TrustedFamily<F>>,
+        committed_inactive_peaks: usize,
+        folded_peaks: &H::Digest,
+    ) -> H::Digest {
+        self.0.root_from_folded_peaks(
+            Location::new(leaves.as_u64()),
+            committed_inactive_peaks,
+            folded_peaks,
+        )
+    }
+}
+
+/// `proof`, as the trusted copy of the verifiers takes a proof.
+fn trusted_proof<F: Family, D: Digest>(
+    proof: &Proof<F, D>,
+) -> trusted::proof::Proof<TrustedFamily<F>, D> {
+    trusted::proof::Proof {
+        leaves: trusted::Location::new(*proof.leaves),
+        inactive_peaks: proof.inactive_peaks,
+        digests: proof.digests.clone(),
+    }
 }

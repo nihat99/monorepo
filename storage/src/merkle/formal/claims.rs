@@ -16,8 +16,10 @@ use super::{
     },
     environment::{
         extract::{extract, extract_multi, extract_range, extract_root},
+        harness::multi_inputs,
         model::{siblings, sort_nodes},
     },
+    surface::{FamilyNodes, Family, Hasher, Location},
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
@@ -391,6 +393,212 @@ where
             }
         }
         _ => true,
+    }
+}
+
+/// **Production's range verifier binds every location it opens, or collides.** (Safety.) Two range
+/// proofs `input.a` and `input.b` whose ranges both hold `input.location`, that give different
+/// elements there and that production's public `Proof::verify_range_inclusion` accepts against
+/// the same `input.root` with the hasher `hasher` yield a collision in the hash, unless `D`'s
+/// `==` accepts as `input.root` two reconstructed roots whose bytes differ. Both proofs are the
+/// adversary's, including the ranges, the leaf counts, the inactive peaks and the root. A
+/// single-element proof is a range proof of one element (`verify_element_inclusion` verifies it
+/// as one), so this binds every element a client checks against a root it trusts.
+/// `range_binding` states the same of `range_root`; this claim also says that the public
+/// verifier accepts only what `range_root` reconstructs to the root, with the leaf count,
+/// inactive peaks, start and elements the caller gave: a verifier that skipped `range_root`,
+/// passed it other arguments or ignored its error would break it.
+/// Depends 56% on trusted code (statement 10%, assumptions 1%, plumbing 31%, surface 14%) of 1242 lines.
+pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
+    hasher: &H,
+    input: &inputs::VerifyRangeBinding<F, H::Digest, E>,
+) -> bool
+where
+    H::Digest: PartialEq + AsRef<[u8]>,
+{
+    let root = &input.root;
+    let location = input.location;
+    let pa = &input.a.proof;
+    let sa: Location<F> = input.a.start;
+    let ea: &[E] = &input.a.elements;
+    let pb = &input.b.proof;
+    let sb: Location<F> = input.b.start;
+    let eb: &[E] = &input.b.elements;
+    // Slices of `usize::MAX` entries cannot exist.
+    if pa.digests.len() == usize::MAX
+        || pb.digests.len() == usize::MAX
+        || ea.len() == usize::MAX
+        || eb.len() == usize::MAX
+    {
+        return true;
+    }
+    if location < sa.as_u64()
+        || location - sa.as_u64() >= ea.len() as u64
+        || location < sb.as_u64()
+        || location - sb.as_u64() >= eb.len() as u64
+    {
+        return true;
+    }
+    let a = ea[(location - sa.as_u64()) as usize].as_ref();
+    let b = eb[(location - sb.as_u64()) as usize].as_ref();
+    if bytes_eq(a, b) {
+        return true;
+    }
+    if !pa.verify_range_inclusion(hasher, sa, ea, root)
+        || !pb.verify_range_inclusion(hasher, sb, eb, root)
+    {
+        return true;
+    }
+    let nodes = FamilyNodes::new(hasher);
+    let (na, ia, da): (u64, usize, &[H::Digest]) =
+        (pa.leaves.as_u64(), pa.inactive_peaks, &pa.digests);
+    let (nb, ib, db): (u64, usize, &[H::Digest]) =
+        (pb.leaves.as_u64(), pb.inactive_peaks, &pb.digests);
+    let mut unused = Vec::new();
+    match (
+        range_root(
+            &nodes,
+            na,
+            ia,
+            sa.as_u64(),
+            ea.len() as u64,
+            ea,
+            da,
+            false,
+            &mut unused,
+        ),
+        range_root(
+            &nodes,
+            nb,
+            ib,
+            sb.as_u64(),
+            eb.len() as u64,
+            eb,
+            db,
+            false,
+            &mut unused,
+        ),
+    ) {
+        (Ok(ra), Ok(rb)) => {
+            // Both equal `root` under `D`'s `==`, which need not be byte equality.
+            if !same(&ra, &rb) {
+                return true;
+            }
+            match extract_range(
+                &nodes,
+                location,
+                a,
+                b,
+                na,
+                ia,
+                sa.as_u64(),
+                ea,
+                da,
+                nb,
+                ib,
+                sb.as_u64(),
+                eb,
+                db,
+            ) {
+                None => false,
+                Some(collision) => is_collision(&nodes, a, b, collision),
+            }
+        }
+        _ => false,
+    }
+}
+
+/// **Production's multi-proof verifier binds every location it selects, or collides.** (Safety.)
+/// Two multi-proofs `input.a` and `input.b` that both select `input.location`, at the index
+/// `input.index_a` of the elements of `input.a` and `input.index_b` of those of `input.b`, that
+/// give different elements there and that production's public `Proof::verify_multi_inclusion`
+/// accepts against the same `input.root` with the hasher `hasher` yield a collision in the hash,
+/// unless `D`'s `==` accepts as `input.root` two reconstructed roots whose bytes differ. The
+/// elements are compared as `E`'s `clone` copies them, which is what the verifier reads. Both
+/// proofs are the adversary's, including the selected locations, the leaf counts, the inactive
+/// peaks and the root, and so are the indices; the positions of the digests are those that
+/// `multi_proof_positions` gives, for every function of the family that gives them.
+/// `multi_binding` states the same of `multi_root` over positions the adversary picks; this claim
+/// also says that the public verifier accepts only what `multi_root` reconstructs to the root from
+/// the elements, leaf count and inactive peaks the caller gave: a verifier that skipped
+/// `multi_root` or passed it other arguments would break it.
+/// Depends 57% on trusted code (statement 9%, assumptions 1%, plumbing 31%, surface 16%) of 1151 lines.
+pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]> + Clone>(
+    hasher: &H,
+    input: &inputs::VerifyMultiBinding<F, H::Digest, E>,
+) -> bool
+where
+    H::Digest: PartialEq + AsRef<[u8]>,
+{
+    let root = &input.root;
+    let location = input.location;
+    let pa = &input.a.proof;
+    let ea: &[(Location<F>, E)] = &input.a.elements;
+    let ka = input.index_a;
+    let pb = &input.b.proof;
+    let eb: &[(Location<F>, E)] = &input.b.elements;
+    let kb = input.index_b;
+    // Slices of `usize::MAX` entries cannot exist.
+    if pa.digests.len() == usize::MAX
+        || pb.digests.len() == usize::MAX
+        || ea.len() == usize::MAX
+        || eb.len() == usize::MAX
+    {
+        return true;
+    }
+    if ka >= ea.len() || kb >= eb.len() {
+        return true;
+    }
+    if ea[ka].0.as_u64() != location || eb[kb].0.as_u64() != location {
+        return true;
+    }
+    if !pa.verify_multi_inclusion(hasher, ea, root) || !pb.verify_multi_inclusion(hasher, eb, root)
+    {
+        return true;
+    }
+    let (la, xa, qa) = match multi_inputs(pa.leaves, ea) {
+        Some(inputs) => inputs,
+        None => return false,
+    };
+    let (lb, xb, qb) = match multi_inputs(pb.leaves, eb) {
+        Some(inputs) => inputs,
+        None => return false,
+    };
+    let a = xa[ka].as_ref();
+    let b = xb[kb].as_ref();
+    if bytes_eq(a, b) {
+        return true;
+    }
+    let nodes = FamilyNodes::new(hasher);
+    let (na, ia) = (pa.leaves.as_u64(), pa.inactive_peaks);
+    let (nb, ib) = (pb.leaves.as_u64(), pb.inactive_peaks);
+    let inputs_a = Multi {
+        locations: &la,
+        elements: &xa,
+        positions: &qa,
+        digests: &pa.digests,
+    };
+    let inputs_b = Multi {
+        locations: &lb,
+        elements: &xb,
+        positions: &qb,
+        digests: &pb.digests,
+    };
+    match (
+        multi_root(&nodes, na, ia, &inputs_a),
+        multi_root(&nodes, nb, ib, &inputs_b),
+    ) {
+        (Some(ra), Some(rb)) => {
+            // Both equal `root` under `D`'s `==`, which need not be byte equality.
+            if !same(&ra, &rb) {
+                return true;
+            }
+            match extract_multi(&nodes, location, a, b, na, ia, &inputs_a, nb, ib, &inputs_b) {
+                None => false,
+                Some(collision) => is_collision(&nodes, a, b, collision),
+            }
+        }
+        _ => false,
     }
 }
 

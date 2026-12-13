@@ -1,10 +1,12 @@
 #!/bin/sh
-# Check the Merkle verification: the claims under fuzzing, a reproducible extraction, and the
-# Lean proofs. The fuzz targets run in the background while the extraction and the Lean build run.
+# Check the Merkle verification: the claims under fuzzing and in unit tests, a reproducible
+# extraction, and the Lean proofs. The fuzz targets run in the background while the extraction and
+# the Lean build run.
 #
 # Usage: check.sh [LAKE_TARGET...]
 #   FUZZ_SECONDS  how long each fuzz target runs (default 60).
-#   FAST=1        skip the fuzz targets and `cargo build` for a quick loop on the proofs.
+#   FAST=1        skip the fuzz targets, the unit tests and `cargo build` for a quick loop on the
+#                 proofs.
 #   LAKE_TARGET   build only these Lean targets, for example CommonwareMerkle.Range.
 # Run it without FAST and without targets before each commit.
 set -eu
@@ -26,7 +28,8 @@ if [ -z "${FAST:-}" ]; then
       -max_total_time="${FUZZ_SECONDS:-60}" -rss_limit_mb=4000) >"$logs/$target" 2>&1 &
     pids="$pids $!"
   done
-  cargo build --locked
+  (cd ../.. && cargo test --locked -p commonware-storage --features fuzzing --lib -- merkle::formal)
+  RUSTFLAGS="--cfg formal_stock" cargo build --locked
 fi
 
 ../prove.sh merkle "$@"

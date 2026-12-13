@@ -2,6 +2,7 @@
 //! sends. Every field of these types is the adversary's choice, so they bound what the claims
 //! quantify over and need review. Elements are bytes, or any type the claim reads as bytes (`E`).
 
+use super::surface::{Digest, Family, Location, Proof as Verified};
 use alloc::vec::Vec;
 
 /// An opening of one leaf of a peak: the element claimed at the leaf, and the digests of the other
@@ -43,6 +44,36 @@ pub struct RangeProof<D, E> {
     pub elements: Vec<E>,
     /// The proof.
     pub proof: Proof<D>,
+}
+
+/// A range proof as production's `verify_range_inclusion` takes it: the proof, the location of
+/// the first element, and the elements of consecutive locations from there.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+)]
+pub struct RangeInclusion<F: Family, D: Digest, E> {
+    /// The proof.
+    pub proof: Verified<F, D>,
+    /// The location of the first element.
+    pub start: Location<F>,
+    /// The elements.
+    pub elements: Vec<E>,
+}
+
+/// A multi-proof as production's `verify_multi_inclusion` takes it: the proof, and each selected
+/// location with its element.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+)]
+pub struct MultiInclusion<F: Family, D: Digest, E> {
+    /// The proof.
+    pub proof: Verified<F, D>,
+    /// The selected locations, each with its element.
+    pub elements: Vec<(Location<F>, E)>,
 }
 
 /// A multi-proof: the elements at the selected locations, the positions of the proof's digests,

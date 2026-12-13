@@ -10,7 +10,7 @@ use commonware_storage::{
         Bagging::ForwardFold,
         Family as MerkleFamily, Location, Proof,
         formal::{
-            check, check_multi_verifier, check_range_verifier, multi_binding_claim,
+            check, check_multi_verifier, check_range_verifier, multi_binding_claims,
             multi_completeness_applies, multi_completeness_claim, range_claims,
         },
         hasher::Standard,
@@ -133,11 +133,12 @@ where
     }
 }
 
-/// Whether the formally verified multi-proof binding claim holds at `location` for the two
-/// multi-proofs, or `true` if one of them does not select it.
+/// Whether the formally verified multi-proof binding claims hold at `location` for the two
+/// multi-proofs under `root`, or `true` if one of them does not select it.
 #[allow(clippy::too_many_arguments)]
 fn multi_claim_holds<F: MerkleFamily>(
     hasher: &Standard<Sha256>,
+    root: &Digest,
     location: u64,
     honest_locations: &[u64],
     honest_elements: &[Vec<u8>],
@@ -146,7 +147,8 @@ fn multi_claim_holds<F: MerkleFamily>(
     other_elements: &[Vec<u8>],
     other: &Proof<F, Digest>,
 ) -> bool {
-    multi_binding_claim(
+    multi_binding_claims(
+        root,
         location,
         honest_locations,
         honest_elements,
@@ -155,7 +157,7 @@ fn multi_claim_holds<F: MerkleFamily>(
         other_elements,
         other,
     )
-    .is_none_or(|claim| check::<F, _>(hasher, &claim))
+    .is_none_or(|claims| claims.iter().all(|claim| check::<F, _>(hasher, claim)))
 }
 
 /// Production's verdict on `other`, the adversary's proof of `other_elements` from
@@ -185,6 +187,7 @@ fn range_verdict<F: MerkleFamily>(
     range_claims::<F, _>(
         hasher,
         elements,
+        root,
         start,
         count,
         honest,
@@ -261,7 +264,7 @@ fn fuzz_multi_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
     assert!(multi_completeness_applies::<F, _>(&hasher, &leaf_bytes));
     assert!(check::<F, _>(
         &hasher,
-        &multi_completeness_claim(&leaf_bytes, &selected)
+        &multi_completeness_claim::<F, Digest>(&leaf_bytes, &selected)
     ));
 
     // Completeness: the honest multi-proof is accepted, as the proved reconstruction reads it.
@@ -325,11 +328,12 @@ fn fuzz_multi_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
         let mut changed = bytes.clone();
         changed[index][0] ^= 1;
         assert!(multi_claim_holds::<F>(
-            &hasher, *location, &selected, &bytes, &proof, &selected, &changed, &proof,
+            &hasher, &root, *location, &selected, &bytes, &proof, &selected, &changed, &proof,
         ));
         let single = prove(&[*location]);
         assert!(multi_claim_holds::<F>(
             &hasher,
+            &root,
             *location,
             &selected,
             &bytes,
@@ -342,7 +346,8 @@ fn fuzz_multi_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
             let mut mutated = proof.clone();
             mutate_proof_bytes(&mut mutated, mutation, &256);
             assert!(multi_claim_holds::<F>(
-                &hasher, *location, &selected, &bytes, &proof, &selected, &changed, &mutated,
+                &hasher, &root, *location, &selected, &bytes, &proof, &selected, &changed,
+                &mutated,
             ));
         }
     }

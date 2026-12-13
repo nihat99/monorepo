@@ -9,6 +9,10 @@ description = "Formal statements about Merkle single-element proof verification,
 [lib]
 name = "commonware_storage"
 
+[lints.rust]
+# Set by extract.sh: mount the trusted copy of proof.rs (see src/lib.rs).
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(formal_stock)'] }
+
 # Outside the Commonware workspace: Charon builds this crate with its own nightly.
 [workspace]
 

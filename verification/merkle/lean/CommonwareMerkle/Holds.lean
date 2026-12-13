@@ -7,12 +7,15 @@ import CommonwareMerkle.MultiClaim
 import CommonwareMerkle.MultiReject
 import CommonwareMerkle.MultiComplete
 import CommonwareMerkle.Single
+import CommonwareMerkle.Verify
 
 /-! # The theorems that `#check_claims` requires
 
 `<claim>.holds` for each claim of `formal::claims`, from the proofs in `Claims.lean`: the
-hypotheses of `claim%` are the fields of `Lawful`. Checked; nothing here is trusted. Like
-`Check.lean`, which it imports, this file is not a module.
+hypotheses of `claim%` are the fields of `Lawful`, or, for the claims that call the public
+verifiers (`Verify.lean`), those of `pipeline.Returns` and the returns of the other traits.
+Checked; nothing here is trusted. Like `Check.lean`, which it imports, this file is not a
+module.
 -/
 
 open Aeneas Aeneas.Std Result CommonwareVerification
@@ -68,6 +71,25 @@ theorem multi_completeness.holds : claim% multi_completeness := by
   exact ok_true (multi_completeness_true
     ⟨children nodes, leaf nodes, node nodes, fold nodes, commit nodes,
       backward nodes, peaks nodes, as_ref⟩ ae input)
+
+theorem verify_range_binding.holds : claim% verify_range_binding := by
+  intro F H E D FI HI AE PE AD hasher input
+    max_leaves location_to_position peaks children multi_proof_positions
+    root_bagging node_digest leaf_digest fold root root_from_folded_peaks ae eq _ne as_ref
+  exact ok_true (verify_range_binding_true
+    ⟨max_leaves, location_to_position, peaks, children, multi_proof_positions,
+      root_bagging, node_digest, leaf_digest, fold, root, root_from_folded_peaks⟩
+    ae eq as_ref hasher input)
+
+theorem verify_multi_binding.holds : claim% verify_multi_binding := by
+  intro F H E D FI HI AE CE PE AD hasher input
+    max_leaves location_to_position peaks children multi_proof_positions
+    root_bagging node_digest leaf_digest fold root root_from_folded_peaks ae clone _clone_from
+    eq _ne as_ref
+  exact ok_true (verify_multi_binding_true
+    ⟨max_leaves, location_to_position, peaks, children, multi_proof_positions,
+      root_bagging, node_digest, leaf_digest, fold, root, root_from_folded_peaks⟩
+    ae clone eq as_ref hasher input)
 
 end commonware_storage.merkle.formal.claims
 
