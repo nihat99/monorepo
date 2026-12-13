@@ -121,6 +121,9 @@ A claim's doc comment has the form
 /// Depends P% on trusted code (statement S%, assumptions A%, plumbing H%) of N lines.
 ```
 
+A claim that runs a trusted copy of production's API (`surface/trusted.rs`) also lists
+`surface T%` after the plumbing.
+
 - The title is a short sentence in the present tense stating the property. Properties are not
   numbered, here or in a README: a number goes stale as soon as a claim is merged or removed. A
   claim is referred to by its name.
@@ -144,7 +147,8 @@ A claim's doc comment has the form
   in the repository. It splits that share by the role of each file in the layout above:
   the statement (`claims.rs` and `claims/`), the assumptions (`attacker.rs`, `environment/model`
   and the shared hash model) and plumbing (`environment/harness` and `environment/extract`),
-  each a share of all `N` lines. Lines of Rust's core library count as neither, and the trait
+  and, for a claim that runs a trusted copy of production's API, the surface (`surface/`), each
+  a share of all `N` lines. Lines of Rust's core library count as neither, and the trait
   implementations a claim is given are not reached. `verification/coverage/trusted.sh --write`
   writes this line and `--check` fails if it is stale. In this line only, *trusted* means the
   formal modules, not the trusted base above.
