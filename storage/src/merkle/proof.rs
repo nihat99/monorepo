@@ -4,7 +4,7 @@
 //! family (MMR, MMB, etc.) reuses the shared verification and reconstruction logic in this module,
 //! while retaining any family-specific proof helpers in its submodule.
 
-use crate::merkle::{Bagging, Error, Family, Location, Position, hasher::Hasher};
+use crate::merkle::{Bagging, Error, Family, Location, MAX_PINNED_NODES, Position, hasher::Hasher};
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 use bytes::BufMut;
 use commonware_codec::{
@@ -214,21 +214,10 @@ impl<F: Family, D: Digest> Proof<F, D> {
                         .expect("zero inactive peaks is always valid");
         }
 
-        // The proof must hold exactly one digest for each position in `positions`, in the same
-        // order. Computing `positions` also rejects invalid locations.
-        let locations: Vec<_> = elements.iter().map(|(loc, _)| *loc).collect();
-        let Ok(positions) = multi_proof_positions(self.leaves, &locations) else {
+        // The proof must hold exactly one digest for each position, in the same order.
+        let Some((locations, selected, positions)) = self.multi_inputs(elements) else {
             return false;
         };
-        if positions.len() != self.digests.len() {
-            return false;
-        }
-        let locations: Vec<u64> = locations.iter().map(|loc| **loc).collect();
-        let positions: Vec<u64> = positions.iter().map(|pos| **pos).collect();
-        let selected: Vec<&[u8]> = elements
-            .iter()
-            .map(|(_, element)| element.as_ref())
-            .collect();
         let inputs = multi::Multi {
             locations: &locations,
             elements: &selected,
@@ -242,6 +231,35 @@ impl<F: Family, D: Digest> Proof<F, D> {
             &inputs,
         )
         .is_some_and(|reconstructed| reconstructed == *root)
+    }
+
+    /// The inputs [`Self::verify_multi_inclusion`] passes to `multi::multi_root` for the nonempty
+    /// `elements`: the values of their locations, their bytes, and the values of the positions
+    /// [multi_proof_positions] gives for those locations. `None` if that rejects the locations
+    /// or the proof does not hold one digest per position.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn multi_inputs<'a, E>(
+        &self,
+        elements: &'a [(Location<F>, E)],
+    ) -> Option<(Vec<u64>, Vec<&'a [u8]>, Vec<u64>)>
+    where
+        E: AsRef<[u8]>,
+    {
+        // Computing `positions` also rejects invalid locations.
+        let locations: Vec<_> = elements.iter().map(|(loc, _)| *loc).collect();
+        let Ok(positions) = multi_proof_positions(self.leaves, &locations) else {
+            return None;
+        };
+        if positions.len() != self.digests.len() {
+            return None;
+        }
+        let locations: Vec<u64> = locations.iter().map(|loc| **loc).collect();
+        let positions: Vec<u64> = positions.iter().map(|pos| **pos).collect();
+        let selected: Vec<&[u8]> = elements
+            .iter()
+            .map(|(_, element)| element.as_ref())
+            .collect();
+        Some((locations, selected, positions))
     }
 
     /// Reconstruct the root digest from this proof and `elements` using the bagging carried by
@@ -604,8 +622,9 @@ impl<F: Family, H: Hasher<F>> element::Nodes for FamilyNodes<'_, F, H> {
         let mut start = 0u64;
         let mut peaks = Vec::new();
         for (position, height) in F::peaks(size) {
-            // No structure has a peak of `2^64` leaves or more, or leaves past `u64::MAX`.
-            if height >= u64::BITS {
+            // No structure has more than `MAX_PINNED_NODES` peaks, a peak of `2^64` leaves or
+            // more, or leaves past `u64::MAX`.
+            if peaks.len() >= MAX_PINNED_NODES || height >= u64::BITS {
                 return None;
             }
             peaks.push(element::Peak {
@@ -1319,6 +1338,24 @@ mod tests {
                 Err(Error::LocationOverflow(_))
             ));
         }
+    }
+
+    #[test]
+    fn family_nodes_list_the_peaks_of_every_valid_size() {
+        fn check<F: Family>() {
+            let hasher = H::new(ForwardFold);
+            let nodes = FamilyNodes::<F, H>::new(&hasher);
+            let max = *F::MAX_LEAVES;
+            for leaves in (0..300).chain(max - 300..=max).chain([max / 3, max / 2 + 1]) {
+                let size = Position::try_from(Location::<F>::new(leaves)).unwrap();
+                let peaks = element::Nodes::peaks(&nodes, leaves).unwrap();
+                assert!(peaks.len() <= MAX_PINNED_NODES);
+                assert_eq!(peaks.len(), F::peaks(size).count());
+            }
+            assert!(element::Nodes::peaks(&nodes, max + 1).is_none());
+        }
+        check::<mmr::Family>();
+        check::<mmb::Family>();
     }
 
     #[test]
