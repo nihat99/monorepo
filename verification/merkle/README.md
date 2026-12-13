@@ -128,10 +128,20 @@ that [`Surface.lean`](lean/CommonwareMerkle/Surface.lean) states:
   family, so the claims hold for every function that picks the positions. `check_range_verifier`
   and `check_multi_verifier` assert that the copy and production give the same verdict on every
   proof the fuzzer and `verifiers_agree` try, and the claims run on production's own verifiers.
-- `production`: Charon on `commonware-storage` itself, from the claims, with the options of
-  [`production.args`](production.args) (`verification/extract.sh merkle production`). Aeneas does not
-  translate `proof.rs` yet, so this pipeline writes no Lean; see
-  [What is not proved](#what-is-not-proved).
+- `production`: Charon on `commonware-storage` itself, from the claims and
+  `verify_element_inclusion`, with the arguments of [`production.args`](production.args), one per
+  line, and `--cfg formal_production`, which leaves out the `tracing::debug!` of
+  `verify_range_inclusion` (`verification/extract.sh merkle production`). It needs Charon from the
+  `commonware-hide-traits` branch of the [vicsn fork of Charon](https://github.com/vicsn/charon)
+  and Aeneas from the `commonware-production-merkle` branch of the vicsn fork of Aeneas, built
+  locally and named by `CHARON` and `AENEAS`. It makes opaque `commonware_codec::Error`, the
+  `Debug` implementations and the default bodies of `Hasher::root_with_folded_peaks` and
+  `Family::nodes_to_pin`, which no claim reads: the claims hold for every hasher and family.
+  `extract.sh` declares the standard library items that Aeneas neither extracts nor models as
+  `opaque` constants in `Gen/TypesExternal.lean` and `Gen/FunsExternal.lean`. A proof holds for
+  every definition of them, so these files trust nothing, but a proof that needs what one of them
+  does needs a model of it first. The Lean it writes type-checks; no `SurfaceProduction.lean`
+  proves it yet.
 
 `FamilyNodes` commits the root with `Hasher::root_from_folded_peaks`, the last step of
 `root_with_folded_peaks`, and its `peaks` reject a peak of `2^64` leaves or more, so it returns
@@ -210,7 +220,7 @@ divergence between the proved reconstruction and the rest of the verifier.
 | Gap | Why |
 | --- | --- |
 | `FamilyNodes`, the production `Nodes`. | The claims about the reconstructions hold for every `Nodes` whose functions return; the claims about the verifiers run the trusted copy's. |
-| Production's `proof.rs`: its verifiers, `FamilyNodes` and `multi_proof_positions`. | Aeneas does not translate it: the `production` pipeline stops at `Family` (its default `nodes_to_pin` holds closures, which form a group of types and functions Aeneas does not translate, and every item generic over a family fails after it), at the `tracing::debug!` in `verify_range_inclusion` (its callsite statics hold a `dyn` type) and at `commonware_codec::Error` (a `dyn` error). The claims run the trusted copy, which the fuzzer and `verifiers_agree` compare with production. |
+| Production's `proof.rs`: its verifiers, `FamilyNodes` and `multi_proof_positions`. | The default extraction runs the trusted copy, which the fuzzer and `verifiers_agree` compare with production. The `production` pipeline translates `proof.rs` to Lean that type-checks, but nothing proves it yet, and it calls standard library items that it declares opaque (`Iterator::map`, `filter` and `copied` and their adapters, `ExactSizeIterator::len`, `slice::partition_point` and `sort_unstable`, `Vec::extend`, `u64::checked_shl`, `Option::map_or`, `Result::ok`, the `?` of `Option`, `AsRef` of references and slices), which a proof needs models of. |
 | The geometry: that the family's peaks and children are those of the structure. | Binding holds whatever peaks and children the geometry gives: `single_layout` lays the proof out from them. The fuzzer's comparison of production's verdict with `range_root` covers it. |
 | `Hasher`'s byte encodings. | A collision the claims report is of `leaf_digest`, `node_digest`, `fold` or `commit`; with the standard encodings, which prefix positions and commit the leaf count, each is a collision of the underlying hash. |
 | That production accepts the honest single-element or range proof under the honest root. | No claim states completeness at the root for range proofs. The fuzzer checks it for every element and a longer range. |
