@@ -591,11 +591,8 @@ impl<F: Family, H: Hasher<F>> element::Nodes for FamilyNodes<'_, F, H> {
     }
 
     fn commit(&self, leaves: u64, inactive: usize, folded: &H::Digest) -> H::Digest {
-        // One accumulator folds to itself, so this is the root's commitment to `leaves`,
-        // `inactive` and `folded`.
         self.hasher
-            .root_with_folded_peaks(Location::new(leaves), 1, inactive, core::iter::once(folded))
-            .expect("one peak always folds")
+            .root_from_folded_peaks(Location::new(leaves), inactive, folded)
     }
 
     fn backward(&self) -> bool {
@@ -607,12 +604,16 @@ impl<F: Family, H: Hasher<F>> element::Nodes for FamilyNodes<'_, F, H> {
         let mut start = 0u64;
         let mut peaks = Vec::new();
         for (position, height) in F::peaks(size) {
+            // No structure has a peak of `2^64` leaves or more, or leaves past `u64::MAX`.
+            if height >= u64::BITS {
+                return None;
+            }
             peaks.push(element::Peak {
                 position: *position,
                 height,
                 start,
             });
-            start += 1u64 << height;
+            start = start.checked_add(1u64 << height)?;
         }
         Some(peaks)
     }
