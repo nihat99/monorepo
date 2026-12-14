@@ -2,7 +2,11 @@ module
 
 public import CommonwareMerkle.RangeExtract
 
-/-! # `range_binding` returns `true` -/
+/-! # A root of `range_root` commits a fold of the listed peaks
+
+`range_root_listed`, which `Verify.lean` uses to read what production's range verifier
+reconstructs. Checked; nothing here is trusted.
+-/
 
 set_option linter.unusedSimpArgs false
 
@@ -47,44 +51,5 @@ include law ae in
     step*
     all_goals try simp
     exact ⟨folded, by rw [← ‹o = some folded›, o_post, deref_val], t_post⟩
-
-set_option maxHeartbeats 4000000 in
-include law ae in
-theorem range_binding_true (input : claims.inputs.RangeBinding D E) :
-    claims.range_binding H AE A nodes input ⦃ r => r = true ⦄ := by
-  obtain ⟨location, ⟨sa, eaV, ⟨na, ia, daV⟩⟩, ⟨sb, ebV, ⟨nb, ib, dbV⟩⟩⟩ := input
-  unfold claims.range_binding
-  dsimp only
-  generalize alloc.vec.Vec.deref eaV = ea
-  generalize alloc.vec.Vec.deref daV = da
-  generalize alloc.vec.Vec.deref ebV = eb
-  generalize alloc.vec.Vec.deref dbV = db
-  step*
-  all_goals try (have := cast_len_u64 ea; have := cast_usize_val ea i4 (by scalar_tac); scalar_tac)
-  all_goals try (have := cast_len_u64 eb; have := cast_usize_val eb i7 (by scalar_tac); scalar_tac)
-  all_goals try (rw [‹unused = _›]; step*)
-  obtain ⟨La, ua, fa, hla, hfa, rfl⟩ := r_post ra ‹_›
-  obtain ⟨Lb, ub, fb, hlb, hfb, rfl⟩ := r1_post rb ‹_›
-  subst i13_post i15_post
-  have hca := cast_len_u64 ea
-  have hcb := cast_len_u64 eb
-  have ina : sa.val ≤ location.val ∧ location.val - sa.val < ea.length := by scalar_tac
-  have inb : sb.val ≤ location.val ∧ location.val - sb.val < eb.length := by scalar_tac
-  have h10 : i10.val = location.val - sa.val := by
-    rw [i10_post, cast_usize_val ea i4 (by scalar_tac)]; scalar_tac
-  have h11 : i11.val = location.val - sb.val := by
-    rw [i11_post, cast_usize_val eb i7 (by scalar_tac)]; scalar_tac
-  have ea_eq : a = elemF ae (ea.val[location.val - sa.val]'ina.2) := by
-    rw [a_post, t_post]; congr 1; simp [h10]
-  have eb_eq : b = elemF ae (eb.val[location.val - sb.val]'inb.2) := by
-    rw [b_post, t1_post]; congr 1; simp [h11]
-  have differ : elemF ae (ea.val[location.val - sa.val]'ina.2) ≠
-      elemF ae (eb.val[location.val - sb.val]'inb.2) := by
-    rw [← ea_eq, ← eb_eq]; exact fun h => ‹¬b1 = true› (b1_post.mpr h)
-  rw [ea_eq, eb_eq]
-  step with extract_range.spec law ae location na nb sa sb ia ib ea eb da db La Lb ua ub fa fb
-    hla hlb hfa hfb (b2_post.mp ‹_›) ina inb differ
-  rw [← ea_eq, ← eb_eq] at *
-  step*
 
 end commonware_storage.merkle.formal

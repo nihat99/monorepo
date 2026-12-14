@@ -7,82 +7,10 @@
 
 use super::super::{
     super::Family,
-    attacker::{MultiInclusion, MultiProof, Opening, PeakOpening, RangeInclusion, RangeProof},
-    environment::model::Peak,
+    attacker::{MultiInclusion, RangeInclusion},
 };
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;
-
-/// The input of [`super::completeness`]: the structure whose leaf at each location `i` holds
-/// `elements[i]`, one of its peaks, and the index of the leaf of that peak to open.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct Completeness<E> {
-    /// The peak, trusted to have the shape it states.
-    pub peak: Peak,
-    /// The leaves of the structure, indexed by location.
-    pub elements: Vec<E>,
-    /// The index of the opened leaf among the peak's leaves.
-    pub index: u64,
-}
-
-/// The input of [`super::binding`]: two openings of the leaf at one location of one peak.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct Binding<D> {
-    /// The peak, trusted to have the shape it states.
-    pub peak: Peak,
-    /// The location both openings claim.
-    pub location: u64,
-    /// The first opening.
-    pub a: PeakOpening<D>,
-    /// The second opening.
-    pub b: PeakOpening<D>,
-}
-
-/// The input of [`super::root_binding`]: two single-element proofs of one location.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct RootBinding<D> {
-    /// The location both proofs claim.
-    pub location: u64,
-    /// The first proof.
-    pub a: Opening<D>,
-    /// The second proof.
-    pub b: Opening<D>,
-}
-
-/// The input of [`super::single_range`]: a range proof, which the claim reads when it proves one
-/// element.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct SingleRange<D, E> {
-    /// The proof.
-    pub proof: RangeProof<D, E>,
-}
-
-/// The input of [`super::range_binding`]: two range proofs and a location both may hold.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct RangeBinding<D, E> {
-    /// The location compared.
-    pub location: u64,
-    /// The first proof.
-    pub a: RangeProof<D, E>,
-    /// The second proof.
-    pub b: RangeProof<D, E>,
-}
-
-/// The input of [`super::multi_binding`]: two multi-proofs, a location both may select, and the
-/// index at which each lists it.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct MultiBinding<D, E> {
-    /// The location compared.
-    pub location: u64,
-    /// The first proof.
-    pub a: MultiProof<D, E>,
-    /// The index of `location` among the locations of `a`.
-    pub index_a: usize,
-    /// The second proof.
-    pub b: MultiProof<D, E>,
-    /// The index of `location` among the locations of `b`.
-    pub index_b: usize,
-}
 
 /// The input of [`super::verify_range_binding`]: a root, two range proofs of it as production's
 /// verifier takes them, and a location both may hold.

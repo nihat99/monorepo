@@ -1,6 +1,6 @@
 module
 
-public import CommonwareMerkle.MultiClaim
+public import CommonwareMerkle.MultiExtract
 
 /-! # The specification of `descends`
 

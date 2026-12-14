@@ -70,7 +70,7 @@ fn verifiers_agree<F: Family>() {
                     Some(false)
                 );
                 for claim in range_claims::<F, _>(
-                    &hasher, &elements, &root, start, count, &proof, start, &changed, &proof,
+                    &elements, &root, start, count, &proof, start, &changed, &proof,
                 ) {
                     assert!(check::<F, _>(&hasher, &claim));
                 }

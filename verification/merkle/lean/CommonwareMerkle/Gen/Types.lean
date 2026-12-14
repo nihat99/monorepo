@@ -333,35 +333,13 @@ inductive journal.Error where
 | ChecksumMismatch : Std.U32 → Std.U32 → journal.Error
 | EmptyAppend : journal.Error
 
-/-- [commonware_storage::merkle::formal::attacker::PeakOpening]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 12:0-17:1
-    Visibility: public -/
-structure merkle.formal.attacker.PeakOpening (D : Type _) where
-  element : alloc.vec.Vec Std.U8
-  siblings : alloc.vec.Vec D
-
 /-- [commonware_storage::merkle::formal::attacker::Proof]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 21:0-28:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 10:0-17:1
     Visibility: public -/
 structure merkle.formal.attacker.Proof (D : Type _) where
   leaves : Std.U64
   inactive : Std.Usize
   digests : alloc.vec.Vec D
-
-/-- [commonware_storage::merkle::formal::attacker::Opening]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 32:0-37:1
-    Visibility: public -/
-structure merkle.formal.attacker.Opening (D : Type _) where
-  element : alloc.vec.Vec Std.U8
-  proof : merkle.formal.attacker.Proof D
-
-/-- [commonware_storage::merkle::formal::attacker::RangeProof]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 41:0-48:1
-    Visibility: public -/
-structure merkle.formal.attacker.RangeProof (D : Type _) (E : Type _) where
-  start : Std.U64
-  elements : alloc.vec.Vec E
-  proof : merkle.formal.attacker.Proof D
 
 /-- [commonware_storage::merkle::location::Location]
     Source: 'storage/src/merkle/location.rs', lines 19:0-19:52
@@ -378,7 +356,7 @@ structure merkle.proof.Proof (F : Type _) (D : Type _) where
   digests : alloc.vec.Vec D
 
 /-- [commonware_storage::merkle::formal::attacker::RangeInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 57:0-64:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 26:0-33:1
     Visibility: public -/
 structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   Type _) where
@@ -387,84 +365,15 @@ structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   elements : alloc.vec.Vec E
 
 /-- [commonware_storage::merkle::formal::attacker::MultiInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 73:0-78:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 42:0-47:1
     Visibility: public -/
 structure merkle.formal.attacker.MultiInclusion (F : Type _) (D : Type _) (E :
   Type _) where
   proof : merkle.proof.Proof F D
   elements : alloc.vec.Vec ((merkle.location.Location F) × E)
 
-/-- [commonware_storage::merkle::formal::attacker::MultiProof]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 83:0-92:1
-    Visibility: public -/
-structure merkle.formal.attacker.MultiProof (D : Type _) (E : Type _) where
-  locations : alloc.vec.Vec Std.U64
-  elements : alloc.vec.Vec E
-  positions : alloc.vec.Vec Std.U64
-  proof : merkle.formal.attacker.Proof D
-
-/-- [commonware_storage::merkle::formal::environment::model::Peak]
-    Source: 'storage/src/merkle/formal/environment/model.rs', lines 21:0-28:1
-    Visibility: public -/
-structure merkle.formal.environment.model.Peak where
-  position : Std.U64
-  height : Std.U32
-  start : Std.U64
-
-/-- [commonware_storage::merkle::formal::claims::inputs::Completeness]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 19:0-26:1
-    Visibility: public -/
-structure merkle.formal.claims.inputs.Completeness (E : Type _) where
-  peak : merkle.formal.environment.model.Peak
-  elements : alloc.vec.Vec E
-  index : Std.U64
-
-/-- [commonware_storage::merkle::formal::claims::inputs::Binding]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 30:0-39:1
-    Visibility: public -/
-structure merkle.formal.claims.inputs.Binding (D : Type _) where
-  peak : merkle.formal.environment.model.Peak
-  location : Std.U64
-  a : merkle.formal.attacker.PeakOpening D
-  b : merkle.formal.attacker.PeakOpening D
-
-/-- [commonware_storage::merkle::formal::claims::inputs::RootBinding]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 43:0-50:1
-    Visibility: public -/
-structure merkle.formal.claims.inputs.RootBinding (D : Type _) where
-  location : Std.U64
-  a : merkle.formal.attacker.Opening D
-  b : merkle.formal.attacker.Opening D
-
-/-- [commonware_storage::merkle::formal::claims::inputs::SingleRange]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 55:0-58:1
-    Visibility: public -/
-structure merkle.formal.claims.inputs.SingleRange (D : Type _) (E : Type _)
-  where
-  proof : merkle.formal.attacker.RangeProof D E
-
-/-- [commonware_storage::merkle::formal::claims::inputs::RangeBinding]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 62:0-69:1
-    Visibility: public -/
-structure merkle.formal.claims.inputs.RangeBinding (D : Type _) (E : Type _)
-  where
-  location : Std.U64
-  a : merkle.formal.attacker.RangeProof D E
-  b : merkle.formal.attacker.RangeProof D E
-
-/-- [commonware_storage::merkle::formal::claims::inputs::MultiBinding]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 74:0-85:1
-    Visibility: public -/
-structure merkle.formal.claims.inputs.MultiBinding (D : Type _) (E : Type _)
-  where
-  location : Std.U64
-  a : merkle.formal.attacker.MultiProof D E
-  index_a : Std.Usize
-  b : merkle.formal.attacker.MultiProof D E
-  index_b : Std.Usize
-
 /-- [commonware_storage::merkle::formal::claims::inputs::VerifyRangeBinding]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 94:0-103:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 24:0-33:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.VerifyRangeBinding (F : Type _) (D :
   Type _) (E : Type _) where
@@ -474,7 +383,7 @@ structure merkle.formal.claims.inputs.VerifyRangeBinding (F : Type _) (D :
   b : merkle.formal.attacker.RangeInclusion F D E
 
 /-- [commonware_storage::merkle::formal::claims::inputs::VerifyMultiBinding]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 112:0-125:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 44:0-57:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.VerifyMultiBinding (F : Type _) (D :
   Type _) (E : Type _) where
@@ -486,7 +395,7 @@ structure merkle.formal.claims.inputs.VerifyMultiBinding (F : Type _) (D :
   index_b : Std.Usize
 
 /-- [commonware_storage::merkle::formal::claims::inputs::MultiCompleteness]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 131:0-140:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 63:0-72:1
     Visibility: public -/
 structure merkle.formal.claims.inputs.MultiCompleteness (E : Type _) where
   inactive : Std.Usize
@@ -584,83 +493,6 @@ structure merkle.proof.element.Nodes (Self : Type _) (Self_Digest : Type _)
   backward : Self → RustM Bool
   peaks : Self → Std.U64 → RustM (Option (alloc.vec.Vec
     merkle.proof.element.Peak))
-
-/-- [commonware_storage::merkle::proof::element::Layout]
-    Source: 'storage/src/merkle/proof/element.rs', lines 69:0-82:1 -/
-structure merkle.proof.element.Layout where
-  before : Std.Usize
-  after : Std.Usize
-  position : Std.U64
-  height : Std.U32
-  start : Std.U64
-  to_fold : Std.Usize
-
-/-- [commonware_storage::merkle::proof::range::Inputs]
-    Source: 'storage/src/merkle/proof/range.rs', lines 164:0-173:1 -/
-structure merkle.proof.range.Inputs (E : Type _) (D : Type _) where
-  start : Std.U64
-  «end» : Std.U64
-  elements : Slice E
-  siblings : Slice D
-
-/-- [commonware_storage::merkle::proof::element::Error]
-    Source: 'storage/src/merkle/proof/element.rs', lines 86:0-99:1 -/
-@[discriminant isize]
-inductive merkle.proof.element.Error where
-| Outside : merkle.proof.element.Error
-| MissingDigests : merkle.proof.element.Error
-| ExtraDigests : merkle.proof.element.Error
-| InvalidSize : merkle.proof.element.Error
-| InvalidProof : merkle.proof.element.Error
-| MissingElements : merkle.proof.element.Error
-
-/-- [commonware_storage::merkle::formal::environment::extract::Found]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 40:0-45:1 -/
-@[discriminant isize]
-inductive merkle.formal.environment.extract.Found (D : Type _) where
-| Nothing : merkle.formal.environment.extract.Found D
-| Collision :
-  merkle.formal.claims.terms.Collision D →
-  merkle.formal.environment.extract.Found D
-
-/-- [commonware_storage::merkle::formal::environment::extract::Both]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 51:0-58:1 -/
-structure merkle.formal.environment.extract.Both (D : Type _) where
-  a : D
-  b : D
-  found : merkle.formal.environment.extract.Found D
-
-/-- [commonware_storage::merkle::formal::environment::extract::Pair]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 64:0-69:1 -/
-structure merkle.formal.environment.extract.Pair (N : Type _) where
-  nodes : N
-  b : Slice Std.U8
-
-/-- [commonware_storage::merkle::proof::range::RangeLayout]
-    Source: 'storage/src/merkle/proof/range.rs', lines 27:0-36:1 -/
-structure merkle.proof.range.RangeLayout where
-  first : Std.Usize
-  last : Std.Usize
-  folded : Std.Usize
-  listed_after : Std.Usize
-
-/-- [commonware_storage::merkle::proof::range::Listed]
-    Source: 'storage/src/merkle/proof/range.rs', lines 123:0-138:1 -/
-structure merkle.proof.range.Listed (D : Type _) where
-  list : alloc.vec.Vec D
-  to_fold : Std.Usize
-  folded : Std.Usize
-  first : Std.Usize
-  tail : Std.Usize
-  head : Std.Usize
-
-/-- [commonware_storage::merkle::proof::multi::Multi]
-    Source: 'storage/src/merkle/proof/multi.rs', lines 25:0-34:1 -/
-structure merkle.proof.multi.Multi (E : Type _) (D : Type _) where
-  locations : Slice Std.U64
-  elements : Slice E
-  positions : Slice Std.U64
-  digests : Slice D
 
 /-- [commonware_storage::merkle::proof::FamilyNodes]
     Source: 'storage/src/merkle/proof.rs', lines 576:0-579:1 -/
@@ -763,6 +595,17 @@ inductive merkle.proof.ReconstructionError where
 | MissingElements : merkle.proof.ReconstructionError
 | InvalidSize : merkle.proof.ReconstructionError
 
+/-- [commonware_storage::merkle::proof::element::Error]
+    Source: 'storage/src/merkle/proof/element.rs', lines 86:0-99:1 -/
+@[discriminant isize]
+inductive merkle.proof.element.Error where
+| Outside : merkle.proof.element.Error
+| MissingDigests : merkle.proof.element.Error
+| ExtraDigests : merkle.proof.element.Error
+| InvalidSize : merkle.proof.element.Error
+| InvalidProof : merkle.proof.element.Error
+| MissingElements : merkle.proof.element.Error
+
 /-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::reconstruct_root_inner::{closure}]
     Source: 'storage/src/merkle/proof.rs', lines 557:25-557:79 -/
 @[reducible]
@@ -771,6 +614,64 @@ def merkle.proof.Proof.reconstruct_root_inner.closure (F : Type _) (D : Type _)
   (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty : Type _)
   (Clause4_IntoIter : Type _) :=
 Unit
+
+/-- [commonware_storage::merkle::proof::range::Inputs]
+    Source: 'storage/src/merkle/proof/range.rs', lines 164:0-173:1 -/
+structure merkle.proof.range.Inputs (E : Type _) (D : Type _) where
+  start : Std.U64
+  «end» : Std.U64
+  elements : Slice E
+  siblings : Slice D
+
+/-- [commonware_storage::merkle::proof::range::Listed]
+    Source: 'storage/src/merkle/proof/range.rs', lines 123:0-138:1 -/
+structure merkle.proof.range.Listed (D : Type _) where
+  list : alloc.vec.Vec D
+  to_fold : Std.Usize
+  folded : Std.Usize
+  first : Std.Usize
+  tail : Std.Usize
+  head : Std.Usize
+
+/-- [commonware_storage::merkle::proof::range::RangeLayout]
+    Source: 'storage/src/merkle/proof/range.rs', lines 27:0-36:1 -/
+structure merkle.proof.range.RangeLayout where
+  first : Std.Usize
+  last : Std.Usize
+  folded : Std.Usize
+  listed_after : Std.Usize
+
+/-- [commonware_storage::merkle::proof::element::Layout]
+    Source: 'storage/src/merkle/proof/element.rs', lines 69:0-82:1 -/
+structure merkle.proof.element.Layout where
+  before : Std.Usize
+  after : Std.Usize
+  position : Std.U64
+  height : Std.U32
+  start : Std.U64
+  to_fold : Std.Usize
+
+/-- [commonware_storage::merkle::formal::environment::extract::Found]
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 40:0-45:1 -/
+@[discriminant isize]
+inductive merkle.formal.environment.extract.Found (D : Type _) where
+| Nothing : merkle.formal.environment.extract.Found D
+| Collision :
+  merkle.formal.claims.terms.Collision D →
+  merkle.formal.environment.extract.Found D
+
+/-- [commonware_storage::merkle::formal::environment::extract::Both]
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 51:0-58:1 -/
+structure merkle.formal.environment.extract.Both (D : Type _) where
+  a : D
+  b : D
+  found : merkle.formal.environment.extract.Found D
+
+/-- [commonware_storage::merkle::formal::environment::extract::Pair]
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 64:0-69:1 -/
+structure merkle.formal.environment.extract.Pair (N : Type _) where
+  nodes : N
+  b : Slice Std.U8
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions::{closure#1}]
     Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/
@@ -842,6 +743,14 @@ def merkle.proof.Proof.verify_multi_inclusion.closure (F : Type _) (D : Type _)
   (H : Type _) (E : Type _) (Clause0_peaks_ty : Type _)
   (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty : Type _) :=
   D
+
+/-- [commonware_storage::merkle::proof::multi::Multi]
+    Source: 'storage/src/merkle/proof/multi.rs', lines 25:0-34:1 -/
+structure merkle.proof.multi.Multi (E : Type _) (D : Type _) where
+  locations : Slice Std.U64
+  elements : Slice E
+  positions : Slice Std.U64
+  digests : Slice D
 
 /-- [commonware_storage::merkle::Family::nodes_to_pin::{closure#1}]
     Source: 'storage/src/merkle/mod.rs', lines 154:17-154:31 -/

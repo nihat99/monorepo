@@ -721,57 +721,6 @@ include law
         (location.val < n.val ∧ Accepts (pairLaw law b) n i location e digests root) ⦄ :=
   root_digest_iff (pairLaw law b) n i location e digests room
 
-/-- `extract` returns only real collisions, and finds one when two different elements give the
-same digest of a peak through openings that `reconN` accepts in full. -/
-@[step] theorem environment.extract.spec (p : Std.U64) (height : Std.U32) (start location : Std.U64)
-    (a : Slice Std.U8) (pa : Slice D) (b : Slice Std.U8) (pb : Slice D) :
-    extract H A nodes p height start location a pa b pb ⦃ r =>
-      (∀ c, r = some c → Collides law a b c) ∧
-      (a ≠ b → height.val < 64 → start.val ≤ location.val →
-        location.val - start.val < 2 ^ height.val →
-        ∀ d e, reconN law a pa.val p height.val (location.val - start.val) 0 = some (d, pa.length) →
-          reconN law b pb.val p height.val (location.val - start.val) 0 = some (e, pb.length) →
-          viewF law d = viewF law e → r ≠ none) ⦄ := by
-  unfold extract
-  step*
-  · refine ⟨by simp, fun _ _ _ _ d e ra rb _ => ?_⟩
-    have la := reconN_reads law _ _ _ _ _ _ _ _ ra
-    have lb := reconN_reads law _ _ _ _ _ _ _ _ rb
-    have := o_post1 (by simp only [Slice.length] at *; omega)
-    simp_all
-  all_goals
-    have len : pa.length = pb.length := by
-      by_contra h
-      have := o_post h
-      simp_all
-    obtain ⟨v, hv, hz⟩ := o_post1 len
-    obtain rfl : siblings = v := by simp_all
-    have hd : (alloc.vec.Vec.deref siblings).val = zipN pa.val pb.val := by
-      simp [alloc.vec.Vec.deref, hz]
-    rw [hd] at o1_post
-  · refine ⟨by simp, fun _ _ _ _ d e ra rb _ => ?_⟩
-    rw [← i_post] at ra rb
-    obtain ⟨w, hw, _⟩ := pair_recon law _ len rfl ra rb
-    rw [hw, ‹o1 = none›] at o1_post
-    simp at o1_post
-  · obtain ⟨peak, c⟩ := p
-    subst ‹o1 = some (peak, c)›
-    simp only [Option.map_some] at o1_post
-    step*
-    have tr := trace_recon law a (zipN pa.val pb.val)
-      (fun x hx c hc => by rw [zipN_found _ _ x hx] at hc; cases hc) _ _ _ _ _ _ o1_post.symm
-    refine ⟨fun c hc => tr.1 c ?_, fun differ _ _ _ d e ra rb same => ?_⟩
-    · cases hf : peak.found <;> simp_all
-    · rw [← i_post] at ra rb
-      obtain ⟨w, hw, rfl, rfl, _, _⟩ := pair_recon law _ len rfl ra rb
-      rw [hw] at o1_post
-      obtain rfl : w = peak := by simp_all
-      intro hnone
-      apply differ
-      apply tr.2
-      refine ⟨?_, same⟩
-      cases hf : w.found <;> simp_all
-
 /-- `extract_root` finds a collision for two proofs that differ in the element or the size and
 are accepted with roots of the same bytes. -/
 @[step] theorem extract_root.spec (la : Std.U64) (a : Slice Std.U8) (na : Std.U64)

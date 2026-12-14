@@ -1,10 +1,10 @@
 //! The terms the claims of [`super`] are stated in: strict order, the hypotheses of
-//! [`super::verify_range_binding`], what a collision is, which leaves a claim selects and the
-//! layout of a lone peak. Byte equality comes from the shared hash model, [`crate::formal_hash`].
-//! Lean checks every function of [`super`] as a claim, so these live in a module of their own.
+//! [`super::verify_range_binding`], what a collision is and which leaves a claim selects. Byte
+//! equality comes from the shared hash model, [`crate::formal_hash`]. Lean checks every function
+//! of [`super`] as a claim, so these live in a module of their own.
 
 use super::{
-    super::super::{Family, proof::element::Layout},
+    super::super::Family,
     Nodes, inputs,
 };
 use crate::formal_hash::{bytes_eq, same};
@@ -98,27 +98,6 @@ where
                 && same(&nodes.commit(n, i, &f), &nodes.commit(m, j, &g))
         }
     }
-}
-
-/// The layout of a single-element proof in a structure whose only peak is the subtree at
-/// `position` with `2^height` leaves from location `start`: the proof's digests are the siblings
-/// on the path, and there are no other peaks to fold.
-pub(crate) const fn one_peak(position: u64, height: u32, start: u64) -> Layout {
-    Layout {
-        before: 0,
-        after: 0,
-        position,
-        height,
-        start,
-        to_fold: 0,
-    }
-}
-
-/// Whether the `2^height` leaves of a peak whose first leaf is at location `start` are among
-/// `elements`, the leaves of the structure indexed by location.
-pub(crate) const fn fills<E>(height: u32, start: u64, elements: &[E]) -> bool {
-    let len = elements.len() as u64;
-    height < 64 && start <= len && 1u64 << height <= len - start
 }
 
 /// Whether, from index `k` on, each `chosen[k]` holds the bytes of the element of `elements` at

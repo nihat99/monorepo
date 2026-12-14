@@ -1,7 +1,7 @@
 //! Searches for the collisions that the claims in [`super::super::claims`] report.
 //!
-//! [`extract`] walks two openings of one peak, [`extract_root`] two single-element proofs,
-//! [`extract_range`] two range proofs and [`extract_multi`] two multi-proofs, and each returns
+//! [`extract_root`] walks two single-element proofs, [`extract_range`] two range proofs and
+//! [`extract_multi`] two multi-proofs, and each returns
 //! where their computations first agree on different inputs. Where the two computations take
 //! the same steps, production's own code runs both at once over [`Pair`], whose hash operations
 //! record the collision. Two range proofs or multi-proofs take different steps, so
@@ -20,7 +20,7 @@
 
 use super::super::{
     super::proof::{
-        element::{Nodes, Peak, bag_back, fold_from, reconstruct, root_digest, root_folded},
+        element::{Nodes, Peak, bag_back, fold_from, root_digest, root_folded},
         multi::{Multi, child, multi_list, split},
         range::{Inputs, Listed, range_layout, range_list, rebuild, rebuild_peaks},
     },
@@ -174,45 +174,6 @@ fn both<D: Copy>(pa: &[D], pb: &[D]) -> Option<Vec<Both<D>>> {
         i += 1;
     }
     Some(out)
-}
-
-/// Given two openings at `location` of the peak at `position` with `2^height` leaves from
-/// location `start`, finds where their computations of the peak digest first agree on
-/// different inputs: production's `reconstruct` rebuilds both at once over [`Pair`].
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn extract<N: Nodes>(
-    nodes: &N,
-    position: u64,
-    height: u32,
-    start: u64,
-    location: u64,
-    a: &[u8],
-    pa: &[N::Digest],
-    b: &[u8],
-    pb: &[N::Digest],
-) -> Option<Collision<N::Digest>>
-where
-    N::Digest: AsRef<[u8]>,
-{
-    if height >= 64 || location < start || location - start >= 1u64 << height {
-        return None;
-    }
-    let siblings = match both(pa, pb) {
-        Some(siblings) => siblings,
-        None => return None,
-    };
-    match reconstruct(
-        &Pair { nodes, b },
-        position,
-        height,
-        location - start,
-        a,
-        &siblings,
-        0,
-    ) {
-        None => None,
-        Some((peak, _)) => collision(peak.found),
-    }
 }
 
 /// Given two single-element proofs, of `a` at `la` with `na` leaves, `ia` inactive peaks and

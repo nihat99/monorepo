@@ -10,16 +10,16 @@ use super::{
     environment::model,
 };
 use crate::merkle::{
-    Family, Location, Position,
+    Family, Location,
     hasher::Hasher,
     proof::{
         FamilyNodes, Proof,
         element::Nodes as _,
         multi::{Multi, multi_root},
-        range::{Inputs, range_root},
+        range::range_root,
     },
 };
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 use commonware_cryptography::Digest;
 
 /// A claim of `super::claims` with its input, for elements of bytes, the family `F` and digests `D`.
@@ -29,18 +29,6 @@ use commonware_cryptography::Digest;
     arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>")
 )]
 pub enum Claim<F: Family, D: Digest> {
-    /// `claims::completeness`.
-    Completeness(inputs::Completeness<Vec<u8>>),
-    /// `claims::binding`.
-    Binding(inputs::Binding<D>),
-    /// `claims::root_binding`.
-    RootBinding(inputs::RootBinding<D>),
-    /// `claims::single_range`.
-    SingleRange(inputs::SingleRange<D, Vec<u8>>),
-    /// `claims::range_binding`.
-    RangeBinding(inputs::RangeBinding<D, Vec<u8>>),
-    /// `claims::multi_binding`.
-    MultiBinding(inputs::MultiBinding<D, Vec<u8>>),
     /// `claims::multi_completeness`.
     MultiCompleteness(inputs::MultiCompleteness<Vec<u8>>),
     /// `claims::verify_range_binding`.
@@ -56,12 +44,6 @@ pub enum Claim<F: Family, D: Digest> {
 pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<F, H::Digest>) -> bool {
     let nodes = FamilyNodes::<F, H>::new(hasher);
     match claim {
-        Claim::Completeness(input) => claims::completeness(&nodes, input),
-        Claim::Binding(input) => claims::binding(&nodes, input),
-        Claim::RootBinding(input) => claims::root_binding(&nodes, input),
-        Claim::SingleRange(input) => claims::single_range(&nodes, input),
-        Claim::RangeBinding(input) => claims::range_binding(&nodes, input),
-        Claim::MultiBinding(input) => claims::multi_binding(&nodes, input),
         Claim::MultiCompleteness(input) => claims::multi_completeness(&nodes, input),
         Claim::VerifyRangeBinding(input) => claims::verify_range_binding(hasher, input),
         Claim::VerifyMultiBinding(input) => claims::verify_multi_binding(hasher, input),
@@ -78,27 +60,6 @@ impl<F: Family, D: Digest> From<&Proof<F, D>> for attacker::Proof<D> {
     }
 }
 
-/// `proof` of `elements` from location `start`, as the claims take a range proof.
-pub fn range_proof<F: Family, D: Digest>(
-    proof: &Proof<F, D>,
-    start: u64,
-    elements: &[Vec<u8>],
-) -> attacker::RangeProof<D, Vec<u8>> {
-    attacker::RangeProof {
-        start,
-        elements: elements.to_vec(),
-        proof: proof.into(),
-    }
-}
-
-/// `proof` of `element`, as the claims take a single-element proof.
-pub fn opening<F: Family, D: Digest>(proof: &Proof<F, D>, element: &[u8]) -> attacker::Opening<D> {
-    attacker::Opening {
-        element: element.to_vec(),
-        proof: proof.into(),
-    }
-}
-
 /// The digest positions that `super::super::multi_proof_positions` reads for `locations` in a
 /// proof of `leaves` leaves, or `None` if it rejects them.
 fn positions<F: Family>(leaves: Location<F>, locations: &[u64]) -> Option<Vec<u64>> {
@@ -108,112 +69,26 @@ fn positions<F: Family>(leaves: Location<F>, locations: &[u64]) -> Option<Vec<u6
         .map(|positions| positions.iter().map(|p| **p).collect())
 }
 
-/// `proof` of `elements` at `locations`, as the claims take a multi-proof: its digests sit at the
-/// positions that `super::super::multi_proof_positions` gives for `locations`, or at none if it
-/// rejects them.
-pub fn multi_proof<F: Family, D: Digest>(
-    proof: &Proof<F, D>,
-    locations: &[u64],
-    elements: &[Vec<u8>],
-) -> attacker::MultiProof<D, Vec<u8>> {
-    attacker::MultiProof {
-        locations: locations.to_vec(),
-        elements: elements.to_vec(),
-        positions: positions(proof.leaves, locations).unwrap_or_default(),
-        proof: proof.into(),
-    }
-}
-
-/// The peak that `F::peaks` says holds `location` in a structure of `leaves` leaves.
-///
-/// # Panics
-///
-/// Panics if `leaves` is not a valid leaf count, or if the peaks of `F` end before `location`.
-pub fn honest_peak<F: Family>(leaves: u64, location: u64) -> model::Peak {
-    let size = Position::<F>::try_from(Location::<F>::new(leaves)).expect("invalid leaf count");
-    let mut first = 0u64;
-    for (position, height) in F::peaks(size) {
-        let width = 1u64 << height;
-        if location < first + width {
-            return model::Peak {
-                position: *position,
-                height,
-                start: first,
-            };
-        }
-        first += width;
-    }
-    panic!("the peaks of {leaves} leaves end at {first}");
-}
-
-/// The honest opening of the leaf at `location` of `peak`, in the structure of family `F` whose
-/// leaf at each location `i` holds `elements[i]`.
-///
-/// # Panics
-///
-/// Panics if the peak's leaves are not among `elements`.
-pub fn honest_opening<F: Family, H: Hasher<F>>(
-    hasher: &H,
-    elements: &[Vec<u8>],
-    peak: &model::Peak,
-    location: u64,
-) -> attacker::PeakOpening<H::Digest> {
-    let nodes = FamilyNodes::<F, H>::new(hasher);
-    let all = Inputs {
-        start: 0,
-        end: elements.len() as u64,
-        elements,
-        siblings: &[],
-    };
-    let mut siblings = Vec::new();
-    assert!(
-        model::siblings(
-            &nodes,
-            peak.position,
-            peak.height,
-            peak.start,
-            &all,
-            location - peak.start,
-            &mut siblings,
-        ),
-        "the peak's leaves are not among the elements"
-    );
-    attacker::PeakOpening {
-        element: elements[location as usize].clone(),
-        siblings,
-    }
-}
-
 /// The claims about range verification, a single element included, on two range proofs of the
 /// structure of family `F` whose leaf at each location `i` holds `elements[i]`: `honest`, the
 /// structure's proof of the `count` elements from location `start`, and `other`, the adversary's
-/// proof of `other_elements` from `other_start`. They are:
-///
-/// - `claims::range_binding`, and `claims::verify_range_binding` against `root`, at every location
-///   both ranges hold;
-/// - `claims::single_range` and `claims::root_binding` (of the proof with itself, at its
-///   location) for each proof of one element;
-/// - when `honest` proves one element, `claims::completeness` for it on the peak that
-///   `honest_peak` gives, and when `other` proves one element at the same location,
-///   `claims::root_binding` and `claims::binding` (on that peak, with the digests of `other`
-///   as its path) for the two proofs.
+/// proof of `other_elements` from `other_start`. They are `claims::verify_range_binding` against
+/// `root` at every location both ranges hold.
 ///
 /// # Panics
 ///
-/// Panics if `count` is zero, if the range is not within `elements`, or if the peaks of `F` do
-/// not tile the leaves.
+/// Panics if `count` is zero or if the range is not within `elements`.
 #[allow(clippy::too_many_arguments)]
-pub fn range_claims<F: Family, H: Hasher<F>>(
-    hasher: &H,
+pub fn range_claims<F: Family, D: Digest>(
     elements: &[Vec<u8>],
-    root: &H::Digest,
+    root: &D,
     start: u64,
     count: u64,
-    honest: &Proof<F, H::Digest>,
+    honest: &Proof<F, D>,
     other_start: u64,
     other_elements: &[Vec<u8>],
-    other: &Proof<F, H::Digest>,
-) -> Vec<Claim<F, H::Digest>> {
+    other: &Proof<F, D>,
+) -> Vec<Claim<F, D>> {
     let leaves = elements.len() as u64;
     assert!(
         count > 0 && start < leaves && count <= leaves - start,
@@ -222,14 +97,9 @@ pub fn range_claims<F: Family, H: Hasher<F>>(
     let honest_elements = &elements[start as usize..(start + count) as usize];
     let mut claims = Vec::new();
 
-    // Range binding at every location both ranges hold.
+    // Binding at every location both ranges hold.
     let other_end = other_start.saturating_add(other_elements.len() as u64);
     for location in start.max(other_start)..(start + count).min(other_end) {
-        claims.push(Claim::RangeBinding(inputs::RangeBinding {
-            location,
-            a: range_proof(honest, start, honest_elements),
-            b: range_proof(other, other_start, other_elements),
-        }));
         claims.push(Claim::VerifyRangeBinding(inputs::VerifyRangeBinding {
             root: *root,
             location,
@@ -245,54 +115,6 @@ pub fn range_claims<F: Family, H: Hasher<F>>(
             },
         }));
     }
-
-    // The claims about single-element verification, for each proof of one element.
-    for (proof, location, elements) in [
-        (honest, start, honest_elements),
-        (other, other_start, other_elements),
-    ] {
-        if elements.len() == 1 {
-            claims.push(Claim::SingleRange(inputs::SingleRange {
-                proof: range_proof(proof, location, elements),
-            }));
-            claims.push(Claim::RootBinding(inputs::RootBinding {
-                location,
-                a: opening(proof, &elements[0]),
-                b: opening(proof, &elements[0]),
-            }));
-        }
-    }
-    if count != 1 {
-        return claims;
-    }
-
-    // Completeness on the peak that holds the location, and binding against the other proof.
-    let location = start;
-    claims.push(Claim::Completeness(inputs::Completeness {
-        peak: honest_peak::<F>(leaves, location),
-        elements: elements.to_vec(),
-        index: location - honest_peak::<F>(leaves, location).start,
-    }));
-    if other_start != location || other_elements.len() != 1 {
-        return claims;
-    }
-    let stored = &elements[location as usize];
-    let element = &other_elements[0];
-    claims.push(Claim::RootBinding(inputs::RootBinding {
-        location,
-        a: opening(honest, stored),
-        b: opening(other, element),
-    }));
-    let peak = honest_peak::<F>(leaves, location);
-    claims.push(Claim::Binding(inputs::Binding {
-        a: honest_opening::<F, H>(hasher, elements, &peak, location),
-        peak,
-        location,
-        b: attacker::PeakOpening {
-            element: element.clone(),
-            siblings: other.digests.clone(),
-        },
-    }));
     claims
 }
 
@@ -330,12 +152,11 @@ pub fn check_range_verifier<F: Family, H: Hasher<F>>(
         .then_some(accepted)
 }
 
-/// The multi-proof binding claims on two multi-proofs of the structure of family `F`, at
+/// The multi-proof binding claim on two multi-proofs of the structure of family `F`, at
 /// `location`: `honest` of `honest_elements` at `honest_locations`, and `other` of
 /// `other_elements` at `other_locations`, each at the first index that lists `location`:
-/// `claims::multi_binding`, as `multi_proof` reads them, and `claims::verify_multi_binding` against
-/// `root`. Returns `None` if a proof does not select `location`, and no
-/// `verify_multi_binding` if the locations and elements of a proof differ in number.
+/// `claims::verify_multi_binding` against `root`. Returns `None` if a proof does not select
+/// `location`, and no claim if the locations and elements of a proof differ in number.
 #[allow(clippy::too_many_arguments)]
 pub fn multi_binding_claims<F: Family, D: Digest>(
     root: &D,
@@ -349,19 +170,13 @@ pub fn multi_binding_claims<F: Family, D: Digest>(
 ) -> Option<Vec<Claim<F, D>>> {
     let index = |locations: &[u64]| locations.iter().position(|l| *l == location);
     let (index_a, index_b) = (index(honest_locations)?, index(other_locations)?);
-    let mut claims = vec![Claim::MultiBinding(inputs::MultiBinding {
-        location,
-        index_a,
-        a: multi_proof(honest, honest_locations, honest_elements),
-        index_b,
-        b: multi_proof(other, other_locations, other_elements),
-    })];
     let inclusion = |proof: &Proof<F, D>, locations: &[u64], elements: &[Vec<u8>]| {
         attacker::MultiInclusion {
             proof: proof.clone(),
             elements: pairs(locations, elements),
         }
     };
+    let mut claims = Vec::new();
     if honest_locations.len() == honest_elements.len()
         && other_locations.len() == other_elements.len()
     {

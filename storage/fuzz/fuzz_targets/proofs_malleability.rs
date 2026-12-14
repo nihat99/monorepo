@@ -185,7 +185,6 @@ fn range_verdict<F: MerkleFamily>(
     }
     let accepted = check_range_verifier::<F, _>(hasher, root, other, other_start, other_elements)?;
     range_claims::<F, _>(
-        hasher,
         elements,
         root,
         start,
