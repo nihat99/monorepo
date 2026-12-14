@@ -32,10 +32,10 @@ use terms::{
 /// it.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::encode` and `check` (not called: `ReedSolomon`
 /// fixes production's backend, so a claim through it could not range over every MDS code and
-/// commitment; and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic
-/// associated type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and
-/// the striped SIMD codec runs closures that borrow its buffers mutably under
-/// `Strategy::try_run_batches`. See "What is not proved" in `verification/coding/README.md`).
+/// commitment without abstracting the striped codec and the BMT and checking an MDS premise on the
+/// abstract codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
+/// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
+/// `verification/coding/README.md`).
 /// Depends 55% on trusted code (statement 21%, assumptions 32%, plumbing 2%) of 375 lines.
 pub(crate) fn encoded_shards_check<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
@@ -63,12 +63,10 @@ pub(crate) fn encoded_shards_check<H: Hash<Vec<u8>, Digest = Digest>, C: Commitm
 /// safety claim here, violates it.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::encode`, `check` and `decode` (not called:
 /// `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS
-/// code and commitment; and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a
-/// generic associated type that `--preset=aeneas` rejects, so every `Strategy`-bounded function
-/// fails, and the striped SIMD codec runs closures that borrow its buffers mutably under
-/// `Strategy::try_run_batches`, and `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an
-/// equality constraint Aeneas rejects. See "What is not proved" in
-/// `verification/coding/README.md`).
+/// code and commitment without abstracting the striped codec and the BMT and checking an MDS
+/// premise on the abstract codec; and Aeneas rejects the closures that `Production::encode` and
+/// `recover` pass to `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is
+/// not proved" in `verification/coding/README.md`).
 /// Depends 33% on trusted code (statement 4%, assumptions 21%, plumbing 8%) of 715 lines.
 pub(crate) fn encoded_shards_decode<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
@@ -105,11 +103,9 @@ pub(crate) fn encoded_shards_decode<H: Hash<Vec<u8>, Digest = Digest>, C: Commit
 /// would break it without any collision.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::check` and `decode` (not called: `ReedSolomon`
 /// fixes production's backend, so a claim through it could not range over every MDS code and
-/// commitment; and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic
-/// associated type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and
-/// the striped SIMD codec runs closures that borrow its buffers mutably under
-/// `Strategy::try_run_batches`, and `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an
-/// equality constraint Aeneas rejects. See "What is not proved" in
+/// commitment without abstracting the striped codec and the BMT and checking an MDS premise on the
+/// abstract codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
+/// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
 /// `verification/coding/README.md`).
 /// Depends 39% on trusted code (statement 13%, assumptions 20%, plumbing 6%) of 785 lines.
 pub(crate) fn decodes_agree<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
@@ -150,11 +146,9 @@ pub(crate) fn decodes_agree<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
 /// valid sets of shards still satisfies.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::check` and `decode` (not called: `ReedSolomon`
 /// fixes production's backend, so a claim through it could not range over every MDS code and
-/// commitment; and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic
-/// associated type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and
-/// the striped SIMD codec runs closures that borrow its buffers mutably under
-/// `Strategy::try_run_batches`, and `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an
-/// equality constraint Aeneas rejects. See "What is not proved" in
+/// commitment without abstracting the striped codec and the BMT and checking an MDS premise on the
+/// abstract codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
+/// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
 /// `verification/coding/README.md`).
 /// Depends 39% on trusted code (statement 10%, assumptions 20%, plumbing 9%) of 779 lines.
 pub(crate) fn decoding_is_all_or_nothing<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
@@ -196,12 +190,10 @@ pub(crate) fn decoding_is_all_or_nothing<H: Hash<Vec<u8>, Digest = Digest>, C: C
 /// positions) would decode under a decode that did not re-encode and rebuild the commitment.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::check`, `decode` and `encode` (not called:
 /// `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS
-/// code and commitment; and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a
-/// generic associated type that `--preset=aeneas` rejects, so every `Strategy`-bounded function
-/// fails, and the striped SIMD codec runs closures that borrow its buffers mutably under
-/// `Strategy::try_run_batches`, and `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an
-/// equality constraint Aeneas rejects. See "What is not proved" in
-/// `verification/coding/README.md`).
+/// code and commitment without abstracting the striped codec and the BMT and checking an MDS
+/// premise on the abstract codec; and Aeneas rejects the closures that `Production::encode` and
+/// `recover` pass to `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is
+/// not proved" in `verification/coding/README.md`).
 /// Depends 31% on trusted code (statement 4%, assumptions 22%, plumbing 5%) of 689 lines.
 pub(crate) fn decode_commits_canonically<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
@@ -238,11 +230,9 @@ pub(crate) fn decode_commits_canonically<H: Hash<Vec<u8>, Digest = Digest>, C: C
 /// shards, or the rebuild of the commitment after reconstruction, would accept it.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::check` and `decode` (not called: `ReedSolomon`
 /// fixes production's backend, so a claim through it could not range over every MDS code and
-/// commitment; and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic
-/// associated type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and
-/// the striped SIMD codec runs closures that borrow its buffers mutably under
-/// `Strategy::try_run_batches`, and `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an
-/// equality constraint Aeneas rejects. See "What is not proved" in
+/// commitment without abstracting the striped codec and the BMT and checking an MDS premise on the
+/// abstract codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
+/// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
 /// `verification/coding/README.md`).
 /// Depends 38% on trusted code (statement 10%, assumptions 21%, plumbing 7%) of 764 lines.
 pub(crate) fn forged_codeword_fails<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
@@ -281,12 +271,11 @@ pub(crate) fn forged_codeword_fails<H: Hash<Vec<u8>, Digest = Digest>, C: Commit
 /// same bytes as an honest one; decode must reject it on the commitment it was checked against, not
 /// on its bytes.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::decode` (not called: `ReedSolomon` fixes
-/// production's backend, so a claim through it could not range over every MDS code and commitment;
-/// and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic associated
-/// type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and the striped
-/// SIMD codec runs closures that borrow its buffers mutably under `Strategy::try_run_batches`, and
-/// `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an equality constraint Aeneas
-/// rejects. See "What is not proved" in `verification/coding/README.md`).
+/// production's backend, so a claim through it could not range over every MDS code and commitment
+/// without abstracting the striped codec and the BMT and checking an MDS premise on the abstract
+/// codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
+/// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
+/// `verification/coding/README.md`).
 /// Depends 11% on trusted code (statement 11%, assumptions 0%, plumbing 0%) of 379 lines.
 pub(crate) fn decode_rejects_other_commitments<B: Backend<Shard = Vec<u8>, Digest = Digest>>(
     env: &B,
@@ -318,12 +307,11 @@ pub(crate) fn decode_rejects_other_commitments<B: Backend<Shard = Vec<u8>, Diges
 /// for one position, both accepted, which decode relies on to treat a checked shard as the
 /// committed one. It pins every field `check` returns, so a `check` that took the digest from the
 /// opening rather than hashing the shard would break it.
-/// Public entrypoint: `<ReedSolomon<H> as Scheme>::check` (not called: `ReedSolomon` fixes
-/// production's backend, so a claim through it could not range over every MDS code and commitment;
-/// and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic associated
-/// type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and its
-/// commitment `bmt::Proof::verify_element_inclusion::<H>` is an external at the caller's type
-/// parameter, which `-abstract-externals` cannot abstract. See "What is not proved" in
+/// Public entrypoint: `<ReedSolomon<H> as Scheme>::check` (not called: this target extracts
+/// `rules.rs` in its own crate, and the release that `extract.sh` pins rejects `Strategy`, whose
+/// `spawn` returns `impl Future`, a generic associated type. A newer fork translates `check`; the
+/// claim moves onto it once the target extracts `commonware-coding` itself, with
+/// `bmt::Proof::verify_element_inclusion` abstracted. See "What is not proved" in
 /// `verification/coding/README.md`).
 /// Depends 74% on trusted code (statement 17%, assumptions 57%, plumbing 0%) of 221 lines.
 pub(crate) fn check_binds<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
@@ -365,12 +353,11 @@ pub(crate) fn check_binds<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
 /// although decode takes its width from the first shard it is given, and a decode that took the
 /// first `min` shards given rather than the shards at the first positions would break it.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::decode` (not called: `ReedSolomon` fixes
-/// production's backend, so a claim through it could not range over every MDS code and commitment;
-/// and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic associated
-/// type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and the striped
-/// SIMD codec runs closures that borrow its buffers mutably under `Strategy::try_run_batches`, and
-/// `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an equality constraint Aeneas
-/// rejects. See "What is not proved" in `verification/coding/README.md`).
+/// production's backend, so a claim through it could not range over every MDS code and commitment
+/// without abstracting the striped codec and the BMT and checking an MDS premise on the abstract
+/// codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
+/// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
+/// `verification/coding/README.md`).
 /// Depends 30% on trusted code (statement 5%, assumptions 24%, plumbing 1%) of 488 lines.
 pub(crate) fn decode_ignores_order<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
@@ -403,12 +390,11 @@ pub(crate) fn decode_ignores_order<H: Hash<Vec<u8>, Digest = Digest>, C: Commitm
 /// honest shards with one repeated meets the hypothesis, and a decode that overwrote the earlier
 /// shard at that position would count past `min` with fewer positions.
 /// Public entrypoint: `<ReedSolomon<H> as Scheme>::decode` (not called: `ReedSolomon` fixes
-/// production's backend, so a claim through it could not range over every MDS code and commitment;
-/// and Aeneas does not extract it: `Strategy::spawn` returns `impl Future`, a generic associated
-/// type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails, and the striped
-/// SIMD codec runs closures that borrow its buffers mutably under `Strategy::try_run_batches`, and
-/// `decode` takes an `impl Iterator<Item = &CheckedChunk<H>>`, an equality constraint Aeneas
-/// rejects. See "What is not proved" in `verification/coding/README.md`).
+/// production's backend, so a claim through it could not range over every MDS code and commitment
+/// without abstracting the striped codec and the BMT and checking an MDS premise on the abstract
+/// codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
+/// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
+/// `verification/coding/README.md`).
 /// Depends 17% on trusted code (statement 14%, assumptions 0%, plumbing 3%) of 406 lines.
 pub(crate) fn decode_rejects_duplicates<B: Backend<Shard = Vec<u8>, Digest = Digest>>(
     env: &B,
