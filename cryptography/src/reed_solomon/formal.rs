@@ -1,10 +1,11 @@
-//! What the GF(2^16) arithmetic of the Reed-Solomon codec guarantees, stated in Rust and proved
-//! in Lean.
+//! What the Reed-Solomon codec guarantees, stated in Rust and proved in Lean: the public
+//! `engine::tables::mul` is the field product, the `Scalar` engine's chunk primitives work element
+//! by element, and the encoding and decoding schedules of both rates are MDS on one element per
+//! shard.
 //!
-//! Every engine multiplies field elements through the tables that `engine/field.rs` builds.
-//! `verification/reed_solomon` compiles `engine/field.rs` and this module unchanged, extracts
-//! them to Lean with Aeneas and proves that every function of [`claims`] returns `true` on every
-//! input.
+//! `verification/reed_solomon` compiles `engine/field.rs`, `engine/fwht.rs`,
+//! `engine/transform.rs`, `rate/schedule.rs` and this module unchanged, extracts them to Lean
+//! with Aeneas and proves that every function of [`claims`] returns `true` on every input.
 //!
 //! The module is split by how much review each part needs:
 //!

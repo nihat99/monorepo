@@ -3,8 +3,8 @@ public import CommonwareReedSolomon.Field
 
 /-! # The `Scalar` engine's lookups
 
-Proves `mul16_is_mul` of `cryptography/src/reed_solomon/formal/claims.rs`. Checked; nothing here
-is trusted. -/
+`mul16` on the nibble tables that `mul16_entry` builds multiplies like `mul` (`mul16.spec`), which
+`Chunk.lean` uses for the chunk claims. Checked; nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.scalar
 open Aeneas Aeneas.Std CommonwareVerification
@@ -198,14 +198,6 @@ decreasing_by all_goals scalar_decr_tac
     simpa only [Nat.reducePow] using this
   rw [h1, h2, h3]
   omega
-
-theorem mul16_is_mul_true (input : formal.claims.inputs.Mul16IsMul) :
-    formal.claims.mul16_is_mul input = RustM.ok true := by
-  obtain ⟨a, log_m⟩ := input
-  apply ok_true
-  unfold formal.claims.mul16_is_mul
-  simp only []
-  step*
 
 end
 end commonware_verification_reed_solomon.scalar

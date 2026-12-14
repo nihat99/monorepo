@@ -44,36 +44,6 @@ fn each_value(mut check: impl FnMut(GfElement)) {
 }
 
 #[test]
-fn cantor_basis_is_cantor() {
-    each_value(|a| {
-        each_value(|b| {
-            for i in [0, 1, 7, 15, 16, 17, usize::MAX] {
-                assert!(claims::cantor_basis_is_cantor(
-                    &inputs::CantorBasisIsCantor { a, b, i }
-                ));
-            }
-        });
-    });
-    for i in 0..=17 {
-        assert!(claims::cantor_basis_is_cantor(
-            &inputs::CantorBasisIsCantor { a: 1, b: 2, i }
-        ));
-    }
-}
-
-#[test]
-fn tables_are_inverse_and_list_powers() {
-    each_value(|a| {
-        assert!(claims::exp_is_power_of_x(&inputs::ExpIsPowerOfX { e: a }));
-        assert!(claims::log_inverts_exp(&inputs::LogInvertsExp { e: a }));
-        assert!(claims::exp_inverts_log(&inputs::ExpInvertsLog { a }));
-        assert!(claims::nonzero_has_inverse(&inputs::NonzeroHasInverse {
-            a
-        }));
-    });
-}
-
-#[test]
 fn mul_is_field_multiplication() {
     each_value(|a| {
         each_value(|log_m| {
@@ -81,31 +51,6 @@ fn mul_is_field_multiplication() {
                 a,
                 log_m
             }));
-            assert!(claims::mul16_is_mul(&inputs::Mul16IsMul { a, log_m }));
-            assert!(claims::mul_adds_logarithms(&inputs::MulAddsLogarithms {
-                a: 1,
-                log_m: a,
-                log_n: log_m
-            }));
-        });
-    });
-}
-
-#[test]
-fn mul_is_linear_and_composes() {
-    let mut rng = test_rng();
-    each_value(|a| {
-        each_value(|log_m| {
-            for b in [0, a, GF_MODULUS, rng.random()] {
-                assert!(claims::mul_distributes_over_xor(
-                    &inputs::MulDistributesOverXor { a, b, log_m }
-                ));
-                assert!(claims::mul_adds_logarithms(&inputs::MulAddsLogarithms {
-                    a,
-                    log_m,
-                    log_n: b
-                }));
-            }
         });
     });
 }
@@ -149,10 +94,10 @@ fn scalar_engine_uses_the_proved_chunk_multiplication() {
     }
 }
 
-/// Every entry of the lazily initialized skew table is what `skew_holds_shifted_offsets` proves
-/// of the generator: the butterfly coefficient of layer `m` for a block at offset `j`, a multiple
-/// of `2^(m + 1)`, is the element `j >> m`. By `subspace_polynomial_is_shift` that is the value at
-/// the point `j` of the polynomial vanishing on the span of the first `m` basis elements, which
+/// Every entry of the lazily initialized skew table is what Lean proves of the generator
+/// `new_skew` (`Skew.lean`): the butterfly coefficient of layer `m` for a block at offset `j`, a
+/// multiple of `2^(m + 1)`, is the element `j >> m`. That is the value at the point `j` of the
+/// polynomial vanishing on the span of the first `m` basis elements (`W_eq_shift` in Lean), which
 /// the additive FFT calls for.
 #[test]
 fn skew_table_holds_shifted_offsets() {
@@ -168,33 +113,6 @@ fn skew_table_holds_shifted_offsets() {
     assert_eq!(checked, skew.len());
 }
 
-#[test]
-fn subspace_polynomial_is_shift() {
-    for m in [0, 1, 2, 7, 10, GF_BITS, usize::MAX] {
-        each_value(|x| {
-            assert!(claims::subspace_polynomial_is_shift(
-                &inputs::SubspacePolynomialIsShift { m, x }
-            ))
-        });
-    }
-    for x in [0, 1, 0x8000, GF_MODULUS] {
-        assert!(claims::subspace_polynomial_is_shift(
-            &inputs::SubspacePolynomialIsShift { m: GF_BITS - 1, x }
-        ));
-    }
-}
-
-#[test]
-fn skew_holds_shifted_offsets() {
-    for m in [0, 1, 7, GF_BITS - 2, GF_BITS - 1, GF_BITS, usize::MAX] {
-        for j in [0, 1, 2, 256, 0x8000, GF_ORDER - 2, GF_ORDER, usize::MAX] {
-            assert!(claims::skew_holds_shifted_offsets(
-                &inputs::SkewHoldsShiftedOffsets { m, j }
-            ));
-        }
-    }
-}
-
 /// The kernels behind production's statics are the ones the claims generate.
 #[test]
 fn walsh_kernels_are_generated() {
@@ -206,71 +124,20 @@ fn walsh_kernels_are_generated() {
     }
 }
 
+/// The schedule of the `Scalar` engine evaluates in the novel basis on sizes up to 64, with every
+/// kind of truncation, at aligned offsets up to the end of the skew table, on production's
+/// tables: what `fft.spec` in Lean proves for the tables that `new_exp_log` and `new_skew` build.
 #[test]
-fn locator_is_computed_through_logarithms() {
+fn fft_evaluates_novel_basis() {
     let mut rng = test_rng();
-    for n in [0, 1, 2, 3, 4, 8, 64, 100, 1024, GF_ORDER, 2 * GF_ORDER] {
-        for truncated_size in [0, 1, n / 2, n.saturating_sub(1), n, n + 1] {
-            let erased: Vec<bool> = (0..n).map(|_| rng.random()).collect();
-            for i in [0, 1, n / 3, n.saturating_sub(1), n] {
-                assert!(claims::convolve_sums_logarithms(
-                    &inputs::ConvolveSumsLogarithms {
-                        erased: erased.clone(),
-                        truncated_size,
-                        i
-                    }
-                ));
-                each_value(|a| {
-                    if n <= 64 || a <= 1 {
-                        assert!(claims::locator_multiplies(&inputs::LocatorMultiplies {
-                            erased: erased.clone(),
-                            truncated_size,
-                            i,
-                            a
-                        }));
-                    }
-                });
-            }
-        }
-    }
-    // Nothing erased, and everything erased.
-    for n in [1, 16, 256] {
-        for erased in [vec![false; n], vec![true; n]] {
-            for i in 0..n.min(16) {
-                assert!(claims::convolve_sums_logarithms(
-                    &inputs::ConvolveSumsLogarithms {
-                        erased: erased.clone(),
-                        truncated_size: n,
-                        i
-                    }
-                ));
-                assert!(claims::locator_multiplies(&inputs::LocatorMultiplies {
-                    erased: erased.clone(),
-                    truncated_size: n,
-                    i,
-                    a: 0x1234
-                }));
-            }
-        }
-    }
-}
-
-/// Runs the transform claims on sizes up to 64, with every kind of truncation, at aligned
-/// offsets up to the end of the skew table, and on inputs outside the preconditions.
-#[test]
-fn transforms_evaluate_and_interpolate() {
-    let mut rng = test_rng();
+    let (skew, tables) = (get_skew(), get_exp_log());
+    let (exp, log) = (&tables.exp, &tables.log);
     for size_log2 in 0..=6 {
         let size = 1usize << size_log2;
         for skew_delta in [0, size, 3 * size, GF_ORDER - size] {
             for truncated_size in [0, 1, size / 2, size - 1, size] {
                 let pos = rng.random_range(0..3);
-                let mut data: Vec<GfElement> = (0..pos + size + 2).map(|_| rng.random()).collect();
-
-                // The same comparison on production's tables, so that the claim's guard
-                // cannot hide it.
-                let (skew, tables) = (get_skew(), get_exp_log());
-                let (exp, log) = (&tables.exp, &tables.log);
+                let data: Vec<GfElement> = (0..pos + size + 2).map(|_| rng.random()).collect();
                 let mut shards = Elements {
                     data: data.clone(),
                     exp,
@@ -282,67 +149,8 @@ fn transforms_evaluate_and_interpolate() {
                     let value = novel_basis_eval(&data[pos..pos + size], x, exp, log);
                     assert_eq!(shards.data[pos + t], value);
                 }
-
-                for t in [0, size / 2, size - 1] {
-                    assert!(claims::fft_evaluates_novel_basis(
-                        &inputs::FftEvaluatesNovelBasis {
-                            data: data.clone(),
-                            pos,
-                            size,
-                            truncated_size,
-                            skew_delta,
-                            t
-                        }
-                    ));
-                }
-                data[pos + truncated_size..pos + size].fill(0);
-                for t in [0, size / 2, size - 1] {
-                    assert!(claims::ifft_interpolates_novel_basis(
-                        &inputs::IfftInterpolatesNovelBasis {
-                            data: data.clone(),
-                            pos,
-                            size,
-                            truncated_size,
-                            skew_delta,
-                            t
-                        }
-                    ));
-                }
             }
         }
-    }
-
-    // Outside the preconditions the claims hold without running a transform: a size that is
-    // not a power of two, a block past the end, an offset that is not aligned and an offset
-    // past the skew table.
-    for (len, pos, size, skew_delta) in [
-        (3, 0, 3, 0),
-        (3, 2, 2, 0),
-        (3, usize::MAX, 2, 0),
-        (2, 0, 2, 1),
-        (2, 0, 2, GF_ORDER),
-    ] {
-        let data = vec![1; len];
-        assert!(claims::fft_evaluates_novel_basis(
-            &inputs::FftEvaluatesNovelBasis {
-                data: data.clone(),
-                pos,
-                size,
-                truncated_size: size,
-                skew_delta,
-                t: 0
-            }
-        ));
-        assert!(claims::ifft_interpolates_novel_basis(
-            &inputs::IfftInterpolatesNovelBasis {
-                data,
-                pos,
-                size,
-                truncated_size: size,
-                skew_delta,
-                t: 0
-            }
-        ));
     }
 }
 
@@ -469,49 +277,6 @@ fn formal_derivative_agrees_on_elements_and_chunks() {
             assert_eq!(elements.data, expected);
         });
     }
-}
-
-/// The formal derivative adds to every coefficient the coefficients above it at the clear bits
-/// of its index, at every shard count around the blocks of four and at the largest.
-#[test]
-fn formal_derivative_is_coefficientwise() {
-    let mut rng = test_rng();
-    for count in (0..=70).chain([255, 256, 257, 1023, GF_ORDER]) {
-        let data: Vec<GfElement> = (0..count).map(|_| rng.random()).collect();
-        let step = (count / 64).max(1);
-        for k in (0..count)
-            .step_by(step)
-            .chain([count.saturating_sub(1), count])
-        {
-            assert!(claims::formal_derivative_is_coefficientwise(
-                &inputs::FormalDerivativeIsCoefficientwise {
-                    data: data.clone(),
-                    k
-                }
-            ));
-        }
-    }
-    // More shards than the field has points, and an index past the end.
-    assert!(claims::formal_derivative_is_coefficientwise(
-        &inputs::FormalDerivativeIsCoefficientwise {
-            data: vec![0; GF_ORDER + 1],
-            k: 0
-        }
-    ));
-    assert!(claims::formal_derivative_is_coefficientwise(
-        &inputs::FormalDerivativeIsCoefficientwise {
-            data: vec![1, 2, 3],
-            k: usize::MAX
-        }
-    ));
-    // Four coefficients: the leaf of one block.
-    let mut elements = Elements {
-        data: vec![1, 2, 4, 8],
-        exp: &get_exp_log().exp,
-        log: &get_exp_log().log,
-    };
-    formal_derivative(&mut elements, 0);
-    assert_eq!(elements.data, [1 ^ 2 ^ 4, 2 ^ 8, 4 ^ 8, 8]);
 }
 
 /// `fwht::convolve` is what the public `eval_poly` and `eval_poly_short` run, and it

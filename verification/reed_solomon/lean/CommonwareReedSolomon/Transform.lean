@@ -105,10 +105,6 @@ theorem gv_set_ne (v : alloc.vec.Vec Std.U16) (i : Std.Usize) (x : Std.U16) (k :
     (h : k ≠ i.val) : gv (v.set i x) k = gv v k := by
   simp [gv, h]
 
-theorem gv_val (v : alloc.vec.Vec Std.U16) (i : Nat) : (gv v i).val = (v.val[i]!).val := by
-  unfold gv
-  exact w_val _ (by scalar_tac)
-
 theorem w_xor_u16 (a b : Std.U16) : w (a ^^^ b).val = w a.val + w b.val := by
   rw [UScalar.val_xor, w_xor]
 
@@ -1620,35 +1616,6 @@ theorem ifft.spec (e : Elements) (skew : SkewT) (pos size trunc delta : Std.Usiz
     simp only [Nat.add_zero, Nat.zero_add] at h
     rw [hsize]
     exact h
-
-/-- The coefficients that the IFFT returns are the only ones with the given values. -/
-theorem ifft_unique (e o : Elements) (c : Nat → GF) (pos size delta : Nat)
-    (hbound : delta + size ≤ 65536)
-    (ho : ∀ t < size, novEval (blk o pos) size (delta + t) = g e (pos + t))
-    (hc : ∀ t < size, novEval c size (delta + t) = g e (pos + t)) :
-    ∀ j < size, g o (pos + j) = c j :=
-  novEval_block_inj (blk o pos) c size delta hbound (fun t ht => by rw [ho t ht, hc t ht])
-
-/-- The IFFT of the output of a full FFT is the input of the FFT. -/
-theorem ifft_fft (e e1 e2 : Elements) (pos size delta : Nat) (hbound : delta + size ≤ 65536)
-    (h1 : ∀ t < size, g e1 (pos + t) = novEval (blk e pos) size (delta + t))
-    (h2 : ∀ t < size, novEval (blk e2 pos) size (delta + t) = g e1 (pos + t)) :
-    ∀ j < size, g e2 (pos + j) = g e (pos + j) :=
-  ifft_unique e1 e2 (blk e pos) pos size delta hbound h2 (fun t ht => (h1 t ht).symm)
-
-/-- The full FFT of the output of an IFFT is the input of the IFFT. -/
-theorem fft_ifft (e e1 e2 : Elements) (pos size delta : Nat)
-    (h1 : ∀ t < size, novEval (blk e1 pos) size (delta + t) = g e (pos + t))
-    (h2 : ∀ t < size, g e2 (pos + t) = novEval (blk e1 pos) size (delta + t)) :
-    ∀ t < size, g e2 (pos + t) = g e (pos + t) :=
-  fun t ht => (h2 t ht).trans (h1 t ht)
-
-/-- Equal field elements are equal shards. -/
-theorem g_inj (e o : Elements) (i j : Nat) (h : g o i = g e j) :
-    o.data.val[i]! = e.data.val[j]! := by
-  apply UScalar.eq_of_val_eq
-  rw [← gv_val, ← gv_val]
-  exact congrArg GF.val h
 
 end
 end

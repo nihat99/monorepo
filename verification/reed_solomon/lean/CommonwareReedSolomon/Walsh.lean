@@ -30,13 +30,6 @@ theorem sign_zero (i j : Nat) : (sign 0 i j : R) = 1 := rfl
 theorem sign_succ (k i j : Nat) : (sign (k + 1) i j : R) = sign k i j * bsign i j k :=
   prod_range_succ _ _
 
-/-- `sign` is `-1` to the number of bits below `k` set in both `i` and `j`. -/
-theorem sign_eq_pow_card (k i j : Nat) :
-    (sign k i j : R) = (-1) ^ #{b ∈ range k | (i &&& j).testBit b} := by
-  unfold sign bsign
-  rw [prod_ite, prod_const_one, mul_one, prod_const]
-  simp only [Nat.testBit_and]
-
 theorem sign_comm (k i j : Nat) : (sign k i j : R) = sign k j i := by
   unfold sign bsign
   simp only [Bool.and_comm]
@@ -47,9 +40,6 @@ theorem sign_mod_right (k i j : Nat) : (sign k i (j % 2 ^ k) : R) = sign k i j :
   intro b hb
   rw [Nat.testBit_mod_two_pow]
   simp [mem_range.1 hb]
-
-theorem sign_mod_left (k i j : Nat) : (sign k (i % 2 ^ k) j : R) = sign k i j := by
-  rw [sign_comm, sign_mod_right, sign_comm]
 
 /-- The sign is a character of XOR in each argument. -/
 theorem sign_mul_xor (k i j l : Nat) : (sign k i j * sign k i l : R) = sign k i (j ^^^ l) := by
@@ -125,47 +115,11 @@ theorem wht_congr (k : Nat) (a b : Nat → R) (h : ∀ j < 2 ^ k, a j = b j) (i 
     wht k a i = wht k b i :=
   sum_congr rfl (fun j hj => by rw [h j (mem_range.1 hj)])
 
-theorem wht_mod (k : Nat) (a : Nat → R) (i : Nat) : wht k a (i % 2 ^ k) = wht k a i :=
-  sum_congr rfl (fun j _ => by rw [sign_mod_left])
-
-theorem wht_add (k : Nat) (a b : Nat → R) (i : Nat) :
-    wht k (fun j => a j + b j) i = wht k a i + wht k b i := by
-  unfold wht
-  rw [← sum_add_distrib]
-  exact sum_congr rfl (fun j _ => by ring)
-
 theorem wht_smul (k : Nat) (c : R) (a : Nat → R) (i : Nat) :
     wht k (fun j => c * a j) i = c * wht k a i := by
   unfold wht
   rw [mul_sum]
   exact sum_congr rfl (fun j _ => by ring)
-
-/-- The rows of the transform are orthogonal. -/
-theorem sum_sign_mul_sign (k i l : Nat) (hi : i < 2 ^ k) (hl : l < 2 ^ k) :
-    ∑ m ∈ range (2 ^ k), (sign k i m * sign k m l : R) = if i = l then 2 ^ k else 0 := by
-  have h : ∀ m ∈ range (2 ^ k), (sign k i m * sign k m l : R) = sign k (i ^^^ l) m := by
-    intro m _
-    rw [sign_comm k i m, sign_mul_xor, sign_comm]
-  rw [sum_congr rfl h, sum_sign, Nat.mod_eq_of_lt (Nat.xor_lt_two_pow hi hl)]
-  simp only [Nat.xor_eq_zero_iff]
-
-/-- Applying the transform twice multiplies by the number of points. -/
-theorem wht_wht (k : Nat) (a : Nat → R) (i : Nat) (hi : i < 2 ^ k) :
-    wht k (wht k a) i = 2 ^ k * a i := by
-  unfold wht
-  simp only [mul_sum]
-  rw [sum_comm]
-  have h : ∀ j ∈ range (2 ^ k), ∑ m ∈ range (2 ^ k), (sign k i m * (sign k m j * a j) : R)
-      = if i = j then 2 ^ k * a j else 0 := by
-    intro j hj
-    have e : ∑ m ∈ range (2 ^ k), (sign k i m * (sign k m j * a j) : R)
-        = (∑ m ∈ range (2 ^ k), sign k i m * sign k m j) * a j := by
-      rw [sum_mul]
-      exact sum_congr rfl (fun m _ => by ring)
-    rw [e, sum_sign_mul_sign k i j hi (mem_range.1 hj)]
-    split <;> simp
-  rw [sum_congr rfl h, sum_ite_eq]
-  simp [hi]
 
 /-- The convolution theorem: the transform of a pointwise product of transforms is `2^k` times
 the XOR-convolution. -/

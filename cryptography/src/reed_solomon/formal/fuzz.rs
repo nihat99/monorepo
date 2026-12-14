@@ -14,7 +14,7 @@ use super::{
 };
 use crate::reed_solomon::{
     engine::{
-        GF_BITS, GF_ORDER, GfElement, SHARD_CHUNK_BYTES,
+        GfElement, SHARD_CHUNK_BYTES,
         tables::{get_exp_log, get_skew},
         transform::ifft,
     },
@@ -25,42 +25,12 @@ use arbitrary::Unstructured;
 /// The input of one claim.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub enum Claim {
-    /// The input of [`claims::cantor_basis_is_cantor`].
-    CantorBasisIsCantor(inputs::CantorBasisIsCantor),
-    /// The input of [`claims::exp_is_power_of_x`].
-    ExpIsPowerOfX(inputs::ExpIsPowerOfX),
-    /// The input of [`claims::log_inverts_exp`].
-    LogInvertsExp(inputs::LogInvertsExp),
-    /// The input of [`claims::exp_inverts_log`].
-    ExpInvertsLog(inputs::ExpInvertsLog),
     /// The input of [`claims::mul_is_polynomial_mul`].
     MulIsPolynomialMul(inputs::MulIsPolynomialMul),
-    /// The input of [`claims::nonzero_has_inverse`].
-    NonzeroHasInverse(inputs::NonzeroHasInverse),
-    /// The input of [`claims::mul_distributes_over_xor`].
-    MulDistributesOverXor(inputs::MulDistributesOverXor),
-    /// The input of [`claims::mul_adds_logarithms`].
-    MulAddsLogarithms(inputs::MulAddsLogarithms),
-    /// The input of [`claims::mul16_is_mul`].
-    Mul16IsMul(inputs::Mul16IsMul),
     /// The input of [`claims::chunk_mul_is_elementwise`].
     ChunkMulIsElementwise(inputs::ChunkMulIsElementwise),
     /// The input of [`claims::chunk_mul_add_is_elementwise`].
     ChunkMulAddIsElementwise(inputs::ChunkMulAddIsElementwise),
-    /// The input of [`claims::subspace_polynomial_is_shift`].
-    SubspacePolynomialIsShift(inputs::SubspacePolynomialIsShift),
-    /// The input of [`claims::skew_holds_shifted_offsets`].
-    SkewHoldsShiftedOffsets(inputs::SkewHoldsShiftedOffsets),
-    /// The input of [`claims::convolve_sums_logarithms`].
-    ConvolveSumsLogarithms(inputs::ConvolveSumsLogarithms),
-    /// The input of [`claims::locator_multiplies`].
-    LocatorMultiplies(inputs::LocatorMultiplies),
-    /// The input of [`claims::fft_evaluates_novel_basis`].
-    FftEvaluatesNovelBasis(inputs::FftEvaluatesNovelBasis),
-    /// The input of [`claims::ifft_interpolates_novel_basis`].
-    IfftInterpolatesNovelBasis(inputs::IfftInterpolatesNovelBasis),
-    /// The input of [`claims::formal_derivative_is_coefficientwise`].
-    FormalDerivativeIsCoefficientwise(inputs::FormalDerivativeIsCoefficientwise),
     /// The input of [`claims::encode_high_evaluates_codeword_polynomial`].
     EncodeHighEvaluatesCodewordPolynomial(inputs::EncodeHighEvaluatesCodewordPolynomial),
     /// The input of [`claims::encode_high_is_linear`].
@@ -78,26 +48,9 @@ pub enum Claim {
 /// Runs the claim that `claim` holds the input of.
 pub fn check(claim: &Claim) -> bool {
     match claim {
-        Claim::CantorBasisIsCantor(input) => claims::cantor_basis_is_cantor(input),
-        Claim::ExpIsPowerOfX(input) => claims::exp_is_power_of_x(input),
-        Claim::LogInvertsExp(input) => claims::log_inverts_exp(input),
-        Claim::ExpInvertsLog(input) => claims::exp_inverts_log(input),
         Claim::MulIsPolynomialMul(input) => claims::mul_is_polynomial_mul(input),
-        Claim::NonzeroHasInverse(input) => claims::nonzero_has_inverse(input),
-        Claim::MulDistributesOverXor(input) => claims::mul_distributes_over_xor(input),
-        Claim::MulAddsLogarithms(input) => claims::mul_adds_logarithms(input),
-        Claim::Mul16IsMul(input) => claims::mul16_is_mul(input),
         Claim::ChunkMulIsElementwise(input) => claims::chunk_mul_is_elementwise(input),
         Claim::ChunkMulAddIsElementwise(input) => claims::chunk_mul_add_is_elementwise(input),
-        Claim::SubspacePolynomialIsShift(input) => claims::subspace_polynomial_is_shift(input),
-        Claim::SkewHoldsShiftedOffsets(input) => claims::skew_holds_shifted_offsets(input),
-        Claim::ConvolveSumsLogarithms(input) => claims::convolve_sums_logarithms(input),
-        Claim::LocatorMultiplies(input) => claims::locator_multiplies(input),
-        Claim::FftEvaluatesNovelBasis(input) => claims::fft_evaluates_novel_basis(input),
-        Claim::IfftInterpolatesNovelBasis(input) => claims::ifft_interpolates_novel_basis(input),
-        Claim::FormalDerivativeIsCoefficientwise(input) => {
-            claims::formal_derivative_is_coefficientwise(input)
-        }
         Claim::EncodeHighEvaluatesCodewordPolynomial(input) => {
             claims::encode_high_evaluates_codeword_polynomial(input)
         }
@@ -111,8 +64,8 @@ pub fn check(claim: &Claim) -> bool {
     }
 }
 
-/// Draws the inputs of the claims about the field, the `Scalar` engine and the transforms from
-/// `u`, and asserts that each claim returns `true` on them.
+/// Draws the inputs of the claims about `mul` and the `Scalar` engine from `u`, and asserts that
+/// each claim returns `true` on them.
 pub fn fuzz_engine_claims(u: &mut Unstructured<'_>) -> arbitrary::Result<()> {
     for claim in &engine_claims(u)? {
         assert!(check(claim));
@@ -137,82 +90,17 @@ fn values<T: for<'a> arbitrary::Arbitrary<'a>>(
     (0..len).map(|_| u.arbitrary()).collect()
 }
 
-/// Inputs of the claims about the field, the `Scalar` engine, the Walsh transform and the
-/// transforms, at sizes that keep each run short.
+/// Inputs of the claims about `mul` and the `Scalar` engine's chunk primitives.
 pub fn engine_claims(u: &mut Unstructured<'_>) -> arbitrary::Result<Vec<Claim>> {
     let a: GfElement = u.arbitrary()?;
-    let b: GfElement = u.arbitrary()?;
     let log_m: GfElement = u.arbitrary()?;
     let x: [u8; SHARD_CHUNK_BYTES] = u.arbitrary()?;
     let y: [u8; SHARD_CHUNK_BYTES] = u.arbitrary()?;
     let i = u.int_in_range(0..=SHARD_CHUNK_BYTES)?;
-    // The subspace polynomial costs `2^m` multiplications.
-    let small_m = u.int_in_range(0..=8)?;
-    let m = u.int_in_range(0..=GF_BITS)?;
-    let j = u.int_in_range(0..=GF_ORDER >> (m + 1))? << (m + 1);
-    let len = u.int_in_range(0..=70)?;
-    let coefficients: Vec<GfElement> = values(u, len)?;
-    let k = u.int_in_range(0..=coefficients.len())?;
-    // The locator claims cost two transforms of `erased.len()` entries.
-    let n = 1usize << u.int_in_range(0..=6)?;
-    let erased: Vec<bool> = values(u, n)?;
-    let truncated_size = u.int_in_range(0..=n)?;
-    let position = u.int_in_range(0..=n)?;
-    // The transform claims cost a transform of `size` shards.
-    let size = 1usize << u.int_in_range(0..=5)?;
-    let pos = u.int_in_range(0..=3)?;
-    let len = pos + size + u.int_in_range(0..=2)?;
-    let shards: Vec<GfElement> = values(u, len)?;
-    let transform_truncated = u.int_in_range(0..=size)?;
-    let skew_delta = u.int_in_range(0..=GF_ORDER / size - 1)? * size;
-    let t = u.int_in_range(0..=size)?;
-    let mut zero_suffix = shards.clone();
-    zero_suffix[pos + transform_truncated..pos + size].fill(0);
     Ok(vec![
-        Claim::CantorBasisIsCantor(inputs::CantorBasisIsCantor { a, b, i }),
-        Claim::ExpIsPowerOfX(inputs::ExpIsPowerOfX { e: a }),
-        Claim::LogInvertsExp(inputs::LogInvertsExp { e: a }),
-        Claim::ExpInvertsLog(inputs::ExpInvertsLog { a }),
         Claim::MulIsPolynomialMul(inputs::MulIsPolynomialMul { a, log_m }),
-        Claim::NonzeroHasInverse(inputs::NonzeroHasInverse { a }),
-        Claim::MulDistributesOverXor(inputs::MulDistributesOverXor { a, b, log_m }),
-        Claim::MulAddsLogarithms(inputs::MulAddsLogarithms { a, log_m, log_n: b }),
-        Claim::Mul16IsMul(inputs::Mul16IsMul { a, log_m }),
         Claim::ChunkMulIsElementwise(inputs::ChunkMulIsElementwise { chunk: x, log_m, i }),
         Claim::ChunkMulAddIsElementwise(inputs::ChunkMulAddIsElementwise { x, y, log_m, i }),
-        Claim::SubspacePolynomialIsShift(inputs::SubspacePolynomialIsShift { m: small_m, x: a }),
-        Claim::SkewHoldsShiftedOffsets(inputs::SkewHoldsShiftedOffsets { m, j }),
-        Claim::ConvolveSumsLogarithms(inputs::ConvolveSumsLogarithms {
-            erased: erased.clone(),
-            truncated_size,
-            i: position,
-        }),
-        Claim::LocatorMultiplies(inputs::LocatorMultiplies {
-            erased,
-            truncated_size,
-            i: position,
-            a,
-        }),
-        Claim::FormalDerivativeIsCoefficientwise(inputs::FormalDerivativeIsCoefficientwise {
-            data: coefficients,
-            k,
-        }),
-        Claim::FftEvaluatesNovelBasis(inputs::FftEvaluatesNovelBasis {
-            data: shards,
-            pos,
-            size,
-            truncated_size: transform_truncated,
-            skew_delta,
-            t,
-        }),
-        Claim::IfftInterpolatesNovelBasis(inputs::IfftInterpolatesNovelBasis {
-            data: zero_suffix,
-            pos,
-            size,
-            truncated_size: transform_truncated,
-            skew_delta,
-            t,
-        }),
     ])
 }
 

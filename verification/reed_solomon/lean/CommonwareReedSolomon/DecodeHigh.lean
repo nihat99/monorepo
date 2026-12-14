@@ -178,10 +178,6 @@ theorem indicator_high.spec (er : Slice Std.U16) (O R : Std.Usize) (fl : Flags) 
     simp only [hr', Bool.true_eq_false, and_false, false_or, ↓reduceIte]
     split_ifs <;> first | rfl | omega
 
-theorem sget_zero_of_ge (s : Slice Std.U16) (j : Nat) (h : s.val.length ≤ j) : sget s j = 0 := by
-  unfold sget
-  simp [h]
-
 /-- The erasure locator of the high-rate decoder: at every position the logarithms of the
 differences to the erased positions, summed modulo 65535. -/
 theorem locator_high_sum (er1 kernel r : Slice Std.U16) (O R e : Nat) (fl : Flags)

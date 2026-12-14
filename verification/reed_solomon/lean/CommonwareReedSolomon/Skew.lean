@@ -5,8 +5,8 @@ public import CommonwareReedSolomon.Scalar
 /-! # The skew table
 
 What production's `fill_skew` writes: entry `j + 2^m - 1`, for `j` a multiple of `2^(m + 1)`, is
-the logarithm of `j >> m`. Proves the claim `skew_holds_shifted_offsets`. Checked; nothing here is
-trusted. -/
+the logarithm of `j >> m`, the butterfly coefficients that `Transform.lean` needs. Checked;
+nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.skew
 open Aeneas Aeneas.Std CommonwareVerification
@@ -23,9 +23,6 @@ abbrev Basis := Array Std.U16 15#usize
 
 /-- Entry `k` of an array of elements, as a number. -/
 def aget {n : Std.Usize} (a : Array Std.U16 n) (k : Nat) : Nat := (a.val[k]!).val
-
-theorem aget_lt {n : Std.Usize} (a : Array Std.U16 n) (k : Nat) : aget a k < 65536 := by
-  unfold aget; scalar_tac
 
 theorem aget_index {n : Std.Usize} (a : Array Std.U16 n) (i : Std.Usize)
     (h : i.val < a.val.length) : (a.val[i.val]).val = aget a i.val := by
@@ -510,70 +507,6 @@ theorem aget_repeat (n : Std.Usize) (k : Nat) : aget (Array.repeat n 0#u16) k = 
       ∀ m ≤ 15, ∀ q < 2 ^ (15 - m), aget r (idx m q) = get log (2 * q) ⦄ := by
   unfold engine.field.new_skew
   exact fill_skew.spec _ _ _ h (aget_repeat _ _)
-
-theorem skew_holds_shifted_offsets_true (input : formal.claims.inputs.SkewHoldsShiftedOffsets) :
-    formal.claims.skew_holds_shifted_offsets input = RustM.ok true := by
-  obtain ⟨m, j⟩ := input
-  apply ok_true
-  unfold formal.claims.skew_holds_shifted_offsets
-  simp only []
-  simp only [engine.field.GF_BITS, engine.field.GF_ORDER, engine.field.GF_MODULUS]
-  have hnb := numBits_ge
-  split
-  · step*
-  split
-  · step*
-  have hm : m.val < 16 := by scalar_tac
-  have hj : j.val < 65536 := by scalar_tac
-  have hA : 0 < 2 ^ m.val := by positivity
-  have hA' : 2 ^ m.val ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) (by omega)
-  simp only [Nat.reducePow] at hA'
-  step as ⟨width, hw⟩
-  have hw' : width.val = 2 ^ m.val := by rw [hw, shl_usize _ (by omega)]
-  step as ⟨i, hi⟩
-  step as ⟨index, hindex⟩
-  step as ⟨i1, hi1⟩
-  step as ⟨i2, hi2⟩
-  split
-  · step*
-  step as ⟨i3, hi3⟩
-  split
-  · step*
-  step as ⟨tables, ht⟩
-  step as ⟨skew, hsk⟩
-  step as ⟨i4, hi4⟩
-  step as ⟨i5, hi5⟩
-  have h2 : i2.val = 0 := by
-    have hz : ¬ (i2 != 0#usize) = true := by assumption
-    simp at hz
-    rw [hz]
-  have hidx : index.val < 65535 := by
-    have hge : ¬ index ≥ i3 := by assumption
-    have h3 : i3.val = 65535 := by rw [hi3]; simp
-    scalar_tac
-  have hmod : j.val % (2 * 2 ^ m.val) = 0 := by rw [← hw', ← hi1, ← hi2, h2]
-  obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hmod
-  have hj2 : j.val = 2 * (2 ^ m.val * q) := by rw [hq, Nat.mul_assoc]
-  have hj3 : j.val = 2 ^ m.val * (2 * q) := by rw [hq]; ring
-  have hq' : q < 2 ^ (15 - m.val) := by
-    by_contra hc
-    have hle : 2 ^ m.val * 2 ^ (15 - m.val) ≤ 2 ^ m.val * q := Nat.mul_le_mul_left _ (by omega)
-    rw [← pow_add, show m.val + (15 - m.val) = 15 by omega] at hle
-    simp only [Nat.reducePow] at hle
-    omega
-  have hix : index.val = idx m.val q := by
-    unfold idx
-    omega
-  have h5 : i5.val = 2 * q := by
-    rw [hi5, Nat.shiftRight_eq_div_pow, hj3, Nat.mul_div_cancel_left _ hA]
-  have hb5 : i5.val < 65536 := by
-    have := Nat.shiftRight_le j.val m.val
-    omega
-  step as ⟨i6, hi6⟩
-  simp only [decide_eq_true_eq]
-  apply UScalar.eq_of_val_eq
-  rw [hi4, aget_index _ _ (by scalar_tac), hix, hsk _ (by omega) q hq', hi6,
-    get_index _ _ (by scalar_tac), h5]
 
 end
 end commonware_verification_reed_solomon.skew

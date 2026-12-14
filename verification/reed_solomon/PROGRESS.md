@@ -217,3 +217,26 @@ run: `just test -p commonware-cryptography reed_solomon`, both clippy invocation
 `verification/extract.sh reed_solomon` and `lake build` with no error, no warning and no
 `sorry`: `#check_claims` passes with 27 claims, and `#print axioms` on the three theorems
 lists only `propext`, `Classical.choice` and `Quot.sound`.
+
+## Claims restated around the public API
+
+Every claim names the public entrypoint of `commonware_cryptography::reed_solomon` it is about.
+`mul_is_polynomial_mul` calls `engine::tables::mul`. The chunk claims and the six rate claims do
+not call theirs (`Scalar as Engine`, `HighRateEncoder`, `HighRateDecoder`, `LowRateEncoder`,
+`LowRateDecoder`, `Encoder`, `Decoder`): an extraction of `commonware-cryptography` with the
+`build-5536084` tools from a probe calling them fails on the mutually recursive rate traits, the
+`LazyLock` statics of the engines' constructors, `DefaultEngine`'s `dyn Engine` and
+`ShardsRefMut`, and the proofs are on one element per shard. The README's "Public entrypoints"
+section records the errors. Fifteen claims whose logic the remaining claims cover are now Lean
+lemmas or gone: `cantor_basis_is_cantor`, `exp_is_power_of_x`, `log_inverts_exp`,
+`exp_inverts_log`, `nonzero_has_inverse`, `mul_distributes_over_xor`, `mul_adds_logarithms`,
+`mul16_is_mul`, `subspace_polynomial_is_shift`, `skew_holds_shifted_offsets`,
+`convolve_sums_logarithms`, `locator_multiplies`, `fft_evaluates_novel_basis`,
+`ifft_interpolates_novel_basis` and `formal_derivative_is_coefficientwise`. Their `_true`
+theorems, input structs, fuzz variants and tests, the reference functions only they used
+(`subspace_polynomial`, `derivative_coefficient`, `indicator`, `logarithm_sum`,
+`locator_product`, `is_zero`) and every Lean declaration that no remaining claim (or
+`codeword_exists`, `codeword_unique`, `W_eq_shift`) reaches are deleted. The lemmas the claims
+use (`tables.spec`, `mul.spec`, `mul16.spec`, `W_eq_shift`, `new_skew.spec`, `convolve.spec`,
+`fft.spec`, `ifft.spec`, `formal_derivative.spec`) stay. Validation run:
+`verification/reed_solomon/check.sh` with `#check_claims` on the nine claims.

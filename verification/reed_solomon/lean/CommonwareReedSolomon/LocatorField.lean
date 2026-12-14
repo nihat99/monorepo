@@ -146,27 +146,6 @@ theorem fmul_locator_inv (exp log : Table) (h : TableSpec exp log) (E : Finset N
 
 /-! ## The locator polynomial -/
 
-/-- The erasure locator: the product of `X + w j` over the erased positions. -/
-def locPoly (E : Finset Nat) : GF[X] := ∏ j ∈ E, (X + C (pt j))
-
-/-- At a received position `locProd` is the value of the locator. -/
-theorem eval_locPoly (E : Finset Nat) (i : Nat) (h : i ∉ E) :
-    eval (pt i) (locPoly E) = locProd E i := by
-  unfold locPoly
-  rw [locProd_of_not_mem E i h, eval_prod]
-  simp
-
-/-- At an erased position `locProd` is the value of the derivative of the locator. -/
-theorem eval_derivative_locPoly (E : Finset Nat) (i : Nat) (h : i ∈ E) :
-    eval (pt i) (derivative (locPoly E)) = locProd E i := by
-  unfold locPoly locProd
-  rw [derivative_prod_finset, eval_finsetSum, sum_eq_single i]
-  · simp [eval_prod]
-  · intro j _ hji
-    have hz : pt i + pt i = 0 := GF.ext (Nat.xor_self _)
-    rw [eval_mul, eval_prod, prod_eq_zero (mem_erase.2 ⟨hji.symm, h⟩) (by simp [hz]), zero_mul]
-  · exact fun hn => absurd h hn
-
 end
 end
 end commonware_verification_reed_solomon.locator_field

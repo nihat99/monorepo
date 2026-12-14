@@ -5,8 +5,7 @@ public import Mathlib.Algebra.Field.Defs
 /-! # GF(2^16) as a Mathlib field
 
 `GF` wraps the Cantor coordinates of an element, with XOR as addition and `gmul` as product, and
-is a `Field`. No claim depends on this file: it is for later layers that need Mathlib's algebra
-over the field. Checked; nothing here is trusted. -/
+is a `Field`, for the proofs that need Mathlib's algebra over the field. Checked; nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.gf
 open commonware_verification_reed_solomon.bits commonware_verification_reed_solomon.algebra

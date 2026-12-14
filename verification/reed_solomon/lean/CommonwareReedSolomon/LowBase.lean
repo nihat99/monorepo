@@ -41,19 +41,6 @@ theorem le_np2 (n : Nat) : n ≤ np2 n := Nat.le_pow_clog (by decide) n
 
 theorem np2_pos (n : Nat) : 0 < np2 n := Nat.pos_of_ne_zero (by unfold np2; positivity)
 
-theorem np2_lt (n : Nat) (h : 1 ≤ n) : np2 n < 2 * n := by
-  unfold np2
-  by_cases h1 : n = 1
-  · subst h1
-    simp
-  · have := Nat.pow_pred_clog_lt_self (b := 2) (by decide) (x := n) (by omega)
-    have hp := Nat.clog_pos (b := 2) (n := n) (by decide) (by omega)
-    obtain ⟨j, hj⟩ : ∃ j, Nat.clog 2 n = j + 1 := ⟨Nat.clog 2 n - 1, by omega⟩
-    rw [hj] at this ⊢
-    simp only [Nat.pred_eq_sub_one, Nat.add_sub_cancel] at this
-    rw [Nat.pow_succ]
-    omega
-
 theorem np2_le_of_le_pow (n k : Nat) (h : n ≤ 2 ^ k) : np2 n ≤ 2 ^ k :=
   Nat.pow_le_pow_right (by decide) ((Nat.clog_le_iff_le_pow (by decide)).2 h)
 
@@ -172,8 +159,6 @@ theorem SameW.good {e r : Work} (h : SameW e r) (hg : Good e) : Good r := by
     e ⦃ _ ⦄
   unfold Commonware_verification_reed_solomonRateScheduleWork.shard_count
   step*
-
-theorem gs_slice (v : alloc.vec.Vec Std.U16) (k : Nat) : gs v.slice k = gv v k := rfl
 
 /-- `zero` zeroes shards `start..stop` and leaves the others. -/
 theorem zero.spec (e : Work) (start stop : Std.Usize) (hle : start.val ≤ stop.val)

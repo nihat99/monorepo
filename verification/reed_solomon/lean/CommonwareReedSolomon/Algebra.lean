@@ -38,17 +38,6 @@ theorem pmul_assoc (p q r : Nat) (hp : p < 65536) (hq : q < 65536) (hr : r < 655
   obtain ⟨k, _, rfl⟩ := pw_surj r h2 hr
   rw [pmul_pw_pw, pmul_pw_pw, pmul_pw_pw, pmul_pw_pw, Nat.add_assoc]
 
-theorem pmul_eq_zero (p q : Nat) (hp : p < 65536) (hq : q < 65536) (h : pmul p q = 0) :
-    p = 0 ∨ q = 0 := by
-  by_cases h0 : p = 0
-  · exact Or.inl h0
-  by_cases h1 : q = 0
-  · exact Or.inr h1
-  obtain ⟨i, _, rfl⟩ := pw_surj p h0 hp
-  obtain ⟨j, _, rfl⟩ := pw_surj q h1 hq
-  rw [pmul_pw_pw] at h
-  exact absurd h (pw_ne_zero _)
-
 theorem ofPoly_one : ofPoly 1 = 1 := by
   have := ofPoly_toPoly 1 (by decide)
   rwa [toPoly_one] at this
@@ -98,14 +87,6 @@ theorem gmul_one (a : Nat) (ha : a < 65536) : gmul a 1 = a := by
 theorem one_gmul (a : Nat) (ha : a < 65536) : gmul 1 a = a := by
   rw [gmul_comm, gmul_one a ha]
 
-/-- There are no zero divisors. -/
-theorem gmul_eq_zero (a b : Nat) (ha : a < 65536) (hb : b < 65536) (h : gmul a b = 0) :
-    a = 0 ∨ b = 0 := by
-  have h1 : pmul (toPoly a) (toPoly b) = 0 := by rw [← toPoly_gmul, h, toPoly_zero]
-  rcases pmul_eq_zero _ _ (toPoly_lt a) (toPoly_lt b) h1 with h2 | h2
-  · exact Or.inl (toPoly_eq_zero a ha h2)
-  · exact Or.inr (toPoly_eq_zero b hb h2)
-
 /-- Every element but zero has an inverse. -/
 theorem exists_inverse (a : Nat) (h0 : a ≠ 0) (ha : a < 65536) : ∃ b < 65536, gmul a b = 1 := by
   have hne : toPoly a ≠ 0 := fun e => h0 (toPoly_eq_zero a ha e)
@@ -131,11 +112,6 @@ theorem gexp_lt (n : Nat) : gexp n < 65536 := ofPoly_lt _
 theorem fmul_eq_gmul (a n : Nat) : fmul a n = gmul a (gexp n) := by
   unfold fmul gmul gexp
   rw [toPoly_ofPoly _ (pw_lt n), pmul_pw _ _ (toPoly_lt a)]
-
-theorem exp_eq_gexp (exp log : Table) (h : TableSpec exp log) (n : Nat) (hn : n < 65536) :
-    get exp n = gexp n := by
-  unfold gexp
-  rw [← h.exp_pw n hn, ofPoly_toPoly _ (get_lt _ _)]
 
 theorem gexp_log (exp log : Table) (h : TableSpec exp log) (b : Nat) (hb0 : b ≠ 0)
     (hb : b < 65536) : gexp (get log b) = b := by

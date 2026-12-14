@@ -13,7 +13,7 @@ from the production crate itself; and Lean proves that every claim returns `true
 | [`sake/`](sake/README.md) | The SAKE handshake against a Dolev-Yao attacker. |
 | [`sake_public/`](sake_public/README.md) | What SAKE's public steps accept, and when the listener draws its secret, for every BLAKE3 and X25519 that returns. |
 | [`coding/`](coding/README.md) | The commitment and decode guarantees of the Reed-Solomon coding scheme, for every hash, vector commitment and MDS code. |
-| [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): its field arithmetic, transforms, and MDS recovery of both rates on shards of one field element. |
+| [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, the `Scalar` engine's chunk primitives, and MDS recovery of both rates on shards of one field element. |
 | [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), and how much of what each claim runs is trusted (`trusted.sh`). |
 
 A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted from the

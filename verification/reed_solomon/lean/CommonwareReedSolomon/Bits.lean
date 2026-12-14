@@ -226,9 +226,6 @@ def pmul (a b : Nat) : Nat := xsum (fun i => tx^[i] a) b 16
 /-- The polynomial `x^i` modulo `GF_POLYNOMIAL`. -/
 def pw (i : Nat) : Nat := tx^[i] 1
 
-theorem pw_succ (n : Nat) : pw (n + 1) = tx (pw n) := by
-  rw [pw, Function.iterate_succ_apply', pw]
-
 theorem pmul_xor_left (a a' b : Nat) : pmul (a ^^^ a') b = pmul a b ^^^ pmul a' b := by
   unfold pmul
   rw [← xsum_fun_xor]
@@ -299,11 +296,6 @@ theorem pw_lt (i : Nat) : pw i < 65536 := tx_iter_lt i 1 (by decide)
 
 theorem pmul_pw_pw (n m : Nat) : pmul (pw n) (pw m) = pw (n + m) := by
   rw [pmul_pw _ _ (pw_lt n), pw, pw, Nat.add_comm, Function.iterate_add_apply]
-
-theorem pmul_two (a : Nat) (ha : a < 65536) : pmul a 2 = tx a := by
-  have := pmul_pw a 1 ha
-  rw [show pw 1 = 2 by decide] at this
-  simpa using this
 
 /-! ## The order of `x` -/
 

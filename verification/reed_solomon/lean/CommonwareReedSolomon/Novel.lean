@@ -11,8 +11,7 @@ Polynomials over GF(2^16) in the basis of the additive FFT. The point `w x` is t
 Cantor coordinates `x`. `Wp m` is the subspace polynomial of the span of the first `m` basis
 elements, `Xb j` is the product of `Wp i` over the set bits `i` of `j`, and `nov c n` is the
 polynomial with coefficients `c 0 .. c (n - 1)` in the basis `Xb`. `novEval` is its value at a
-point, stated without polynomials, with the butterfly identities of the transform. No claim
-depends on this file: it is for later layers. Checked; nothing here is trusted. -/
+point, stated without polynomials, with the butterfly identities of the transform. Checked; nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.novel
 open commonware_verification_reed_solomon.bits commonware_verification_reed_solomon.algebra
@@ -292,10 +291,6 @@ theorem Xb_natDegree (j : Nat) (hj : j < 65536) : (Xb j).natDegree = j := by
 theorem Xb_degree (j : Nat) (hj : j < 65536) : (Xb j).degree = j := by
   rw [degree_eq_natDegree (Xb_monic j).ne_zero, Xb_natDegree j hj]
 
-theorem Xb_zero : Xb 0 = 1 := by
-  unfold Xb
-  rw [bitsOf_zero, prod_empty]
-
 theorem xb_zero (x : Nat) : xb 0 x = 1 := by
   unfold xb
   rw [bitsOf_zero, prod_empty]
@@ -303,12 +298,6 @@ theorem xb_zero (x : Nat) : xb 0 x = 1 := by
 theorem not_mem_bitsOf (j m : Nat) (h : j.testBit m = false) : m ∉ bitsOf j := by
   rw [mem_bitsOf, h]
   simp
-
-/-- Setting a clear bit `m` of `j` multiplies `X_j` by `W_m`. -/
-theorem Xb_add_two_pow (j m : Nat) (hm : m < 16) (h : j.testBit m = false) :
-    Xb (j + 2 ^ m) = Xb j * Wp m := by
-  unfold Xb
-  rw [add_two_pow j m h, bitsOf_xor_clear j m hm h, prod_insert (not_mem_bitsOf j m h), mul_comm]
 
 theorem xb_add_two_pow (j m x : Nat) (hm : m < 16) (h : j.testBit m = false) :
     xb (j + 2 ^ m) x = xb j x * w (x >>> m) := by
@@ -482,26 +471,6 @@ theorem novEval_add (c c' : Nat → GF) (n x : Nat) :
   intro j _
   rw [add_mul]
 
-theorem novEval_smul (a : GF) (c : Nat → GF) (n x : Nat) :
-    novEval (fun j => a * c j) n x = a * novEval c n x := by
-  unfold novEval
-  rw [mul_sum]
-  apply sum_congr rfl
-  intro j _
-  rw [mul_assoc]
-
-/-- Coefficients that vanish from `n` on do not contribute. -/
-theorem novEval_extend (c : Nat → GF) (n n' x : Nat) (hn : n ≤ n')
-    (h : ∀ j, n ≤ j → j < n' → c j = 0) : novEval c n' x = novEval c n x := by
-  induction n' with
-  | zero => rw [Nat.le_zero.mp hn]
-  | succ k ih =>
-    rcases Nat.lt_or_ge n (k + 1) with hlt | hge
-    · unfold novEval at ih ⊢
-      rw [sum_range_succ, h k (by omega) (by omega), zero_mul, add_zero]
-      exact ih (by omega) (fun j h1 h2 => h j h1 (by omega))
-    · rw [show n = k + 1 by omega]
-
 /-- The values at `n` points determine the `n` coefficients. -/
 theorem novEval_inj (c c' : Nat → GF) (n : Nat) (hn : n ≤ 65536) (S : Finset Nat)
     (hS : ∀ x ∈ S, x < 65536) (hcard : n ≤ S.card)
@@ -575,15 +544,6 @@ theorem novEval_butterfly_upper (c : Nat → GF) (m base t : Nat) (hm : m < 16)
         (base + 2 ^ m + t) := by
   have h := shift_block base m t hb ht
   rw [novEval_butterfly c m _ hm, h.2.1, w_succ_even _ h.2.2]
-
-/-- The inverse butterfly: from the two folded coefficients `lo + s * hi` and
-`lo + (s + 1) * hi`, their sum is `hi`, and adding `s * hi` to the first gives `lo`. -/
-theorem butterfly_inverse (s lo hi : GF) :
-    (lo + s * hi) + (lo + (s + 1) * hi) = hi ∧ (lo + s * hi) + s * hi = lo := by
-  constructor
-  · rw [show (lo + s * hi) + (lo + (s + 1) * hi) = (lo + lo) + (s * hi + s * hi) + hi by ring,
-      add_self, add_self, zero_add, zero_add]
-  · rw [add_assoc, add_self, add_zero]
 
 end
 end

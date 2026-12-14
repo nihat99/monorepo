@@ -64,98 +64,9 @@ pub const fn product(a: GfElement, b: GfElement, exp: &Exp, log: &Log) -> GfElem
     }
 }
 
-/// The value at `x` of the polynomial vanishing on the span of the first `m` basis elements:
-/// the product of `x + u` over the `2^m` elements `u` of the span, which are `0..2^m` in Cantor
-/// coordinates, by production's `mul`. Requires `m < GF_BITS`.
-pub const fn subspace_polynomial(m: usize, x: GfElement, exp: &Exp, log: &Log) -> GfElement {
-    let size = 1usize << m;
-    let mut value = 1;
-    let mut u = 0;
-    while u < size {
-        let factor = x ^ (u as GfElement);
-        // Zero has no logarithm.
-        value = if factor == 0 {
-            0
-        } else {
-            mul(value, log[factor as usize], exp, log)
-        };
-        u += 1;
-    }
-    value
-}
-
-/// Coefficient `k` of what the formal derivative schedule leaves: coefficient `k` of `data`
-/// plus the coefficients `k + 2^b` over the clear bits `b` of `k` with `k + 2^b` below
-/// `data.len()`.
-///
-/// The sum without `data[k]` is coefficient `k` of the derivative of the polynomial with
-/// coefficients `data` in the basis of the additive FFT, so this is coefficient `k` of the
-/// polynomial plus its derivative. Requires `k < data.len() <= GF_ORDER`.
-pub fn derivative_coefficient(data: &[GfElement], k: usize) -> GfElement {
-    let mut value = data[k];
-    let mut b = 0;
-    while b < GF_BITS {
-        let index = k + (1usize << b);
-        if (k >> b) & 1 == 0 && index < data.len() {
-            value ^= data[index];
-        }
-        b += 1;
-    }
-    value
-}
-
-/// The data production's `convolve` starts from, for the erased positions `j`: those below
-/// `truncated_size` with `erased[j]`. Entry `j` is one if `j` is erased and zero otherwise.
-pub fn indicator(erased: &[bool], truncated_size: usize) -> Vec<GfElement> {
-    let mut data = vec![0; erased.len()];
-    let mut j = 0;
-    while j < erased.len() {
-        if j < truncated_size && erased[j] {
-            data[j] = 1;
-        }
-        j += 1;
-    }
-    data
-}
-
-/// The sum of the logarithms of `i ^ j` over the erased positions `j` other than `i`.
-/// Requires `i` and `erased.len()` to be at most `GF_ORDER` and a power of two above them.
-pub fn logarithm_sum(erased: &[bool], truncated_size: usize, i: usize, log: &Log) -> u64 {
-    let mut sum = 0;
-    let mut j = 0;
-    while j < erased.len() {
-        if j != i && j < truncated_size && erased[j] {
-            sum += log[i ^ j] as u64;
-        }
-        j += 1;
-    }
-    sum
-}
-
-/// The product of the elements `i ^ j`, which are the differences of the points `i` and `j`,
-/// over the erased positions `j` other than `i`: the value at `i` of the erasure locator if
-/// `i` is not erased, and of its derivative if it is. Same requirements as [`logarithm_sum`].
-pub fn locator_product(
-    erased: &[bool],
-    truncated_size: usize,
-    i: usize,
-    exp: &Exp,
-    log: &Log,
-) -> GfElement {
-    let mut value = 1;
-    let mut j = 0;
-    while j < erased.len() {
-        if j != i && j < truncated_size && erased[j] {
-            value = product(value, (i ^ j) as GfElement, exp, log);
-        }
-        j += 1;
-    }
-    value
-}
-
 /// Term `j` of a polynomial in the novel basis at `x`: `coefficient` times the value at `x` of
 /// basis polynomial `j`, which is the product of the subspace polynomials of the set bits `i`
-/// of `j`. Their values are `x >> i` (`subspace_polynomial_is_shift`).
+/// of `j`. Their values are `x >> i` (`W_eq_shift` in Lean).
 pub const fn novel_basis_term(
     coefficient: GfElement,
     j: usize,
@@ -189,19 +100,6 @@ pub const fn novel_basis_eval(
         j += 1;
     }
     sum
-}
-
-/// Whether the elements `start..end` of `data` are zero.
-pub const fn is_zero(data: &[GfElement], start: usize, end: usize) -> bool {
-    let mut zero = true;
-    let mut i = start;
-    while i < end {
-        if data[i] != 0 {
-            zero = false;
-        }
-        i += 1;
-    }
-    zero
 }
 
 /// Whether `coefficients` are those of the high-rate codeword polynomial of the first

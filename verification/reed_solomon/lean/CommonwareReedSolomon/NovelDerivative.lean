@@ -5,8 +5,7 @@ public import CommonwareReedSolomon.Novel
 
 The derivative of `X_j` is the sum of `X_(j - 2^i)` over the set bits `i` of `j`, because every
 subspace polynomial has derivative one. So the derivative acts on coefficients as `derivCoeff`:
-output `k` is the sum of the inputs `k + 2^b` over the clear bits `b` of `k`. No claim depends on
-this file: it is for later layers. Checked; nothing here is trusted. -/
+output `k` is the sum of the inputs `k + 2^b` over the clear bits `b` of `k`. Checked; nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.novel_derivative
 open commonware_verification_reed_solomon.bits commonware_verification_reed_solomon.algebra

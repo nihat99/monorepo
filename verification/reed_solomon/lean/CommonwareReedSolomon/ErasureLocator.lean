@@ -5,8 +5,8 @@ public import CommonwareReedSolomon.Novel
 
 `loc E` is the monic polynomial that vanishes exactly at the points of `E`. For a polynomial
 `f`, the derivative of `f * loc E` at an erased point is `f` times the derivative of the
-locator there, which is not zero: this is how the decoder restores `f` at the erased points. No
-claim depends on this file: it is for later layers. Checked; nothing here is trusted. -/
+locator there, which is not zero: this is how the decoder restores `f` at the erased points.
+Checked; nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.erasure_locator
 open commonware_verification_reed_solomon.bits commonware_verification_reed_solomon.algebra
@@ -42,17 +42,6 @@ theorem loc_eval_of_mem (E : Finset Nat) (i : Nat) (hi : i ∈ E) : eval (w i) (
   rw [loc_eval]
   exact prod_eq_zero hi (add_self _)
 
-/-- The locator vanishes exactly at the points of `E`. -/
-theorem loc_eval_eq_zero_iff (E : Finset Nat) (i : Nat) (hE : ∀ j ∈ E, j < 65536)
-    (hi : i < 65536) : eval (w i) (loc E) = 0 ↔ i ∈ E := by
-  constructor
-  · intro h
-    rw [loc_eval, prod_eq_zero_iff] at h
-    obtain ⟨j, hj, e⟩ := h
-    rw [(w_add_eq_zero i j hi (hE j hj)).mp e]
-    exact hj
-  · exact loc_eval_of_mem E i
-
 /-- The derivative of the locator at one of its points. -/
 theorem loc_derivative_eval (E : Finset Nat) (i : Nat) (hi : i ∈ E) :
     eval (w i) (derivative (loc E)) = ∏ j ∈ E.erase i, (w i + w j) := by
@@ -84,14 +73,6 @@ locator. -/
 theorem derivative_mul_loc_eval (f : GF[X]) (E : Finset Nat) (i : Nat) (hi : i ∈ E) :
     eval (w i) (derivative (f * loc E)) = eval (w i) f * eval (w i) (derivative (loc E)) := by
   rw [derivative_mul, eval_add, eval_mul, eval_mul, loc_eval_of_mem E i hi, mul_zero, zero_add]
-
-/-- The decoder's last step: dividing by the derivative of the locator restores `f`. -/
-theorem decode_erased (f : GF[X]) (E : Finset Nat) (i : Nat) (hE : ∀ j ∈ E, j < 65536)
-    (hi : i ∈ E) :
-    eval (w i) f =
-      eval (w i) (derivative (f * loc E)) * (eval (w i) (derivative (loc E)))⁻¹ := by
-  rw [derivative_mul_loc_eval f E i hi, mul_assoc,
-    mul_inv_cancel₀ (loc_derivative_eval_ne_zero E i hE hi), mul_one]
 
 /-- At every point, the product with the locator has the product of the values. -/
 theorem mul_loc_eval (f : GF[X]) (E : Finset Nat) (i : Nat) :
@@ -133,18 +114,6 @@ theorem interpolate_exists (S : Finset Nat) (hS : ∀ x ∈ S, x < 65536) (v : N
       rw [eval_mul, loc_eval_of_mem _ x (mem_erase.mpr ⟨fun e => hne e.symm, hx⟩), mul_zero]
     · intro h
       exact absurd hx h
-
-/-- Any values at `n` points are the values of a polynomial with `n` coefficients in the
-novel basis. With `novEval_inj` the coefficients are unique. -/
-theorem novEval_surj (S : Finset Nat) (hS : ∀ x ∈ S, x < 65536) (v : Nat → GF) :
-    ∃ c : Nat → GF, ∀ x ∈ S, novEval c S.card x = v x := by
-  have hcard : S.card ≤ 65536 := by
-    have := card_le_card (fun x hx => mem_range.mpr (hS x hx) : S ⊆ range 65536)
-    rwa [card_range] at this
-  obtain ⟨p, hp, hv⟩ := interpolate_exists S hS v
-  obtain ⟨c, hc⟩ := nov_exists p S.card hcard hp
-  refine ⟨c, fun x hx => ?_⟩
-  rw [← nov_eval c _ x (hS x hx), ← hc, hv x hx]
 
 end
 end

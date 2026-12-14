@@ -22,8 +22,6 @@ abbrev Z := ZMod 65535
 theorem cast_eq_iff (a b : Nat) : (a : Z) = (b : Z) ↔ a % 65535 = b % 65535 :=
   ZMod.natCast_eq_natCast_iff' a b 65535
 
-theorem cast_modulus : ((65535 : Nat) : Z) = 0 := by decide
-
 /-- `GF_ORDER` is one modulo `GF_MODULUS`. -/
 theorem two_pow_sixteen : (2 : Z) ^ 16 = 1 := by decide
 
@@ -40,10 +38,6 @@ theorem add_cast (r x y : Nat) (h : r % 65535 = (x + y) % 65535) : (r : Z) = x +
 theorem sub_cast (r x y : Nat) (h : (r + y) % 65535 = x % 65535) : (r : Z) = x - y := by
   rw [eq_sub_iff_add_eq, ← Nat.cast_add]
   exact (cast_eq_iff _ _).2 h
-
-/-- `GF_MODULUS - v` is the negation. -/
-theorem neg_cast (v : Nat) (hv : v ≤ 65535) : ((65535 - v : Nat) : Z) = -(v : Z) := by
-  rw [Nat.cast_sub hv, cast_modulus, zero_sub]
 
 /-- Adding the two 16-bit halves of a number reduces it modulo 65535. -/
 theorem halves_mod (p : Nat) : (p % 65536 + p / 65536) % 65535 = p % 65535 := by omega
@@ -80,16 +74,6 @@ theorem rot_lt (v s : Nat) (hs : s ≤ 16) (hv : v < 65536) : rot v s < 65536 :=
   have := rot_parts v s hs hv
   unfold rot
   omega
-
-/-- The rotation as shifts joined by OR. -/
-theorem rot_eq_or (v s : Nat) (hs : s ≤ 16) (hv : v < 65536) :
-    v >>> s ||| (v <<< (16 - s)) % 65536 = rot v s := by
-  have e : 2 ^ s * 2 ^ (16 - s) = 2 ^ 16 := by rw [← pow_add, Nat.add_sub_cancel' hs]
-  have h := rot_parts v s hs hv
-  rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, show 65536 = 2 ^ 16 from rfl, ← e,
-    Nat.mul_mod_mul_right, Nat.or_comm, Nat.mul_comm, ← Nat.two_pow_add_eq_or_of_lt h.1]
-  unfold rot
-  rw [Nat.add_comm, Nat.mul_comm]
 
 /-- The rotation as the sum that `BitVec.toNat_rotateRight_eq_add` gives. -/
 theorem rot_eq_add (v s : Nat) (hs : s ≤ 16) (hv : v < 65536) :
@@ -129,16 +113,6 @@ theorem rotateRight_cast (x : BitVec 16) (s : Nat) (hs : s < 16) :
     rot_eq_add _ s (by omega) x.isLt, rot_cast _ s (by omega)]
 
 /-! ## The convolution -/
-
-/-- On 65536 points the transform is its own inverse modulo 65535. -/
-theorem wht_wht_sixteen (a : Nat → Z) (i : Nat) (hi : i < 65536) :
-    wht 16 (wht 16 a) i = a i := by
-  rw [wht_wht 16 a i hi, two_pow_sixteen, one_mul]
-
-/-- On `2^k` points the transform scaled by `2^(16-k)` inverts the transform modulo 65535. -/
-theorem wht_wht_scaled (k : Nat) (hk : k ≤ 16) (a : Nat → Z) (i : Nat) (hi : i < 2 ^ k) :
-    wht k (fun j => 2 ^ (16 - k) * wht k a j) i = a i := by
-  rw [wht_smul, wht_wht k a i hi, ← mul_assoc, two_pow_mul k hk, one_mul]
 
 variable {R : Type} [CommRing R]
 
@@ -191,14 +165,6 @@ theorem convolve_indicator (k m : Nat) (hk : k ≤ 16) (L K e : Nat → Z) (hL :
   rw [he j hj]
   have : j ∉ E := fun h => absurd (hE j h).1 (by omega)
   simp [this]
-
-/-- The full-size case: the kernel is the transform of `L` itself. -/
-theorem convolve_indicator_full (m : Nat) (L K e : Nat → Z) (hL : L 0 = 0)
-    (hK : ∀ j < 65536, K j = wht 16 L j) (E : Finset Nat)
-    (hE : ∀ j ∈ E, j < m ∧ j < 65536) (he : ∀ j < 65536, e j = if j ∈ E then 1 else 0)
-    (i : Nat) (hi : i < 65536) :
-    convolve 16 m K e i = ∑ j ∈ E.erase i, L (i ^^^ j) :=
-  convolve_indicator 16 m (by decide) L K e hL (fun j hj => by rw [hK j hj]; simp) E hE he i hi
 
 end
 end commonware_verification_reed_solomon.locator

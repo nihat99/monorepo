@@ -234,28 +234,6 @@ theorem codeword_exists (v : Nat → GF) (oc c : Nat) (hc : c ≤ 65536) :
   rw [Finset.card_range] at hp1
   exact ⟨p, hp1, fun t ht => hp2 t (Finset.mem_range.mpr ht)⟩
 
-/-- Coefficients in the novel basis with the codeword's values give the codeword polynomial. -/
-theorem codeword_of_coefficients (a v : Nat → GF) (oc c : Nat) (hc : c ≤ 65536)
-    (h : ∀ t < c, novEval a c t = if t < oc then v t else 0) : IsCodeword (nov a c) v oc c :=
-  ⟨nov_degree_lt a c hc, fun t ht => by rw [nov_eval a c t (by omega)]; exact h t ht⟩
-
-/-- Production's low-rate encoder evaluates the codeword polynomial of the originals at the
-points `np2 oc + i`. -/
-theorem encode_low.spec_polynomial (e : Work) (oc rc : Std.Usize) (Q : Nat) (hg : Good e)
-    (hrc : 1 ≤ rc.val) (hsup : np2 oc.val + rc.val ≤ 65536)
-    (hQ1 : rc.val ≤ Q * np2 oc.val) (hQ2 : Q * np2 oc.val < rc.val + np2 oc.val)
-    (hlen : Q * np2 oc.val ≤ e.elements.data.val.length) :
-    rate.schedule.encode_low WInst e oc rc ⦃ o => SameW e o ∧
-      ∀ f, IsCodeword f (gw e) oc.val (np2 oc.val) →
-        ∀ i < rc.val, gw o i = eval (w (np2 oc.val + i)) f ⦄ := by
-  refine WP.spec_mono (encode_low.spec e oc rc Q hg hrc hsup hQ1 hQ2 hlen) ?_
-  rintro o ⟨hs, a, ha, hv⟩
-  refine ⟨hs, fun f hf i hi => ?_⟩
-  rw [codeword_unique f (nov a (np2 oc.val)) (gw e) oc.val (np2 oc.val) (by omega) hf
-    (codeword_of_coefficients a (gw e) oc.val (np2 oc.val) (by omega) ha),
-    nov_eval a _ _ (by omega)]
-  exact hv i hi
-
 /-! ## The reference definitions -/
 
 /-- Production's `low_supports` accepts counts with a chunk size. -/

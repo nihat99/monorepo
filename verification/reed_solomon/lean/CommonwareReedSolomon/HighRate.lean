@@ -7,8 +7,7 @@ A transform of `2^mu * 2^kappa` points is `2^kappa` chunks of `2^mu` points. On 
 polynomial with coefficients `c` agrees with the polynomial of `2^mu` coefficients
 `chunkCoeff c mu kappa q'`. The sum over all chunks of these coefficients is the top chunk of
 `c`, so the polynomial has degree below `2^mu * 2^kappa - 2^mu` exactly when the sum vanishes:
-this is why the high-rate encoder XORs the inverse transforms of the data chunks. No claim
-depends on this file: it is for later layers. Checked; nothing here is trusted. -/
+this is why the high-rate encoder XORs the inverse transforms of the data chunks. Checked; nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.high_rate
 open commonware_verification_reed_solomon.bits commonware_verification_reed_solomon.algebra
@@ -91,13 +90,6 @@ theorem novEval_chunk (c : Nat → GF) (mu kappa q' t : Nat) (h : mu + kappa ≤
   have hq' : q < 2 ^ (16 - mu) :=
     Nat.lt_of_lt_of_le (mem_range.mp hq) (Nat.pow_le_pow_right (by decide) (by omega))
   rw [xb_chunk mu q s q' t (by omega) hq' (mem_range.mp hs) ht, mul_assoc]
-
-/-- The same, for the polynomials. -/
-theorem nov_chunk_eval (c : Nat → GF) (mu kappa q' t : Nat) (h : mu + kappa ≤ 16)
-    (ht : t < 2 ^ mu) (hx : q' * 2 ^ mu + t < 65536) :
-    eval (w (q' * 2 ^ mu + t)) (nov c (2 ^ kappa * 2 ^ mu)) =
-      eval (w (q' * 2 ^ mu + t)) (nov (chunkCoeff c mu kappa q') (2 ^ mu)) := by
-  rw [nov_eval _ _ _ hx, nov_eval _ _ _ hx, novEval_chunk c mu kappa q' t h ht]
 
 theorem xb_one (x : Nat) : xb 1 x = w x := by
   have := xb_add_two_pow 0 0 x (by decide) (Nat.zero_testBit 0)

@@ -7,7 +7,8 @@ public import CommonwareReedSolomon.Scalar
 Production's `formal_derivative` (`engine/transform.rs`), run on one element per shard, adds to
 every coefficient the coefficients `k + 2^b` over the clear bits `b` of `k`. In the novel basis
 that is the polynomial plus its derivative, so at a root of the polynomial it is the derivative.
-Proves the claim `formal_derivative_is_coefficientwise`. Checked; nothing here is trusted. -/
+The decoders of `EncodeLow.lean` and `DecodeHigh.lean` use `formal_derivative.spec`. Checked;
+nothing here is trusted. -/
 
 namespace commonware_verification_reed_solomon.derivative
 open Aeneas Aeneas.Std CommonwareVerification
@@ -37,9 +38,6 @@ theorem partialDeriv_of_le (c : Nat → GF) (n m k : Nat) (h : m ≤ k) :
   intro b _ hb
   have := Nat.div_le_div_right (c := 2 ^ b) h
   omega
-
-theorem partialDeriv_zero (c : Nat → GF) (n k : Nat) : partialDeriv c n 0 k = c k :=
-  partialDeriv_of_le c n 0 k (Nat.zero_le k)
 
 /-- After the last pass every clear bit has been added. -/
 theorem partialDeriv_last (c : Nat → GF) (n k : Nat) :
@@ -628,160 +626,6 @@ theorem novEval_derivative_at_root (c d : Nat → GF) (n x : Nat) (hx : x < 6553
     novEval d n x = novEval (derivCoeff c n) n x := by
   rw [novEval_derivative_add c d n x hx h, nov_eval c n x hx, hroot, zero_add,
     nov_derivative_eval c n x hx]
-
-/-! ## The claim -/
-
-/-- The clear bits from `b` on that the reference has still to add. -/
-def restBits (n k b : Nat) : Finset Nat :=
-  (range 16).filter (fun j => b ≤ j ∧ k.testBit j = false ∧ k + 2 ^ j < n)
-
-theorem restBits_succ (n k b : Nat) (hb : b < 16) :
-    restBits n k b = if k.testBit b = false ∧ k + 2 ^ b < n
-      then insert b (restBits n k (b + 1)) else restBits n k (b + 1) := by
-  unfold restBits
-  ext j
-  by_cases hc : k.testBit b = false ∧ k + 2 ^ b < n
-  · simp only [hc, and_self, ↓reduceIte, mem_filter, mem_insert, mem_range]
-    constructor
-    · rintro ⟨h1, h2, h3⟩
-      by_cases hj : j = b
-      · exact Or.inl hj
-      · exact Or.inr ⟨h1, by omega, h3⟩
-    · rintro (h | ⟨h1, h2, h3⟩)
-      · subst h; exact ⟨hb, le_refl _, hc⟩
-      · exact ⟨h1, by omega, h3⟩
-  · simp only [hc, ↓reduceIte, mem_filter, mem_range]
-    constructor
-    · rintro ⟨h1, h2, h3⟩
-      have hj : j ≠ b := by
-        rintro rfl
-        exact hc h3
-      exact ⟨h1, by omega, h3⟩
-    · rintro ⟨h1, h2, h3⟩
-      exact ⟨h1, by omega, h3⟩
-
-theorem not_mem_restBits (n k b : Nat) : b ∉ restBits n k (b + 1) := by
-  unfold restBits
-  rw [mem_filter]
-  rintro ⟨_, h, _⟩
-  omega
-
-theorem derivative_coefficient_loop.spec (data : Slice Std.U16) (k : Std.Usize)
-    (value : Std.U16) (b : Std.Usize) (hk : k.val < data.val.length)
-    (hlen : data.val.length ≤ 65536) (hb : b.val ≤ 16) :
-    formal.environment.model.reference.derivative_coefficient_loop data k value b ⦃ r =>
-      w r.val = w value.val +
-        ∑ j ∈ restBits data.val.length k.val b.val, lel data.val (k.val + 2 ^ j) ⦄ := by
-  unfold formal.environment.model.reference.derivative_coefficient_loop
-  simp only [engine.field.GF_BITS]
-  have hsize := usize_size_ge
-  have hnb := numBits_ge
-  split
-  · have hlt : b.val < 16 := by scalar_tac
-    have hpow : 2 ^ b.val ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) (by omega)
-    simp only [Nat.reducePow] at hpow
-    have hshl : 1 <<< b.val % Usize.size = 2 ^ b.val := by
-      rw [Nat.shiftLeft_eq, Nat.one_mul]
-      exact Nat.mod_eq_of_lt (by omega)
-    step as ⟨i, hi⟩
-    rw [hshl] at hi
-    step as ⟨index, hindex⟩
-    step as ⟨i1, hi1⟩
-    step as ⟨i2, hi2⟩
-    have h2 : i2.val = k.val / 2 ^ b.val % 2 := by
-      rw [hi2, UScalar.val_and, hi1, Nat.shiftRight_eq_div_pow]
-      exact Nat.and_one_is_mod _
-    have hbit : k.val.testBit b.val = false ↔ i2.val = 0 := by
-      rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not, h2]
-      omega
-    rw [restBits_succ _ _ _ hlt]
-    split
-    · have hz : i2.val = 0 := by scalar_tac
-      simp only [Slice.len]
-      split
-      · have hin : index.val < data.val.length := by scalar_tac
-        step as ⟨i4, hi4⟩
-        step as ⟨b1, hb1⟩
-        refine WP.spec_mono (derivative_coefficient_loop.spec data k (value ^^^ i4) b1 hk hlen
-          (by omega)) ?_
-        intro r hr
-        have hc : k.val.testBit b.val = false ∧ k.val + 2 ^ b.val < data.val.length :=
-          ⟨hbit.mpr hz, by omega⟩
-        simp only [hc, and_self, ↓reduceIte]
-        rw [sum_insert (not_mem_restBits _ _ _), hr, UScalar.val_xor, w_xor, hi4,
-          lel_getElem, hindex, hi, hb1, add_assoc]
-      · have hin : ¬ index.val < data.val.length := by scalar_tac
-        step as ⟨b1, hb1⟩
-        refine WP.spec_mono (derivative_coefficient_loop.spec data k value b1 hk hlen
-          (by omega)) ?_
-        intro r hr
-        have hc : ¬ (k.val.testBit b.val = false ∧ k.val + 2 ^ b.val < data.val.length) := by
-          rintro ⟨_, h⟩
-          omega
-        simp only [hc, ↓reduceIte]
-        rw [hr, hb1]
-    · have hz : ¬ i2.val = 0 := by scalar_tac
-      step as ⟨b1, hb1⟩
-      refine WP.spec_mono (derivative_coefficient_loop.spec data k value b1 hk hlen
-        (by omega)) ?_
-      intro r hr
-      have hc : ¬ (k.val.testBit b.val = false ∧ k.val + 2 ^ b.val < data.val.length) := by
-        rintro ⟨h, _⟩
-        exact hz (hbit.mp h)
-      simp only [hc, ↓reduceIte]
-      rw [hr, hb1]
-  · have hge : b.val = 16 := by scalar_tac
-    simp only [WP.spec_ok]
-    have hempty : restBits data.val.length k.val b.val = ∅ := by
-      unfold restBits
-      apply filter_false_of_mem
-      intro j hj
-      rw [mem_range] at hj
-      omega
-    rw [hempty, sum_empty, add_zero]
-termination_by 16 - b.val
-decreasing_by all_goals scalar_decr_tac
-
-/-- The reference is the coefficient plus its coefficient in the derivative. -/
-@[step] theorem derivative_coefficient.spec (data : Slice Std.U16) (k : Std.Usize)
-    (hk : k.val < data.val.length) (hlen : data.val.length ≤ 65536) :
-    formal.environment.model.reference.derivative_coefficient data k ⦃ r =>
-      w r.val = lel data.val k.val + derivCoeff (lel data.val) data.val.length k.val ⦄ := by
-  unfold formal.environment.model.reference.derivative_coefficient
-  step as ⟨value, hvalue⟩
-  refine WP.spec_mono (derivative_coefficient_loop.spec data k value 0#usize hk hlen
-    (by simp)) ?_
-  intro r hr
-  rw [hr, hvalue, lel_getElem]
-  congr 1
-
-/-- Claim `formal_derivative_is_coefficientwise`. -/
-theorem formal_derivative_is_coefficientwise_true (input : formal.claims.inputs.FormalDerivativeIsCoefficientwise) :
-    formal.claims.formal_derivative_is_coefficientwise input = RustM.ok true := by
-  obtain ⟨data, k⟩ := input
-  apply ok_true
-  unfold formal.claims.formal_derivative_is_coefficientwise
-  simp only [clone.bind_vec_clone_u16]
-  simp only [engine.field.GF_ORDER]
-  split
-  · step*
-  split
-  · step*
-  have hlen : data.val.length ≤ 65536 := by scalar_tac
-  have hk : k.val < data.val.length := by scalar_tac
-  step as ⟨tables, ht⟩
-  simp only [alloc.vec.Vec.deref]
-  step as ⟨expected, hexpected⟩
-  step as ⟨e, he1, he2, he3, he4⟩
-  step as ⟨i2, hi2⟩
-  simp only [decide_eq_true_eq]
-  apply UScalar.eq_of_val_eq
-  apply w_inj _ _ (by scalar_tac) (by scalar_tac)
-  have h4 := he4 k.val hk
-  simp only [coeffs] at h4
-  rw [hi2, lel_getElem, h4, hexpected]
-  simp only [Slice.from_val]
-  rfl
 
 end
 end
