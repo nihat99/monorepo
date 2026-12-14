@@ -89,7 +89,9 @@ pub struct MultiBinding<D, E> {
 #[cfg_attr(
     feature = "arbitrary",
     derive(arbitrary::Arbitrary),
-    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+    arbitrary(
+        bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>"
+    )
 )]
 pub struct VerifyRangeBinding<F: Family, D: Digest, E> {
     /// The root both proofs are verified against.
@@ -107,7 +109,9 @@ pub struct VerifyRangeBinding<F: Family, D: Digest, E> {
 #[cfg_attr(
     feature = "arbitrary",
     derive(arbitrary::Arbitrary),
-    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+    arbitrary(
+        bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>"
+    )
 )]
 pub struct VerifyMultiBinding<F: Family, D: Digest, E> {
     /// The root both proofs are verified against.
