@@ -494,8 +494,55 @@ structure merkle.formal.claims.inputs.MultiCompleteness (E : Type _) where
   locations : alloc.vec.Vec Std.U64
   chosen : alloc.vec.Vec E
 
+/-- [commonware_storage::merkle::position::Position]
+    Source: 'storage/src/merkle/position.rs', lines 19:0-19:52
+    Visibility: public -/
+def merkle.position.Position (F : Type _) :=
+  Std.U64 × core.marker.PhantomData F
+
+/-- Trait declaration: [commonware_storage::merkle::Family]
+    Source: 'storage/src/merkle/mod.rs', lines 79:0-202:1
+    Visibility: public -/
+structure merkle.Family (Self : Type _) (Self_peaks_ty : Type _)
+  (Self_nodes_to_pin_ty : Type _) (Self_parent_heights_ty : Type _) where
+  DOMAIN : RustM Std.U8
+  MAX_NODES : RustM (merkle.position.Position Self)
+  MAX_LEAVES : RustM (merkle.location.Location Self)
+  coremarkerCopyInst : core.marker.Copy Self
+  corefmtDebugInst : core.fmt.Debug Self
+  coredefaultDefaultInst : core.default.Default Self
+  coreitertraitsiteratorIteratorSelf_peaks_tyPairPositionU32Inst :
+    core.iter.traits.iterator.Iterator Self_peaks_ty ((merkle.position.Position
+    Self) × Std.U32)
+  coreitertraitsiteratorIteratorSelf_nodes_to_pin_tyPositionInst :
+    core.iter.traits.iterator.Iterator Self_nodes_to_pin_ty
+    (merkle.position.Position Self)
+  coreitertraitsiteratorIteratorSelf_parent_heights_tyU32Inst :
+    core.iter.traits.iterator.Iterator Self_parent_heights_ty Std.U32
+  location_to_position : merkle.location.Location Self → RustM
+    (merkle.position.Position Self)
+  position_to_location : merkle.position.Position Self → RustM (Option
+    (merkle.location.Location Self))
+  is_valid_size : merkle.position.Position Self → RustM Bool
+  to_nearest_size : merkle.position.Position Self → RustM
+    (merkle.position.Position Self)
+  peaks : merkle.position.Position Self → RustM Self_peaks_ty
+  inactive_peaks : merkle.location.Location Self → merkle.location.Location
+    Self → RustM Std.Usize
+  nodes_to_pin : merkle.location.Location Self → RustM Self_nodes_to_pin_ty
+  children : merkle.position.Position Self → Std.U32 → RustM
+    ((merkle.position.Position Self) × (merkle.position.Position Self))
+  parent_heights : merkle.location.Location Self → RustM
+    Self_parent_heights_ty
+  subtree_root_position : merkle.location.Location Self → Std.U32 → RustM
+    (merkle.position.Position Self)
+  leftmost_leaf : merkle.position.Position Self → Std.U32 → RustM
+    (merkle.location.Location Self)
+  pos_to_height : merkle.position.Position Self → RustM Std.U32
+  birth_offset : Std.U32 → RustM Std.U64
+
 /-- [commonware_storage::merkle::formal::claims::terms::Collision]
-    Source: 'storage/src/merkle/formal/claims/terms.rs', lines 23:0-35:1 -/
+    Source: 'storage/src/merkle/formal/claims/terms.rs', lines 61:0-73:1 -/
 @[discriminant isize]
 inductive merkle.formal.claims.terms.Collision (D : Type _) where
 | Leaf : Std.U64 → merkle.formal.claims.terms.Collision D
@@ -621,12 +668,6 @@ structure merkle.proof.FamilyNodes (F : Type _) (H : Type _) where
   hasher : H
   family : core.marker.PhantomData F
 
-/-- [commonware_storage::merkle::position::Position]
-    Source: 'storage/src/merkle/position.rs', lines 19:0-19:52
-    Visibility: public -/
-def merkle.position.Position (F : Type _) :=
-  Std.U64 × core.marker.PhantomData F
-
 /-- [commonware_storage::merkle::Error]
     Source: 'storage/src/merkle/mod.rs', lines 331:0-442:1
     Visibility: public -/
@@ -660,47 +701,6 @@ inductive merkle.Error (F : Type _) where
 | MissingNode : merkle.position.Position F → merkle.Error F
 | DataCorrupted : Str → merkle.Error F
 | BitOutOfBounds : Std.U64 → Std.U64 → merkle.Error F
-
-/-- Trait declaration: [commonware_storage::merkle::Family]
-    Source: 'storage/src/merkle/mod.rs', lines 79:0-202:1
-    Visibility: public -/
-structure merkle.Family (Self : Type _) (Self_peaks_ty : Type _)
-  (Self_nodes_to_pin_ty : Type _) (Self_parent_heights_ty : Type _) where
-  DOMAIN : RustM Std.U8
-  MAX_NODES : RustM (merkle.position.Position Self)
-  MAX_LEAVES : RustM (merkle.location.Location Self)
-  coremarkerCopyInst : core.marker.Copy Self
-  corefmtDebugInst : core.fmt.Debug Self
-  coredefaultDefaultInst : core.default.Default Self
-  coreitertraitsiteratorIteratorSelf_peaks_tyPairPositionU32Inst :
-    core.iter.traits.iterator.Iterator Self_peaks_ty ((merkle.position.Position
-    Self) × Std.U32)
-  coreitertraitsiteratorIteratorSelf_nodes_to_pin_tyPositionInst :
-    core.iter.traits.iterator.Iterator Self_nodes_to_pin_ty
-    (merkle.position.Position Self)
-  coreitertraitsiteratorIteratorSelf_parent_heights_tyU32Inst :
-    core.iter.traits.iterator.Iterator Self_parent_heights_ty Std.U32
-  location_to_position : merkle.location.Location Self → RustM
-    (merkle.position.Position Self)
-  position_to_location : merkle.position.Position Self → RustM (Option
-    (merkle.location.Location Self))
-  is_valid_size : merkle.position.Position Self → RustM Bool
-  to_nearest_size : merkle.position.Position Self → RustM
-    (merkle.position.Position Self)
-  peaks : merkle.position.Position Self → RustM Self_peaks_ty
-  inactive_peaks : merkle.location.Location Self → merkle.location.Location
-    Self → RustM Std.Usize
-  nodes_to_pin : merkle.location.Location Self → RustM Self_nodes_to_pin_ty
-  children : merkle.position.Position Self → Std.U32 → RustM
-    ((merkle.position.Position Self) × (merkle.position.Position Self))
-  parent_heights : merkle.location.Location Self → RustM
-    Self_parent_heights_ty
-  subtree_root_position : merkle.location.Location Self → Std.U32 → RustM
-    (merkle.position.Position Self)
-  leftmost_leaf : merkle.position.Position Self → Std.U32 → RustM
-    (merkle.location.Location Self)
-  pos_to_height : merkle.position.Position Self → RustM Std.U32
-  birth_offset : Std.U32 → RustM Std.U64
 
 /-- [commonware_storage::merkle::Bagging]
     Source: 'storage/src/merkle/mod.rs', lines 48:0-53:1

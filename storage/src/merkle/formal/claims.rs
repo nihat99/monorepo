@@ -26,7 +26,7 @@ use super::{
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
-use terms::{descends, fills, is_collision, one_peak, selects};
+use terms::{descends, fills, is_collision, merkle_preconditions, one_peak, selects};
 
 /// **An honest opening is accepted with the peak's digest.** (Safety and liveness.) For a structure
 /// whose leaf at each location `i` holds `input.elements[i]`, and its peak `input.peak`, at
@@ -411,7 +411,7 @@ where
 /// verifier accepts only what `range_root` reconstructs to the root, with the leaf count,
 /// inactive peaks, start and elements the caller gave: a verifier that skipped `range_root`,
 /// passed it other arguments or ignored its error would break it.
-/// Depends 39% on trusted code (statement 9%, assumptions 0%, plumbing 30%) of 1284 lines.
+/// Depends 40% on trusted code (statement 10%, assumptions 0%, plumbing 30%) of 1297 lines.
 pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::VerifyRangeBinding<F, H::Digest, E>,
@@ -424,26 +424,11 @@ pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     let pb = &input.b.proof;
     let sb: Location<F> = input.b.start;
     let eb: &[E] = &input.b.elements;
-    // Slices of `usize::MAX` entries cannot exist.
-    if pa.digests.len() == usize::MAX
-        || pb.digests.len() == usize::MAX
-        || ea.len() == usize::MAX
-        || eb.len() == usize::MAX
-    {
-        return true;
-    }
-    if location < sa.as_u64()
-        || location - sa.as_u64() >= ea.len() as u64
-        || location < sb.as_u64()
-        || location - sb.as_u64() >= eb.len() as u64
-    {
-        return true;
-    }
-    let a = ea[(location - sa.as_u64()) as usize].as_ref();
-    let b = eb[(location - sb.as_u64()) as usize].as_ref();
-    if bytes_eq(a, b) {
-        return true;
-    }
+    let (i, j) = match merkle_preconditions(input) {
+        Some(indices) => indices,
+        None => return true,
+    };
+    let (a, b) = (ea[i].as_ref(), eb[j].as_ref());
     if !pa.verify_range_inclusion(hasher, sa, ea, root)
         || !pb.verify_range_inclusion(hasher, sb, eb, root)
     {

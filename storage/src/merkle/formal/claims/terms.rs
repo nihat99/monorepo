@@ -1,9 +1,14 @@
-//! The terms the claims of [`super`] are stated in: strict order, what a collision is, which
-//! leaves a claim selects and the layout of a lone peak. Byte equality comes from the shared hash model, [`crate::formal_hash`].
+//! The terms the claims of [`super`] are stated in: strict order, the hypotheses of
+//! [`super::verify_range_binding`], what a collision is, which leaves a claim selects and the
+//! layout of a lone peak. Byte equality comes from the shared hash model, [`crate::formal_hash`].
 //! Lean checks every function of [`super`] as a claim, so these live in a module of their own.
 
-use super::{super::super::proof::element::Layout, Nodes};
+use super::{
+    super::super::{Family, proof::element::Layout},
+    Nodes, inputs,
+};
 use crate::formal_hash::{bytes_eq, same};
+use commonware_cryptography::Digest;
 
 /// Whether some entry of `values[i..]` is not below the entry after it, so `values[i..]` is not
 /// strictly ascending.
@@ -15,6 +20,39 @@ pub(crate) fn descends(values: &[u64], i: usize) -> bool {
         return true;
     }
     descends(values, i + 1)
+}
+
+/// The indices of `input.location` among the elements of `input.a` and of `input.b`, if both
+/// ranges hold `input.location` and give elements there whose bytes differ, and neither proof
+/// has `usize::MAX` digests or elements; `None` otherwise, and then
+/// [`super::verify_range_binding`] says nothing.
+pub(crate) fn merkle_preconditions<F: Family, D: Digest, E: AsRef<[u8]>>(
+    input: &inputs::VerifyRangeBinding<F, D, E>,
+) -> Option<(usize, usize)> {
+    let location = input.location;
+    let (sa, ea) = (input.a.start.as_u64(), &input.a.elements);
+    let (sb, eb) = (input.b.start.as_u64(), &input.b.elements);
+    // Slices of `usize::MAX` entries cannot exist.
+    if input.a.proof.digests.len() == usize::MAX
+        || input.b.proof.digests.len() == usize::MAX
+        || ea.len() == usize::MAX
+        || eb.len() == usize::MAX
+    {
+        return None;
+    }
+    if location < sa
+        || location - sa >= ea.len() as u64
+        || location < sb
+        || location - sb >= eb.len() as u64
+    {
+        return None;
+    }
+    let i = (location - sa) as usize;
+    let j = (location - sb) as usize;
+    if bytes_eq(ea[i].as_ref(), eb[j].as_ref()) {
+        return None;
+    }
+    Some((i, j))
 }
 
 /// Two different inputs that one hash operation maps to the same digest, for the two elements

@@ -27,6 +27,46 @@ open claims.terms environment.model environment.extract
 variable {F H D E PT NT PHT : Type _} {FI : merkle.Family F PT NT PHT}
   {HI : merkle.hasher.Hasher H F D PT NT PHT}
 
+/-- The indices that `merkle_preconditions` returns are those of `input.location` in both ranges,
+which hold it and give different elements there. -/
+@[step] theorem merkle_preconditions.spec {DI : commonware_cryptography.Digest D}
+    {AE : core.convert.AsRef E (Slice Std.U8)} (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+    (input : claims.inputs.VerifyRangeBinding F D E) :
+    merkle_preconditions FI DI AE input ⦃ o => ∀ i j, o = some (i, j) →
+      ∃ (ina : input.a.start.1.val ≤ input.location.val ∧
+          input.location.val - input.a.start.1.val < (alloc.vec.Vec.deref input.a.elements).length)
+        (inb : input.b.start.1.val ≤ input.location.val ∧
+          input.location.val - input.b.start.1.val < (alloc.vec.Vec.deref input.b.elements).length),
+        i.val = input.location.val - input.a.start.1.val ∧
+        j.val = input.location.val - input.b.start.1.val ∧
+        elemF ae ((alloc.vec.Vec.deref input.a.elements).val[input.location.val -
+            input.a.start.1.val]'ina.2) ≠
+          elemF ae ((alloc.vec.Vec.deref input.b.elements).val[input.location.val -
+            input.b.start.1.val]'inb.2) ⦄ := by
+  have hca : (UScalar.cast .U64 input.a.elements.len).val = input.a.elements.length := by
+    simp [alloc.vec.Vec.len]
+  have hcb : (UScalar.cast .U64 input.b.elements.len).val = input.b.elements.length := by
+    simp [alloc.vec.Vec.len]
+  have cast_a : ∀ x : Std.U64, x.val < input.a.elements.length →
+      (UScalar.cast .Usize x).val = x.val := fun x h =>
+    cast_usize_val (alloc.vec.Vec.deref input.a.elements) x (by simpa [alloc.vec.Vec.deref])
+  have cast_b : ∀ x : Std.U64, x.val < input.b.elements.length →
+      (UScalar.cast .Usize x).val = x.val := fun x h =>
+    cast_usize_val (alloc.vec.Vec.deref input.b.elements) x (by simpa [alloc.vec.Vec.deref])
+  unfold merkle_preconditions
+  step*
+  have hi := cast_a i4 (by scalar_tac)
+  have hj := cast_b i7 (by scalar_tac)
+  intro i j' h
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  refine ⟨⟨by scalar_tac, by simp [alloc.vec.Vec.deref]; scalar_tac⟩,
+    ⟨by scalar_tac, by simp [alloc.vec.Vec.deref]; scalar_tac⟩, by scalar_tac, by scalar_tac,
+    fun h => ‹¬b = true› (b_post.mpr ?_)⟩
+  subst t_post t1_post s_post s1_post
+  simp only [alloc.vec.Vec.deref] at h
+  simpa [i10_post, j_post, hi, hj, i4_post, i7_post, sa_post, sb_post] using h
+
 set_option maxHeartbeats 4000000 in
 theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
     (ret : surface.Returns FI HI) (ae : ∀ e, ∃ s, AE.as_ref e = ok s) (hasher : H)
@@ -50,21 +90,23 @@ theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
   simp only [Std.bind_ok, uncurry]
   rw [hxb]
   simp only [Std.bind_ok, uncurry]
+  step with merkle_preconditions.spec ae
+  rcases o with _ | ⟨i, j⟩
+  · simp
+  obtain ⟨ina, inb, hi, hj, differ⟩ := o_post i j rfl
   generalize alloc.vec.Vec.deref eaV = ea at *
   generalize alloc.vec.Vec.deref ebV = eb at *
   have hca := cast_len_u64 ea
   have hcb := cast_len_u64 eb
   step*
-  all_goals try (have := cast_usize_val ea i12 (by scalar_tac); scalar_tac)
-  all_goals try (have := cast_usize_val eb i14 (by scalar_tac); scalar_tac)
   step with surface.verify_range_inclusion.spec ret ae proofA hasher startA ea root
     (by scalar_tac)
   split
   · step with surface.verify_range_inclusion.spec ret ae proofB hasher startB eb root
       (by scalar_tac)
     split
-    · obtain ⟨ra', hra', -⟩ := b2_post ‹_›
-      obtain ⟨rb', hrb', -⟩ := b3_post ‹_›
+    · obtain ⟨ra', hra', -⟩ := b1_post ‹_›
+      obtain ⟨rb', hrb', -⟩ := b2_post ‹_›
       rw [hxa] at hra'
       rw [hxb] at hrb'
       simp only [ok.injEq, Prod.mk.injEq, and_true] at hra' hrb'
@@ -72,25 +114,14 @@ theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
       obtain ⟨La, ua, fa, hla', hfa, rfl⟩ := hla ra' rfl
       obtain ⟨Lb, ub, fb, hlb', hfb, rfl⟩ := hlb rb' rfl
       step*
-      have ina : startA.1.val ≤ location.val ∧ location.val - startA.1.val < ea.length := by
-        scalar_tac
-      have inb : startB.1.val ≤ location.val ∧ location.val - startB.1.val < eb.length := by
-        scalar_tac
-      have h12 : (UScalar.cast .Usize i12).val = location.val - startA.1.val := by
-        rw [cast_usize_val ea i12 (by scalar_tac)]; scalar_tac
-      have h14 : (UScalar.cast .Usize i14).val = location.val - startB.1.val := by
-        rw [cast_usize_val eb i14 (by scalar_tac)]; scalar_tac
       have ea_eq : a = elemF ae (ea.val[location.val - startA.1.val]'ina.2) := by
-        rw [a_post, t_post]; congr 1; simp [h12]
+        rw [a_post, t_post]; congr 1; simp [hi]
       have eb_eq : b = elemF ae (eb.val[location.val - startB.1.val]'inb.2) := by
-        rw [b_post, t1_post]; congr 1; simp [h14]
-      have differ : elemF ae (ea.val[location.val - startA.1.val]'ina.2) ≠
-          elemF ae (eb.val[location.val - startB.1.val]'inb.2) := by
-        rw [← ea_eq, ← eb_eq]; exact fun h => ‹¬b1 = true› (b1_post.mpr h)
+        rw [b_post, t1_post]; congr 1; simp [hj]
       rw [ea_eq, eb_eq]
       step with extract_range.spec law ae location proofA.leaves.1 proofB.leaves.1 startA.1
         startB.1 proofA.inactive_peaks proofB.inactive_peaks ea eb proofA.digests.deref
-        proofB.digests.deref La Lb ua ub fa fb hla' hlb' hfa hfb (b4_post.mp ‹_›) ina inb differ
+        proofB.digests.deref La Lb ua ub fa fb hla' hlb' hfa hfb (b3_post.mp ‹_›) ina inb differ
       rw [← ea_eq, ← eb_eq] at *
       step*
     · simp
