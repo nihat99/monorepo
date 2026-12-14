@@ -29,6 +29,9 @@ use terms::ascends;
 /// for every honest batch, and a `decide` that moved the floor past more than its update, limits
 /// that wrapped instead of saturating in `Walk::new`, or a `reachable` that counted differently
 /// from `reach` would break it.
+/// Public entrypoint: `qmdb::any::batch::UnmerkleizedBatch::merkleize` and `merkleize_with`, and
+/// `qmdb::store::Db::apply_batch`, which drive the walk (not called: they are async and read
+/// the log and the activity bitmap from storage; the claim runs `Walk` under the driver `drive`).
 /// Depends 50% on trusted code (statement 27%, assumptions 0%, plumbing 23%) of 99 lines.
 pub(crate) fn walk_keeps_floor(input: &inputs::WalkKeepsFloor) -> bool {
     let floor = input.floor;

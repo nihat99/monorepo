@@ -1484,7 +1484,7 @@ def qmdb.current.ordered.formal.claims.terms.linked
     else ok false
 
 /-- [commonware_storage::qmdb::current::ordered::formal::claims::exclusion_sound]:
-    Source: 'storage/src/qmdb/current/ordered/formal/claims.rs', lines 21:0-30:1 -/
+    Source: 'storage/src/qmdb/current/ordered/formal/claims.rs', lines 25:0-34:1 -/
 def qmdb.current.ordered.formal.claims.exclusion_sound
   (input : qmdb.current.ordered.formal.claims.inputs.ExclusionSound) :
   RustM Bool
@@ -1547,7 +1547,7 @@ def qmdb.current.ordered.formal.environment.harness.excluding
     query 0#usize 0#usize
 
 /-- [commonware_storage::qmdb::current::ordered::formal::claims::exclusion_complete]:
-    Source: 'storage/src/qmdb/current/ordered/formal/claims.rs', lines 39:0-47:1 -/
+    Source: 'storage/src/qmdb/current/ordered/formal/claims.rs', lines 47:0-55:1 -/
 def qmdb.current.ordered.formal.claims.exclusion_complete
   (input : qmdb.current.ordered.formal.claims.inputs.ExclusionComplete) :
   RustM Bool
@@ -1730,7 +1730,7 @@ def qmdb.floor.formal.environment.harness.drive
   qmdb.floor.formal.environment.harness.drive_loop active stop walk 0#usize
 
 /-- [commonware_storage::qmdb::floor::formal::claims::walk_keeps_floor]:
-    Source: 'storage/src/qmdb/floor/formal/claims.rs', lines 33:0-50:1 -/
+    Source: 'storage/src/qmdb/floor/formal/claims.rs', lines 36:0-53:1 -/
 def qmdb.floor.formal.claims.walk_keeps_floor
   (input : qmdb.floor.formal.claims.inputs.WalkKeepsFloor) : RustM Bool := do
   let active := alloc.vec.Vec.deref input.active

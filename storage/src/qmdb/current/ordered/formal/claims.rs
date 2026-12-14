@@ -17,6 +17,10 @@ use terms::{active, linked};
 /// a server denying that an active key exists. Every honest database is linked, and an `excludes`
 /// that omitted the `query == key` check, included `next` in the span or treated every span as
 /// wrapping would accept an active key.
+/// Public entrypoint: `qmdb::current::ordered::proof::ExclusionProof::verify` (not called:
+/// Charon cannot extract it, because the operation proof it opens holds the generic associated type
+/// `Graftable::PendingChunk<D>`, which Charon's lifting of associated types rejects; the claim runs
+/// `excludes`, which `verify` calls on the update a key-value proof opens).
 /// Depends 59% on trusted code (statement 59%, assumptions 0%, plumbing 0%) of 73 lines.
 pub(crate) fn exclusion_sound(input: &inputs::ExclusionSound) -> bool {
     let keys: &[u64] = &input.state.keys;
@@ -35,6 +39,10 @@ pub(crate) fn exclusion_sound(input: &inputs::ExclusionSound) -> bool {
 /// disagree on whose span holds it. An `excludes` that ignored the span wrapping past the largest
 /// key would leave keys below the smallest and above the largest without a proof, and one that
 /// treated every span as wrapping would let several updates claim the same key.
+/// Public entrypoint: `qmdb::current::ordered::proof::ExclusionProof::verify` (not called:
+/// Charon cannot extract it, because the operation proof it opens holds the generic associated type
+/// `Graftable::PendingChunk<D>`, which Charon's lifting of associated types rejects; the claim runs
+/// `excludes`, which `verify` calls on the update a key-value proof opens).
 /// Depends 64% on trusted code (statement 51%, assumptions 0%, plumbing 13%) of 83 lines.
 pub(crate) fn exclusion_complete(input: &inputs::ExclusionComplete) -> bool {
     let keys: &[u64] = &input.state.keys;
