@@ -31,7 +31,7 @@ use terms::{same_values, too_long};
 /// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
 /// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
 /// type argument, so the claim runs the cursor on the harness's maps.
-/// Depends 37% on trusted code (statement 9%, assumptions 0%, plumbing 28%) of 190 lines.
+/// Depends 36% on trusted code (statement 9%, assumptions 0%, plumbing 27%) of 196 lines.
 pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::Chain) -> bool {
     let head = input.head;
     if too_long(&input.chain) {
@@ -55,7 +55,7 @@ pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &input
 /// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
 /// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
 /// type argument, so the claim runs the cursor on the harness's maps.
-/// Depends 38% on trusted code (statement 9%, assumptions 0%, plumbing 29%) of 227 lines.
+/// Depends 37% on trusted code (statement 9%, assumptions 0%, plumbing 28%) of 236 lines.
 pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::UpdateReplaces) -> bool {
     let head = input.chain.head;
     let steps = input.steps;
@@ -82,7 +82,7 @@ pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(env: &M, input: &in
 /// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
 /// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
 /// type argument, so the claim runs the cursor on the harness's maps.
-/// Depends 32% on trusted code (statement 8%, assumptions 0%, plumbing 24%) of 249 lines.
+/// Depends 30% on trusted code (statement 7%, assumptions 0%, plumbing 23%) of 258 lines.
 pub(crate) fn insert_appends<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::InsertAppends) -> bool {
     let head = input.chain.head;
     let new = input.new;
