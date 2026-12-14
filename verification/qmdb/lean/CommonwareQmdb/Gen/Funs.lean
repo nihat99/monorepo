@@ -705,8 +705,18 @@ def index.formal.claims.terms.too_long
   let i1 ← core.num.Usize.MAX - 2#usize
   ok (i > i1)
 
+/-- [commonware_storage::index::storage::{impl core::iter::traits::iterator::Iterator<&'a V> for commonware_storage::index::chain::Values<'a, K, V, O>}::next]:
+    Source: 'storage/src/index/storage.rs', lines 157:4-159:5
+    Visibility: public -/
+def index.chain.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV.next
+  {K : Type _} {V : Type _} {O : Type _} (chainOverflowMapInst :
+  index.chain.OverflowMap O K V) (self : index.chain.Values K V O) :
+  RustM ((Option V) × (index.chain.Values K V O))
+  := do
+  index.chain.Values.next_value chainOverflowMapInst self
+
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::OverflowMap<(), u64> for commonware_storage::index::formal::environment::harness::Chains}::chain]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 47:4-49:5
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 52:4-54:5
     Visibility: public -/
 def
   index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.chain
@@ -716,7 +726,7 @@ def
   ok (alloc.vec.Vec.deref self)
 
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::OverflowMap<(), u64> for commonware_storage::index::formal::environment::harness::Chains}::put]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 43:4-45:5
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 48:4-50:5
     Visibility: public -/
 def
   index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.put
@@ -727,7 +737,7 @@ def
   ok chain
 
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::OverflowMap<(), u64> for commonware_storage::index::formal::environment::harness::Chains}::take]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 39:4-41:5
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 44:4-46:5
     Visibility: public -/
 def
   index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.take
@@ -738,7 +748,7 @@ def
   ok (v, v1)
 
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::OverflowMap<(), u64> for commonware_storage::index::formal::environment::harness::Chains}::is_empty]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 35:4-37:5
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 40:4-42:5
     Visibility: public -/
 def
   index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.is_empty
@@ -747,7 +757,7 @@ def
   ok (i = 0#usize)
 
 /-- Trait implementation: [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::OverflowMap<(), u64> for commonware_storage::index::formal::environment::harness::Chains}]
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 34:0-50:1 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 39:0-55:1 -/
 @[reducible]
 def
   index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
@@ -764,7 +774,7 @@ def
 }
 
 /-- [commonware_storage::index::formal::environment::harness::values]: loop 0:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 73:4-75:5 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 78:4-80:5 -/
 @[rust_loop]
 def index.formal.environment.harness.values_loop
   (seen : alloc.vec.Vec Std.U64)
@@ -773,7 +783,7 @@ def index.formal.environment.harness.values_loop
   RustM (alloc.vec.Vec Std.U64)
   := do
   let (o, values1) ←
-    index.chain.Values.next_value
+    index.chain.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV.next
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
       { values with key := () }
   match o with
@@ -784,7 +794,7 @@ def index.formal.environment.harness.values_loop
 partial_fixpoint
 
 /-- [commonware_storage::index::formal::environment::harness::values]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 70:0-77:1 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 75:0-82:1 -/
 def index.formal.environment.harness.values
   (head : Option Std.U64) (overflow : index.formal.environment.harness.Chains)
   :
@@ -797,8 +807,25 @@ def index.formal.environment.harness.values
   index.formal.environment.harness.values_loop (alloc.vec.Vec.new Std.U64)
     { values with key := () }
 
+/-- [commonware_storage::index::storage::{impl commonware_storage::index::Cursor<V> for commonware_storage::index::chain::Cursor<'_0, V, E, O, M>}::next]:
+    Source: 'storage/src/index/storage.rs', lines 120:4-122:5
+    Visibility: public -/
+def index.chain.Cursor.Insts.Commonware_storageIndexCursor.next
+  {V : Type _} {E : Type _} {O : Type _} {M : Type _} {Clause2_Key : Type _}
+  (chainIndexEntryInst : index.chain.IndexEntry E V Clause2_Key)
+  (chainOverflowMapInst : index.chain.OverflowMap O Clause2_Key V)
+  (chainTallyInst : index.chain.Tally M) (self : index.chain.Cursor V E O M) :
+  RustM ((Option V) × (index.chain.Cursor V E O M) × (index.chain.Cursor V E
+    O M → index.chain.Cursor V E O M))
+  := do
+  let (o, self1, next_back) ←
+    index.chain.Cursor.next chainIndexEntryInst chainOverflowMapInst
+      chainTallyInst self
+  let back := fun self2 => { self with overflow := (next_back self2).overflow }
+  ok (o, self1, back)
+
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::IndexEntry<u64, ()> for commonware_storage::index::formal::environment::harness::Slot}::remove]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 27:4-27:22
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 32:4-32:22
     Visibility: public -/
 def
   index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.remove
@@ -806,7 +833,7 @@ def
   ok ()
 
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::IndexEntry<u64, ()> for commonware_storage::index::formal::environment::harness::Slot}::get_mut]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 23:4-25:5
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 28:4-30:5
     Visibility: public -/
 def
   index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.get_mut
@@ -817,7 +844,7 @@ def
   ok (self.value, back)
 
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::IndexEntry<u64, ()> for commonware_storage::index::formal::environment::harness::Slot}::get]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 19:4-21:5
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 24:4-26:5
     Visibility: public -/
 def
   index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.get
@@ -825,7 +852,7 @@ def
   ok self.value
 
 /-- [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::IndexEntry<u64, ()> for commonware_storage::index::formal::environment::harness::Slot}::key]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 17:4-17:20
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 22:4-22:20
     Visibility: public -/
 def
   index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.key
@@ -833,7 +860,7 @@ def
   ok ()
 
 /-- Trait implementation: [commonware_storage::index::formal::environment::harness::{impl commonware_storage::index::chain::IndexEntry<u64, ()> for commonware_storage::index::formal::environment::harness::Slot}]
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 14:0-28:1 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 19:0-33:1 -/
 @[reducible]
 def
   index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
@@ -851,7 +878,7 @@ def
 }
 
 /-- [commonware_storage::index::formal::environment::harness::visit]: loop 0:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 59:4-61:5 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 64:4-66:5 -/
 @[rust_loop]
 def index.formal.environment.harness.visit_loop
   {M : Type _} (chainTallyInst : index.chain.Tally M)
@@ -865,7 +892,7 @@ def index.formal.environment.harness.visit_loop
     index.formal.environment.harness.Chains M))
   := do
   let (o, cursor1, next_back) ←
-    index.chain.Cursor.next
+    index.chain.Cursor.Insts.Commonware_storageIndexCursor.next
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
       chainTallyInst cursor
@@ -879,7 +906,7 @@ def index.formal.environment.harness.visit_loop
 partial_fixpoint
 
 /-- [commonware_storage::index::formal::environment::harness::visit]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 55:0-67:1 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 60:0-72:1 -/
 def index.formal.environment.harness.visit
   {M : Type _} (chainTallyInst : index.chain.Tally M) (tally : M)
   (head : Std.U64) (chain : alloc.vec.Vec Std.U64) :
@@ -909,7 +936,7 @@ def index.formal.environment.harness.visit
   | some entry => alloc.vec.Vec.push seen entry.value
 
 /-- [commonware_storage::index::formal::claims::chain_visits]:
-    Source: 'storage/src/index/formal/claims.rs', lines 29:0-39:1 -/
+    Source: 'storage/src/index/formal/claims.rs', lines 35:0-45:1 -/
 def index.formal.claims.chain_visits
   {M : Type _} (chainTallyInst : index.chain.Tally M) (coremarkerCopyInst :
   core.marker.Copy M) (env : M) (input : index.formal.claims.inputs.Chain) :
@@ -941,8 +968,33 @@ def index.formal.claims.chain_visits
       else ok false
     else ok false
 
+/-- [commonware_storage::index::storage::{impl commonware_storage::index::Cursor<V> for commonware_storage::index::chain::Cursor<'_0, V, E, O, M>}::update]:
+    Source: 'storage/src/index/storage.rs', lines 125:4-127:5
+    Visibility: public -/
+def index.chain.Cursor.Insts.Commonware_storageIndexCursor.update
+  {V : Type _} {E : Type _} {O : Type _} {M : Type _} {Clause2_Key : Type _}
+  (chainIndexEntryInst : index.chain.IndexEntry E V Clause2_Key)
+  (chainOverflowMapInst : index.chain.OverflowMap O Clause2_Key V)
+  (chainTallyInst : index.chain.Tally M) (self : index.chain.Cursor V E O M)
+  (v : V) :
+  RustM ((index.chain.Cursor V E O M) × (index.chain.Cursor V E O M →
+    index.chain.Cursor V E O M))
+  := do
+  let (self1, update_back) ←
+    index.chain.Cursor.update chainIndexEntryInst chainOverflowMapInst
+      chainTallyInst self v
+  let back :=
+    fun self2 =>
+      {
+        self
+          with
+          overflow :=
+            (update_back { self1 with overflow := self2.overflow }).overflow
+      }
+  ok (self1, back)
+
 /-- [commonware_storage::index::formal::environment::harness::updated]: loop 0:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 94:8-99:9 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 99:8-104:9 -/
 @[rust_loop]
 def index.formal.environment.harness.updated_loop
   {M : Type _} (chainTallyInst : index.chain.Tally M)
@@ -959,7 +1011,7 @@ def index.formal.environment.harness.updated_loop
   if stepped < steps
   then
     let (o, cursor1, next_back) ←
-      index.chain.Cursor.next
+      index.chain.Cursor.Insts.Commonware_storageIndexCursor.next
         index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
         index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
         chainTallyInst cursor
@@ -979,7 +1031,7 @@ def index.formal.environment.harness.updated_loop
 partial_fixpoint
 
 /-- [commonware_storage::index::formal::environment::harness::updated]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 83:0-108:1 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 88:0-113:1 -/
 def index.formal.environment.harness.updated
   {M : Type _} (chainTallyInst : index.chain.Tally M) (tally : M)
   (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (steps : Std.Usize)
@@ -995,52 +1047,52 @@ def index.formal.environment.harness.updated
     index.formal.environment.harness.updated_loop chainTallyInst
       (fun c1 => let ⟨ _, c2, _, _, _ ⟩ := c1
                  c2) steps cursor 0#usize
-  let (cursor1, update_back) ←
-    index.chain.Cursor.update
+  let (c1, update_back) ←
+    index.chain.Cursor.Insts.Commonware_storageIndexCursor.update
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
       chainTallyInst
       { entry := o, overflow := c, taken := o1, state := s, tally := t } new
-  let (cursor2, finish_back) ←
+  let (cursor1, finish_back) ←
     index.chain.Cursor.finish
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
-      chainTallyInst cursor1
-  let (o2, c1, take_entry_back) ←
+      chainTallyInst c1
+  let (o2, c2, take_entry_back) ←
     index.chain.Cursor.take_entry
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
-      chainTallyInst cursor2
+      chainTallyInst cursor1
   match o2 with
   | none =>
-    let c2 :=
+    let c3 :=
       back
         (update_back
           {
-            cursor1
+            c1
               with
               overflow :=
                 (finish_back
-                  { cursor2 with overflow := (take_entry_back c1).overflow }).overflow
+                  { cursor1 with overflow := (take_entry_back c2).overflow }).overflow
           }).overflow
-    let overflow := new_back { cursor with overflow := c2 }
+    let overflow := new_back { cursor with overflow := c3 }
     ok (none, overflow)
   | some entry =>
-    let c2 :=
+    let c3 :=
       back
         (update_back
           {
-            cursor1
+            c1
               with
               overflow :=
                 (finish_back
-                  { cursor2 with overflow := (take_entry_back c1).overflow }).overflow
+                  { cursor1 with overflow := (take_entry_back c2).overflow }).overflow
           }).overflow
-    let overflow := new_back { cursor with overflow := c2 }
+    let overflow := new_back { cursor with overflow := c3 }
     ok (some entry.value, overflow)
 
 /-- [commonware_storage::index::formal::claims::update_replaces]:
-    Source: 'storage/src/index/formal/claims.rs', lines 48:0-61:1 -/
+    Source: 'storage/src/index/formal/claims.rs', lines 59:0-72:1 -/
 def index.formal.claims.update_replaces
   {M : Type _} (chainTallyInst : index.chain.Tally M) (coremarkerCopyInst :
   core.marker.Copy M) (env : M)
@@ -1080,8 +1132,33 @@ def index.formal.claims.update_replaces
           let s2 := alloc.vec.Vec.deref expected1
           index.formal.claims.terms.same_values s1 s2
 
+/-- [commonware_storage::index::storage::{impl commonware_storage::index::Cursor<V> for commonware_storage::index::chain::Cursor<'_0, V, E, O, M>}::insert]:
+    Source: 'storage/src/index/storage.rs', lines 130:4-132:5
+    Visibility: public -/
+def index.chain.Cursor.Insts.Commonware_storageIndexCursor.insert
+  {V : Type _} {E : Type _} {O : Type _} {M : Type _} {Clause2_Key : Type _}
+  (chainIndexEntryInst : index.chain.IndexEntry E V Clause2_Key)
+  (chainOverflowMapInst : index.chain.OverflowMap O Clause2_Key V)
+  (chainTallyInst : index.chain.Tally M) (self : index.chain.Cursor V E O M)
+  (v : V) :
+  RustM ((index.chain.Cursor V E O M) × (index.chain.Cursor V E O M →
+    index.chain.Cursor V E O M))
+  := do
+  let (self1, insert_back) ←
+    index.chain.Cursor.insert chainIndexEntryInst chainOverflowMapInst
+      chainTallyInst self v
+  let back :=
+    fun self2 =>
+      {
+        self
+          with
+          overflow :=
+            (insert_back { self1 with overflow := self2.overflow }).overflow
+      }
+  ok (self1, back)
+
 /-- [commonware_storage::index::formal::environment::harness::appended]: loop 0:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 122:8-122:40 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 127:8-127:57 -/
 @[rust_loop]
 def index.formal.environment.harness.appended_loop
   {M : Type _} (chainTallyInst : index.chain.Tally M)
@@ -1097,7 +1174,7 @@ def index.formal.environment.harness.appended_loop
     index.formal.environment.harness.Chains))
   := do
   let (o, cursor1, next_back) ←
-    index.chain.Cursor.next
+    index.chain.Cursor.Insts.Commonware_storageIndexCursor.next
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
       chainTallyInst cursor
@@ -1113,7 +1190,7 @@ def index.formal.environment.harness.appended_loop
 partial_fixpoint
 
 /-- [commonware_storage::index::formal::environment::harness::appended]:
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 113:0-131:1 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 118:0-136:1 -/
 def index.formal.environment.harness.appended
   {M : Type _} (chainTallyInst : index.chain.Tally M) (tally : M)
   (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (new : Std.U64) :
@@ -1128,24 +1205,24 @@ def index.formal.environment.harness.appended
     index.formal.environment.harness.appended_loop chainTallyInst
       (fun c => let ⟨ _, c1, _, _, _ ⟩ := c
                 c1) cursor
-  let (cursor2, insert_back) ←
-    index.chain.Cursor.insert
+  let (c, insert_back) ←
+    index.chain.Cursor.Insts.Commonware_storageIndexCursor.insert
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
       chainTallyInst cursor1 new
-  let (cursor3, finish_back) ←
+  let (cursor2, finish_back) ←
     index.chain.Cursor.finish
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
-      chainTallyInst cursor2
-  let (o, c, take_entry_back) ←
+      chainTallyInst c
+  let (o, c1, take_entry_back) ←
     index.chain.Cursor.take_entry
       index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
       index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
-      chainTallyInst cursor3
+      chainTallyInst cursor2
   match o with
   | none =>
-    let c1 :=
+    let c2 :=
       back
         {
           cursor1
@@ -1153,18 +1230,21 @@ def index.formal.environment.harness.appended
             overflow :=
               (insert_back
                 {
-                  cursor2
+                  c
                     with
                     overflow :=
                       (finish_back
-                        { cursor3 with overflow := (take_entry_back c).overflow
+                        {
+                          cursor2
+                            with
+                            overflow := (take_entry_back c1).overflow
                         }).overflow
                 }).overflow
         }
-    let overflow := new_back { cursor with overflow := c1 }
+    let overflow := new_back { cursor with overflow := c2 }
     ok (none, overflow)
   | some entry =>
-    let c1 :=
+    let c2 :=
       back
         {
           cursor1
@@ -1172,19 +1252,22 @@ def index.formal.environment.harness.appended
             overflow :=
               (insert_back
                 {
-                  cursor2
+                  c
                     with
                     overflow :=
                       (finish_back
-                        { cursor3 with overflow := (take_entry_back c).overflow
+                        {
+                          cursor2
+                            with
+                            overflow := (take_entry_back c1).overflow
                         }).overflow
                 }).overflow
         }
-    let overflow := new_back { cursor with overflow := c1 }
+    let overflow := new_back { cursor with overflow := c2 }
     ok (some entry.value, overflow)
 
 /-- [commonware_storage::index::formal::claims::insert_appends]:
-    Source: 'storage/src/index/formal/claims.rs', lines 70:0-82:1 -/
+    Source: 'storage/src/index/formal/claims.rs', lines 86:0-98:1 -/
 def index.formal.claims.insert_appends
   {M : Type _} (chainTallyInst : index.chain.Tally M) (coremarkerCopyInst :
   core.marker.Copy M) (env : M)

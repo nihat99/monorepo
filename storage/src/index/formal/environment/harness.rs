@@ -1,9 +1,14 @@
 //! Runs production's `Cursor` and `Values` on one chain for the claims in
 //! [`super::super::claims`]: maps that hold one translated key's chain, and the loops that drive
-//! the cursor and iterator. The claims hold for every chain and every number of steps, so this
+//! the cursor and iterator. The loops call them through the public traits that callers of
+//! `Unordered::get` and `Unordered::get_mut` use: `index::Cursor` for the cursor and
+//! `Iterator` for the values. The claims hold for every chain and every number of steps, so this
 //! needs little review.
 
-use super::super::super::chain::{Cursor, IndexEntry, OverflowMap, Tally, Values};
+use super::super::super::{
+    Cursor as IndexCursor,
+    chain::{Cursor, IndexEntry, OverflowMap, Tally, Values},
+};
 use alloc::vec::Vec;
 
 /// An index entry that owns its inline value, for one translated key.
@@ -52,11 +57,11 @@ impl OverflowMap<(), u64> for Chains {
 /// The values a [`Cursor`] with the metrics `tally` visits on the chain of `head` and `chain`,
 /// from its first `next()` until it returns `None`, followed by the inline value the cursor
 /// writes back.
-pub(crate) fn visit<M: Tally>(tally: M, head: u64, chain: Vec<u64>) -> Vec<u64> {
+pub(crate) fn visit<M: Tally + Send + Sync>(tally: M, head: u64, chain: Vec<u64>) -> Vec<u64> {
     let mut overflow = Chains(chain);
     let mut seen = Vec::new();
     let mut cursor = Cursor::new(Slot { value: head }, &mut overflow, tally);
-    while let Some(value) = cursor.next() {
+    while let Some(value) = IndexCursor::next(&mut cursor) {
         seen.push(*value);
     }
     cursor.finish();
@@ -70,7 +75,7 @@ pub(crate) fn visit<M: Tally>(tally: M, head: u64, chain: Vec<u64>) -> Vec<u64> 
 pub(crate) fn values(head: Option<&u64>, overflow: &Chains) -> Vec<u64> {
     let mut seen = Vec::new();
     let mut values = Values::new(head, overflow, ());
-    while let Some(value) = values.next_value() {
+    while let Some(value) = Iterator::next(&mut values) {
         seen.push(*value);
     }
     seen
@@ -80,7 +85,7 @@ pub(crate) fn values(head: Option<&u64>, overflow: &Chains) -> Vec<u64> {
 /// `next()` returns a value `steps` times, `update(new)` replaces the last of them and `finish()`
 /// writes the chain back: its inline value, if the entry remains, and its overflow values. `steps`
 /// must be at least one and at most the number of values, or `update` panics.
-pub(crate) fn updated<M: Tally>(
+pub(crate) fn updated<M: Tally + Send + Sync>(
     tally: M,
     head: u64,
     chain: Vec<u64>,
@@ -92,12 +97,12 @@ pub(crate) fn updated<M: Tally>(
         let mut cursor = Cursor::new(Slot { value: head }, &mut overflow, tally);
         let mut stepped = 0;
         while stepped < steps {
-            match cursor.next() {
+            match IndexCursor::next(&mut cursor) {
                 Some(_) => stepped += 1,
                 None => stepped = steps,
             }
         }
-        cursor.update(new);
+        IndexCursor::update(&mut cursor, new);
         cursor.finish();
         match cursor.take_entry() {
             Some(entry) => Some(entry.value),
@@ -110,7 +115,7 @@ pub(crate) fn updated<M: Tally>(
 /// The chain a [`Cursor`] with the metrics `tally` on the chain of `head` and `chain` leaves after
 /// `next()` returns `None`, `insert(new)` appends `new` and `finish()` writes the chain back: its
 /// inline value, if the entry remains, and its overflow values.
-pub(crate) fn appended<M: Tally>(
+pub(crate) fn appended<M: Tally + Send + Sync>(
     tally: M,
     head: u64,
     chain: Vec<u64>,
@@ -119,8 +124,8 @@ pub(crate) fn appended<M: Tally>(
     let mut overflow = Chains(chain);
     let written = {
         let mut cursor = Cursor::new(Slot { value: head }, &mut overflow, tally);
-        while cursor.next().is_some() {}
-        cursor.insert(new);
+        while IndexCursor::next(&mut cursor).is_some() {}
+        IndexCursor::insert(&mut cursor, new);
         cursor.finish();
         match cursor.take_entry() {
             Some(entry) => Some(entry.value),

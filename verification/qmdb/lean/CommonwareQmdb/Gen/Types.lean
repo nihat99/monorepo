@@ -110,12 +110,12 @@ structure index.formal.claims.inputs.InsertAppends where
   new : Std.U64
 
 /-- [commonware_storage::index::formal::environment::harness::Chains]
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 32:0-32:46 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 37:0-37:46 -/
 @[reducible]
 def index.formal.environment.harness.Chains := alloc.vec.Vec Std.U64
 
 /-- [commonware_storage::index::formal::environment::harness::Slot]
-    Source: 'storage/src/index/formal/environment/harness.rs', lines 10:0-12:1 -/
+    Source: 'storage/src/index/formal/environment/harness.rs', lines 15:0-17:1 -/
 structure index.formal.environment.harness.Slot where
   value : Std.U64
 

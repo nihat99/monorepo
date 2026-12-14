@@ -93,7 +93,9 @@ locations: the inline value in the map and the overflow values. The claims range
 so over every way an adversary makes keys collide, and over every number of steps a caller takes
 before it updates or inserts, and over every metrics (`Tally + Copy`) the cursor updates whose
 methods return, production's `Metrics` included. They compare production's cursor with
-production's iterator, so no model of the chain is needed. So whatever keys collide, `Values` yields every location of the
+production's iterator, so no model of the chain is needed. They call both through the public
+traits that callers of the index use: `index::Cursor::{next, update, insert}` for the cursor and
+`Iterator::next` for the `Values` that `Unordered::get` returns. So whatever keys collide, `Values` yields every location of the
 chain (`chain_visits`), and whichever value a caller updates (`update_replaces`) or appends
 (`insert_appends`), the rest of the chain is kept.
 
@@ -118,6 +120,7 @@ verified exclusion proof implies absence.
 | That the loops in `any::batch` and `store::Db::walk` drive the walk by the rules in `floor/formal.rs`, and that `any`'s batch, which reads the active updates in rounds, matches `drive` | They are async and not extracted. The fuzz targets `qmdb_any_unordered_operations` and `qmdb_any_ordered_operations` check every commit's floor and the walk's decisions against `storage/fuzz/src/floor.rs`; breaking `Walk::decide` makes them fail. |
 | That `active` is the set of active updates (the activity bitmap and index), and replay from the floor itself | Storage code outside the walk, not extracted; `walk_keeps_floor` takes the active updates as an argument. |
 | The hash and tree maps behind `OverflowMap` and `IndexEntry` (`storage.rs`, `unordered.rs`, `ordered.rs`), and the map lookup of a translated key | The claims run the chain on the harness's maps. |
+| That `Unordered::get_mut` and `get_mut_or_insert` of the public index types build the cursor the claims drive, and that dropping it calls `Cursor::finish` | Aeneas rejects their cursor type, whose entry `OccupiedEntry` holds a mutable borrow of the map, as a type argument ("this call instantiates a type parameter with a type which contains a mutable borrow"), so `chain_visits`, `update_replaces` and `insert_appends` build the cursor with `Cursor::new` on the harness's maps and call `finish` themselves. |
 | Which value production's index callers update: that `any::Db::get_with_loc`, `index_build::find_update_op` and `index_build::update_at_cursor` step to the location whose key matches, and that the snapshot holds one location per active key | The callers choose by reading each location's key from the log, asynchronously. |
 | Chains too long to exist in memory | `terms::too_long` excludes them, so the claims' lists stay representable. |
 | That link repair calls `next_index` on exactly the active keys, and so keeps the updates linked | The async batch code is not extracted; `linked` is a hypothesis of the exclusion claims. The ordered fuzz target checks it. |

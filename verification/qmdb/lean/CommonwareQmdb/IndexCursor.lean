@@ -26,6 +26,14 @@ abbrev Cur (M : Type u) := chain.Cursor Std.U64 Slot Chains M
 
 variable {M : Type u} (TI : chain.Tally M)
 
+/-- The public `index::Cursor::next` returns what `Cursor::next` returns. -/
+theorem pub_next_ok (cur : Cur M) {r : Option Std.U64 × Cur M × (Cur M → Cur M)}
+    (h : chain.Cursor.next SI OI TI cur = ok r) :
+    chain.Cursor.Insts.Commonware_storageIndexCursor.next SI OI TI cur =
+      ok (r.1, r.2.1, fun s2 => {cur with overflow := (r.2.2 s2).overflow}) := by
+  rcases r with ⟨a, b, c⟩
+  simp [chain.Cursor.Insts.Commonware_storageIndexCursor.next, h]
+
 theorem ex_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ r => P r ⦄) :
     ∃ r, m = ok r ∧ P r := by
   cases m <;> simp_all
@@ -112,12 +120,12 @@ theorem visit_over (back : Cur M → Chains) (seen : alloc.vec.Vec Std.U64) (cur
   unfold visit_loop
   by_cases h0 : i.val = 0
   · obtain ⟨⟨a, b, d⟩, heq, h1, h2, -⟩ := ex_of_spec (next_over0 TI cur i hst h0)
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at h1 h2
     subst h1 h2
     simp [ht, h0]
   · obtain ⟨⟨a, b, d⟩, heq, i1, hi1, h1, h2, -⟩ := ex_of_spec (next_over TI cur c i hst ht hi (by omega))
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at h1 h2
     subst h1 h2
     step as ⟨seen1, seen1_post⟩
@@ -162,7 +170,7 @@ theorem visit_loop_start (t : M) (back : Cur M → Chains) (head : Std.U64) (cha
   obtain ⟨⟨a, b, d⟩, heq, h1, h2, -⟩ := ex_of_spec (next_start TI
     {entry := some {value := head}, overflow := chainsOf chain, taken := none,
        state := .NeedNext none, tally := t} _ rfl rfl)
-  rw [heq]
+  rw [pub_next_ok TI _ heq]
   simp only at h1 h2
   subst h1 h2
   step as ⟨s1, s1_post⟩
@@ -170,7 +178,7 @@ theorem visit_loop_start (t : M) (back : Cur M → Chains) (head : Std.U64) (cha
   by_cases hc : chain.val = []
   · have hco : chainsList (chainsOf chain) = [] := hc
     obtain ⟨⟨a, b, d⟩, heq, h1, h2, -⟩ := ex_of_spec (next_head_none TI ({entry := some {value := head}, overflow := chainsOf chain, taken := none, state := .Active .Head, tally := t} : Cur M) rfl rfl hco)
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at h1 h2
     subst h1 h2
     simp [s1_post, orderM, hc]
@@ -179,7 +187,7 @@ theorem visit_loop_start (t : M) (back : Cur M → Chains) (head : Std.U64) (cha
       simp only [alloc.vec.Vec.length]; exact List.length_pos_iff.mpr hc
     obtain ⟨⟨a, b, d⟩, heq, i1, hi1, h1, h2, -⟩ :=
       ex_of_spec (next_head_some TI ({entry := some {value := head}, overflow := chainsOf chain, taken := none, state := .Active .Head, tally := t} : Cur M) _ chain rfl rfl rfl hco hlen)
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at h1 h2
     subst h1 h2
     step as ⟨s2, s2_post⟩
@@ -270,13 +278,13 @@ theorem appended_over (back : Cur M → Chains) (cur : Cur M) (c : alloc.vec.Vec
   unfold appended_loop
   by_cases h0 : i.val = 0
   · obtain ⟨⟨a, b, d⟩, heq, h1, h2, h3⟩ := ex_of_spec (next_over0 TI cur i hst h0)
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at h1 h2 h3
     subst h1 h2
     simp [ht, hb, h3]
   · obtain ⟨⟨a, b, d⟩, heq, i1, hi1, h1, h2, h3⟩ :=
       ex_of_spec (next_over TI cur c i hst ht hi (by omega))
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at h1 h2 h3
     subst h1 h2
     simp only [bind_tc_eq, bind_ok]
@@ -297,7 +305,7 @@ theorem appended_head (t : M) (back : Cur M → Chains) (head : Std.U64) (chain 
   by_cases hc : chain.val = []
   · have hco : chainsList (chainsOf chain) = [] := hc
     obtain ⟨⟨a, b, d'⟩, heq', h1', h2', h3'⟩ := ex_of_spec (next_head_none TI ({entry := some {value := head}, overflow := chainsOf chain, taken := none, state := .Active .Head, tally := t} : Cur M) rfl rfl hco)
-    rw [heq']
+    rw [pub_next_ok TI _ heq']
     simp only at h1' h2' h3'
     subst h1' h2'
     simp [hb, h3', hc, chainsOf, chainsList]
@@ -306,7 +314,7 @@ theorem appended_head (t : M) (back : Cur M → Chains) (head : Std.U64) (chain 
       simp only [alloc.vec.Vec.length]; exact List.length_pos_iff.mpr hc
     obtain ⟨⟨a, b, d'⟩, heq', i1, hi1, h1', h2', h3'⟩ :=
       ex_of_spec (next_head_some TI ({entry := some {value := head}, overflow := chainsOf chain, taken := none, state := .Active .Head, tally := t} : Cur M) _ chain rfl rfl rfl hco hlen)
-    rw [heq']
+    rw [pub_next_ok TI _ heq']
     simp only at h1' h2' h3'
     subst h1' h2'
     simp only [bind_tc_eq, bind_ok]
@@ -327,7 +335,7 @@ theorem appended_start (t : M) (back : Cur M → Chains) (head : Std.U64) (chain
   obtain ⟨⟨a, b, d⟩, heq, h1, h2, h3⟩ := ex_of_spec (next_start TI
     {entry := some {value := head}, overflow := chainsOf chain, taken := none,
        state := .NeedNext none, tally := t} _ rfl rfl)
-  rw [heq]
+  rw [pub_next_ok TI _ heq]
   simp only at h1 h2 h3
   subst h1 h2
   simp only [bind_tc_eq, bind_ok]
@@ -342,7 +350,10 @@ theorem appended_spec (t : M) (hadd : ∀ m, ∃ v, TI.item_added m = ok v) (hea
   step with hs as ⟨cur1, back, h1, hs', hc, ht', h2⟩
   obtain ⟨t', ht1, htv⟩ : ∃ t', cur1.taken = some t' ∧ t'.val = chain.val := by
     cases h : cur1.taken <;> simp_all
-  step with cinsert_done TI hadd cur1 t' new hs' ht1 (by rw [htv]; omega) as ⟨cu, cb', t2, ht2, cu1, cu2⟩
+  simp only [_root_.commonware_storage.index.chain.Cursor.Insts.Commonware_storageIndexCursor.insert, Std.bind_assoc_eq]
+  step with cinsert_done TI hadd cur1 t' new hs' ht1 (by rw [htv]; omega) as ⟨cup, t2, ht2, cu1, cu2⟩
+  rcases cup with ⟨cu, cb'⟩
+  simp only [bind_tc_ok] at cu1 cu2 ⊢
   subst cu1
   step with finish_spec TI as ⟨fc, fb, f1, f2, f3⟩
   simp only [take_entry_eq, f1, bind_tc_ok]
@@ -362,7 +373,7 @@ theorem updated_over (back : Cur M → Chains) (steps : Std.Usize) (cur : Cur M)
   · rename_i hlt
     obtain ⟨⟨a, b, d⟩, heq, i1, hi1, h1, h2, h3⟩ :=
       ex_of_spec (next_over TI cur c i hst ht hi (by scalar_tac))
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at h1 h2 h3
     subst h1 h2
     simp only [bind_tc_eq, bind_ok]
@@ -398,7 +409,7 @@ theorem updated_head (t : M) (back : Cur M → Chains) (head : Std.U64) (chain :
       simp only [alloc.vec.Vec.length]; exact List.length_pos_iff.mpr hc
     obtain ⟨⟨a, b, d'⟩, heq', i1, hi1, h1', h2', h3'⟩ :=
       ex_of_spec (next_head_some TI ({entry := some {value := head}, overflow := chainsOf chain, taken := none, state := .Active .Head, tally := t} : Cur M) _ chain rfl rfl rfl hco hlen)
-    rw [heq']
+    rw [pub_next_ok TI _ heq']
     simp only at h1' h2' h3'
     subst h1' h2'
     simp only [bind_tc_eq, bind_ok]
@@ -430,7 +441,7 @@ theorem updated_start (t : M) (back : Cur M → Chains) (head : Std.U64) (chain 
   · obtain ⟨⟨a, b, d⟩, heq, ha, hb', h3⟩ := ex_of_spec (next_start TI
       {entry := some {value := head}, overflow := chainsOf chain, taken := none,
          state := .NeedNext none, tally := t} _ rfl rfl)
-    rw [heq]
+    rw [pub_next_ok TI _ heq]
     simp only at ha hb' h3
     subst ha hb'
     simp only [bind_tc_eq, bind_ok]
@@ -451,8 +462,11 @@ theorem updated_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (s
   subst he
   rcases h3 with ⟨hone, hst, ht, hc⟩ | ⟨htwo, j, hj, hst, ht, hc⟩
   · subst hst ht hc
-    step with cupdate_head TI as ⟨cu, cb', cu1, cu2⟩
+    simp only [_root_.commonware_storage.index.chain.Cursor.Insts.Commonware_storageIndexCursor.update, Std.bind_assoc_eq]
+    step with cupdate_head TI as ⟨cup, cu1, cu2⟩
     case he => rfl
+    rcases cup with ⟨cu, cb'⟩
+    simp only [bind_tc_ok] at cu1 cu2 ⊢
     subst cu1
     step with finish_spec TI as ⟨fc, fb, f1, f2, f3⟩
     case he => rfl
@@ -461,7 +475,10 @@ theorem updated_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (s
     simp [hback, cu2, f3, f2, chainsList, orderM, hone]
   · subst hst ht hc
     have hjl : j.val < chain.length := by simp only [alloc.vec.Vec.length]; omega
-    step with cupdate_over TI as ⟨cu, cb', c', hc', cu1, cu2⟩
+    simp only [_root_.commonware_storage.index.chain.Cursor.Insts.Commonware_storageIndexCursor.update, Std.bind_assoc_eq]
+    step with cupdate_over TI as ⟨cup, c', hc', cu1, cu2⟩
+    rcases cup with ⟨cu, cb'⟩
+    simp only [bind_tc_ok] at cu1 cu2 ⊢
     subst cu1
     step with finish_spec TI as ⟨fc, fb, f1, f2, f3⟩
     case he => rfl

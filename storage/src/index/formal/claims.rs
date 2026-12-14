@@ -4,7 +4,8 @@
 //! Each claim holds for every chain, so for every way an adversary makes keys collide, and the
 //! update and insert claims for every number of steps a caller takes before it writes. Each takes
 //! the metrics the cursor updates as its environment, so it holds for production's `Metrics` and
-//! every other `Tally` whose methods return.
+//! every other `Tally` that is `Send` and `Sync` and whose methods return. The claims call the cursor and the iterator through
+//! the public traits `index::Cursor` and `Iterator`, as callers of the index do.
 
 #[path = "claims/inputs.rs"]
 pub(crate) mod inputs;
@@ -25,8 +26,13 @@ use terms::{same_values, too_long};
 /// where it moves from the inline value into the overflow values, would make a writer miss a
 /// location that `get` returns. It pins the exact sequence of values on every chain, including the
 /// collisions an adversary forces.
+/// Public entrypoint: the claim drives the cursor through `index::Cursor::{next, update, insert}`
+/// and reads the chain through `Iterator::next` of `Values`, which `Unordered::get` returns.
+/// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
+/// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
+/// type argument, so the claim runs the cursor on the harness's maps.
 /// Depends 37% on trusted code (statement 9%, assumptions 0%, plumbing 28%) of 190 lines.
-pub(crate) fn chain_visits<M: Tally + Copy>(env: &M, input: &inputs::Chain) -> bool {
+pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::Chain) -> bool {
     let head = input.head;
     if too_long(&input.chain) {
         return true;
@@ -44,8 +50,13 @@ pub(crate) fn chain_visits<M: Tally + Copy>(env: &M, input: &inputs::Chain) -> b
 /// dropped the values after it or lost the inline value would silently remove the location of
 /// another key that shares the translated key. It pins every value of the resulting chain for
 /// every position a caller updates, the inline value and the last overflow value included.
+/// Public entrypoint: the claim drives the cursor through `index::Cursor::{next, update, insert}`
+/// and reads the chain through `Iterator::next` of `Values`, which `Unordered::get` returns.
+/// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
+/// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
+/// type argument, so the claim runs the cursor on the harness's maps.
 /// Depends 38% on trusted code (statement 9%, assumptions 0%, plumbing 29%) of 227 lines.
-pub(crate) fn update_replaces<M: Tally + Copy>(env: &M, input: &inputs::UpdateReplaces) -> bool {
+pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::UpdateReplaces) -> bool {
     let head = input.chain.head;
     let steps = input.steps;
     let new = input.new;
@@ -66,8 +77,13 @@ pub(crate) fn update_replaces<M: Tally + Copy>(env: &M, input: &inputs::UpdateRe
 /// way, so a cursor that overwrote the last value instead, or lost the chain while creating its
 /// overflow values, would drop an existing key from the index. It pins the whole resulting chain,
 /// including on a chain with no overflow values yet.
+/// Public entrypoint: the claim drives the cursor through `index::Cursor::{next, update, insert}`
+/// and reads the chain through `Iterator::next` of `Values`, which `Unordered::get` returns.
+/// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
+/// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
+/// type argument, so the claim runs the cursor on the harness's maps.
 /// Depends 32% on trusted code (statement 8%, assumptions 0%, plumbing 24%) of 249 lines.
-pub(crate) fn insert_appends<M: Tally + Copy>(env: &M, input: &inputs::InsertAppends) -> bool {
+pub(crate) fn insert_appends<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::InsertAppends) -> bool {
     let head = input.chain.head;
     let new = input.new;
     if too_long(&input.chain.chain) {

@@ -100,6 +100,7 @@ theorem values_loop_spec (seen : alloc.vec.Vec Std.U64) (v : chain.Values Unit S
     (hv : InvV v) (hf : seen.val.length + (remOf v).length ≤ Usize.max) :
     values_loop seen v ⦃ r => r.val = seen.val ++ remOf v ⦄ := by
   rw [values_loop]
+  simp only [chain.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV.next]
   have e : ({ v with key := () } : chain.Values Unit Std.U64 Chains) = v := rfl
   rw [e]
   rcases hr : remOf v with _ | ⟨x, xs⟩

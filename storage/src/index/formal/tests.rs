@@ -8,15 +8,15 @@ use super::{
     },
 };
 use alloc::vec::Vec;
-use core::cell::Cell;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 /// Metrics that count the values added, to check that an insert adds one.
 #[derive(Clone, Copy)]
-struct Added<'a>(&'a Cell<u64>);
+struct Added<'a>(&'a AtomicU64);
 
 impl Tally for Added<'_> {
     fn item_added(&self) {
-        self.0.set(self.0.get() + 1);
+        self.0.fetch_add(1, Ordering::Relaxed);
     }
 
     fn item_removed(&self) {}
@@ -36,11 +36,11 @@ fn claims_hold_on_small_chains() {
                     .map(|i| (start + i + 1) % 6)
                     .collect::<Vec<u64>>(),
             };
-            let added = Cell::new(0);
+            let added = AtomicU64::new(0);
             let tally = Added(&added);
             assert!(claims::chain_visits(&tally, &chain()));
             for new in 0..7 {
-                let before = added.get();
+                let before = added.load(Ordering::Relaxed);
                 assert!(claims::insert_appends(
                     &tally,
                     &InsertAppends {
@@ -48,7 +48,7 @@ fn claims_hold_on_small_chains() {
                         new
                     }
                 ));
-                assert_eq!(added.get(), before + 1);
+                assert_eq!(added.load(Ordering::Relaxed), before + 1);
                 for steps in 0..len + 3 {
                     assert!(claims::update_replaces(
                         &tally,
