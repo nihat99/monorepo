@@ -18,14 +18,18 @@
     clippy::len_zero
 )]
 
+#[path = "extract/single.rs"]
+pub(crate) mod single;
+
 use super::super::{
     super::proof::{
-        element::{Nodes, Peak, bag_back, fold_from, root_digest, root_folded},
+        element::{Nodes, Peak, bag_back, fold_from},
         multi::{Multi, child, multi_list, split},
         range::{Inputs, Listed, range_layout, range_list, rebuild, rebuild_peaks},
     },
     claims::terms::Collision,
 };
+use single::{root_digest, root_folded};
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
 
@@ -180,7 +184,7 @@ fn both<D: Copy>(pa: &[D], pb: &[D]) -> Option<Vec<Both<D>>> {
 /// digests `da`, and of `b` at `lb` with `nb`, `ib` and `db`, finds where their computations of the
 /// root first agree on different inputs. If the sizes differ, that is the commitment to the
 /// size, whatever the locations. Otherwise, for one location, the layouts are the same, and
-/// production's `root_digest` computes both roots at once over [`Pair`].
+/// `root_digest` of `extract/single.rs` computes both roots at once over [`Pair`].
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn extract_root<N: Nodes>(
     nodes: &N,
@@ -364,7 +368,7 @@ fn push_without<D: Copy>(list: &[D], mut i: usize, end: usize, at: usize, out: &
 }
 
 /// The single-element proof of `location` that a range proof holds: the digests that
-/// production's `root_digest` reads for `location` in a structure with `leaves` leaves and
+/// `root_digest` of `extract/single.rs` reads for `location` in a structure with `leaves` leaves and
 /// `inactive` inactive peaks, from the range proof of `elements` from `start` with `digests`.
 /// They are the range proof's peak list, cut as the layout of the one location folds it, without
 /// the peak that holds `location`, and then the opening of that peak. Returns `None` if the
@@ -570,7 +574,7 @@ where
 }
 
 /// The single-element proof of `location` that a multi-proof holds: the digests that
-/// production's `root_digest` reads for `location` in a structure with `leaves` leaves and
+/// `root_digest` of `extract/single.rs` reads for `location` in a structure with `leaves` leaves and
 /// `inactive` inactive peaks, from the multi-proof `inputs`. They are the multi-proof's peak
 /// list, cut as the layout of the one location folds it, without the peak that holds `location`,
 /// and then the opening of that peak. Returns `None` if the multi-proof is rejected.

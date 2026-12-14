@@ -34,11 +34,11 @@ variable (law : Lawful H A nodes)
 include law in
 /-- `root_digest` returns the committed fold of an opening that its layout reads. -/
 theorem root_digest_ok (n : Std.U64) (i : Std.Usize) (location : Std.U64) (e : Slice Std.U8)
-    (digests : Slice D) (l : element.Layout) (peak f : D) (inside : location.val < n.val)
+    (digests : Slice D) (l : environment.extract.single.Layout) (peak f : D) (inside : location.val < n.val)
     (room : digests.length < Usize.max) (hl : layoutF law n i location = some l)
     (opens : Opens law l location e digests peak)
     (hf : foldPeaksN law (peakListN l digests.val peak) l.to_fold.val = some f) :
-    element.root_digest H nodes n i location e digests = ok (.Ok (commitF law n i f)) := by
+    environment.extract.single.root_digest H nodes n i location e digests = ok (.Ok (commitF law n i f)) := by
   obtain ⟨r, hr, hp⟩ := spec_exists (root_digest_iff law n i location e digests room)
   rw [hr, (hp _).mpr ⟨inside, l, peak, f, hl, opens, hf, rfl⟩]
 
@@ -194,7 +194,7 @@ opened, the proof opens it, and the listed peak list is the single-element peak 
 theorem listing_one (n : Std.U64) (i : Std.Usize) (s : Std.U64) (els : Slice E)
     (digests : Slice D) (L : range.Listed D) (one : els.length = 1)
     (hL : Listing law ae n i s 1#u64 els digests L) :
-    ∃ l peak, range.single_layout H nodes n i s = ok (some l) ∧ l.to_fold = L.to_fold ∧
+    ∃ l peak, environment.extract.single.single_layout H nodes n i s = ok (some l) ∧ l.to_fold = L.to_fold ∧
       Opens law l s (elemF ae (els.val[0]'(by simp [Slice.length] at one; omega))) digests peak ∧
       L.list.val = peakListN l digests.val peak := by
   obtain ⟨pk, lst, ds, hp', h64, hv, hc0, hsn, hel, hi, hfl, hll, heb, hne, hmid, hlast, hfold,
@@ -243,7 +243,7 @@ theorem listing_one (n : Std.U64) (i : Std.Usize) (s : Std.U64) (els : Slice E)
     all_goals refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
     all_goals dsimp only
     all_goals scalar_tac
-  have hlay : range.single_layout H nodes n i s ⦃ o => ∃ l, o = some l ∧
+  have hlay : environment.extract.single.single_layout H nodes n i s ⦃ o => ∃ l, o = some l ∧
       l.to_fold.val = L.to_fold.val ∧ l.before.val = leadN L.folded.val + (L.first.val - L.folded.val) ∧
       l.after.val = (L.tail.val - lst) + trailN L.tail.val pk.length ∧
       l.position = pk.val[L.first.val].position ∧ l.height = pk.val[L.first.val].height ∧
@@ -261,7 +261,7 @@ theorem listing_one (n : Std.U64) (i : Std.Usize) (s : Std.U64) (els : Slice E)
     have e3 : H.backward nodes = ok (backwardF law) := Classical.choose_spec law.backward_ok
     have hlen : ¬ pk.len > 64#usize := by scalar_tac
     obtain ⟨x, e5, l, rfl, hlf, hll', hlfo, hlla⟩ := spec_exists (hrl (backwardF law) i1 rfl hi1)
-    unfold range.single_layout
+    unfold environment.extract.single.single_layout
     simp only [hn, ↓reduceIte, e1, e2, e3, e4, e5, hlen, bind_tc_ok, Std.bind_tc_eq, Std.bind_ok]
     have hpl : l.last.val ≤ pk.len.val := by simp [vec_length]; omega
     have hfo : L.folded.val ≤ L.first.val := by rw [hfold]; split_ifs <;> omega
@@ -319,7 +319,7 @@ theorem range_root_one (leaves : Std.U64) (inactive : Std.Usize) (location : Std
     (hroom : digests.length < Usize.max) (root : D) (u : alloc.vec.Vec (Std.U64 × D))
     (h : range.range_root H AE nodes leaves inactive location (UScalar.cast .U64 elements.len)
       elements digests false (alloc.vec.Vec.new (Std.U64 × D)) = ok (.Ok root, u)) :
-    element.root_digest H nodes leaves inactive location
+    environment.extract.single.root_digest H nodes leaves inactive location
       (elemF ae (elements.val[0]'(by simp [Slice.length] at hone; omega))) digests =
       ok (.Ok root) := by
   have hc : UScalar.cast .U64 elements.len = 1#u64 := by

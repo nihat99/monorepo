@@ -1151,7 +1151,7 @@ def merkle.proof.range.range_layout
       else ok (some { first, last, folded := first, listed_after := after })
 
 /-- [commonware_storage::merkle::proof::range::range_list]: loop 0:
-    Source: 'storage/src/merkle/proof/range.rs', lines 415:4-421:5 -/
+    Source: 'storage/src/merkle/proof/range.rs', lines 375:4-381:5 -/
 @[rust_loop]
 def merkle.proof.range.range_list_loop0
   {Clause0_Digest : Type _} (digests : Slice Clause0_Digest) (collect : Bool)
@@ -1188,7 +1188,7 @@ def merkle.proof.range.range_list_loop0
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::range::range_list]: loop 1:
-    Source: 'storage/src/merkle/proof/range.rs', lines 443:4-450:5 -/
+    Source: 'storage/src/merkle/proof/range.rs', lines 403:4-410:5 -/
 @[rust_loop]
 def merkle.proof.range.range_list_loop1
   {Clause0_Digest : Type _} (digests : Slice Clause0_Digest) (collect : Bool)
@@ -1222,7 +1222,7 @@ def merkle.proof.range.range_list_loop1
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::range::range_list]:
-    Source: 'storage/src/merkle/proof/range.rs', lines 367:0-468:1 -/
+    Source: 'storage/src/merkle/proof/range.rs', lines 327:0-428:1 -/
 def merkle.proof.range.range_list
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (elementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -1380,7 +1380,7 @@ def merkle.proof.range.range_list
                 merkle.proof.element.Error.InvalidSize, collected)
 
 /-- [commonware_storage::merkle::proof::element::bag_back]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 175:0-181:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 91:0-97:1 -/
 def merkle.proof.element.bag_back
   {N : Type _} {Clause0_Digest : Type _} (NodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (nodes : N)
@@ -1398,7 +1398,7 @@ def merkle.proof.element.bag_back
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::element::fold_from]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 157:0-172:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 73:0-88:1 -/
 def merkle.proof.element.fold_from
   {N : Type _} {Clause0_Digest : Type _} (NodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (nodes : N)
@@ -1420,7 +1420,7 @@ def merkle.proof.element.fold_from
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::element::fold_peaks]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 187:0-211:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 103:0-127:1 -/
 def merkle.proof.element.fold_peaks
   {N : Type _} {Clause0_Digest : Type _} (NodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (nodes : N)
@@ -1462,7 +1462,7 @@ def merkle.proof.element.fold_peaks
         merkle.proof.element.fold_from NodesInst nodes t peaks 1#usize i1
 
 /-- [commonware_storage::merkle::proof::range::range_root]:
-    Source: 'storage/src/merkle/proof/range.rs', lines 475:0-496:1 -/
+    Source: 'storage/src/merkle/proof/range.rs', lines 435:0-456:1 -/
 def merkle.proof.range.range_root
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (elementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -1874,7 +1874,7 @@ def merkle.proof.Proof.verify_range_inclusion
   | core.result.Result.Err _ => ok false
 
 /-- [commonware_storage::merkle::formal::environment::extract::push_without]: loop 0:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 358:4-363:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 362:4-367:5 -/
 @[rust_loop]
 def merkle.formal.environment.extract.push_without_loop
   {D : Type _} (list : Slice D) (i : Std.Usize) («end» : Std.Usize)
@@ -1896,7 +1896,7 @@ def merkle.formal.environment.extract.push_without_loop
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::extract::push_without]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 357:0-364:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 361:0-368:1 -/
 @[reducible]
 def merkle.formal.environment.extract.push_without
   {D : Type _} (coremarkerCopyInst : core.marker.Copy D) (list : Slice D)
@@ -1907,7 +1907,7 @@ def merkle.formal.environment.extract.push_without
   merkle.formal.environment.extract.push_without_loop list i «end» «at» out
 
 /-- [commonware_storage::merkle::formal::environment::extract::recut]: loop 0:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 346:4-349:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 350:4-353:5 -/
 @[rust_loop]
 def merkle.formal.environment.extract.recut_loop0
   {Clause0_Digest : Type _} (list : alloc.vec.Vec Clause0_Digest)
@@ -1928,7 +1928,7 @@ def merkle.formal.environment.extract.recut_loop0
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::extract::recut]: loop 1:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 346:4-349:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 350:4-353:5 -/
 @[rust_loop]
 def merkle.formal.environment.extract.recut_loop1
   {Clause0_Digest : Type _} (list : alloc.vec.Vec Clause0_Digest)
@@ -1949,7 +1949,7 @@ def merkle.formal.environment.extract.recut_loop1
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::extract::recut]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 318:0-354:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 322:0-358:1 -/
 def merkle.formal.environment.extract.recut
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (nodes : N)
@@ -2025,7 +2025,7 @@ def merkle.formal.environment.extract.recut
             else ok (some out)
 
 /-- [commonware_storage::merkle::formal::environment::extract::open_range]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 231:0-311:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 235:0-315:1 -/
 def merkle.formal.environment.extract.open_range
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -2108,7 +2108,7 @@ def merkle.formal.environment.extract.open_range
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::extract::single_of_range]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 372:0-454:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 376:0-458:1 -/
 def merkle.formal.environment.extract.single_of_range
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -2202,268 +2202,8 @@ def merkle.formal.environment.extract.single_of_range
                   | core.result.Result.Err _ => ok none
   | core.result.Result.Err _ => ok none
 
-/-- [commonware_storage::merkle::proof::range::single_layout]:
-    Source: 'storage/src/merkle/proof/range.rs', lines 326:0-358:1 -/
-def merkle.proof.range.single_layout
-  {N : Type _} {Clause0_Digest : Type _} (elementNodesInst :
-  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (leaves : Std.U64)
-  (inactive : Std.Usize) (location : Std.U64) :
-  RustM (Option merkle.proof.element.Layout)
-  := do
-  if location >= leaves
-  then ok none
-  else
-    let o ← elementNodesInst.peaks nodes leaves
-    match o with
-    | none => ok none
-    | some peaks =>
-      let i := alloc.vec.Vec.len peaks
-      if i > 64#usize
-      then ok none
-      else
-        let s := alloc.vec.Vec.deref peaks
-        let b ← merkle.proof.range.valid_peaks s 0#usize 0#u64 leaves
-        if b
-        then
-          let s1 := alloc.vec.Vec.deref peaks
-          let b1 ← elementNodesInst.backward nodes
-          let i1 ← location + 1#u64
-          let o1 ← merkle.proof.range.range_layout s1 inactive b1 location i1
-          match o1 with
-          | none => ok none
-          | some layout =>
-            let leading ←
-              if layout.folded > 0#usize
-              then ok 1#usize
-              else ok 0#usize
-            let i2 := alloc.vec.Vec.len peaks
-            let after ← i2 - layout.last
-            let trailing ←
-              if layout.listed_after < after
-              then ok 1#usize
-              else ok 0#usize
-            let peak ←
-              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                merkle.proof.element.Peak) peaks layout.first
-            let i3 ← leading + layout.first
-            let i4 ← i3 - layout.folded
-            let i5 ← layout.listed_after + trailing
-            let i6 ← merkle.proof.range.to_fold layout.folded inactive
-            ok (some
-              {
-                before := i4,
-                after := i5,
-                position := peak.position,
-                height := peak.height,
-                start := peak.start,
-                to_fold := i6
-              })
-        else ok none
-
-/-- [commonware_storage::merkle::proof::element::peak_list]: loop 0:
-    Source: 'storage/src/merkle/proof/element.rs', lines 219:4-222:5 -/
-@[rust_loop]
-def merkle.proof.element.peak_list_loop0
-  {D : Type _} (digests : Slice D) (before : Std.Usize)
-  (peaks : alloc.vec.Vec D) (i : Std.Usize) :
-  RustM ((alloc.vec.Vec D) × Std.Usize)
-  := do
-  if i < before
-  then
-    let t ← Slice.index_usize digests i
-    let peaks1 ← alloc.vec.Vec.push peaks t
-    let i1 ← i + 1#usize
-    merkle.proof.element.peak_list_loop0 digests before peaks1 i1
-  else ok (peaks, i)
-partial_fixpoint
-
-/-- [commonware_storage::merkle::proof::element::peak_list]: loop 1:
-    Source: 'storage/src/merkle/proof/element.rs', lines 224:4-227:5 -/
-@[rust_loop]
-def merkle.proof.element.peak_list_loop1
-  {D : Type _} (digests : Slice D) (before : Std.Usize) (after : Std.Usize)
-  (peaks : alloc.vec.Vec D) (i : Std.Usize) :
-  RustM (alloc.vec.Vec D)
-  := do
-  let i1 ← before + after
-  if i < i1
-  then
-    let t ← Slice.index_usize digests i
-    let peaks1 ← alloc.vec.Vec.push peaks t
-    let i2 ← i + 1#usize
-    merkle.proof.element.peak_list_loop1 digests before after peaks1 i2
-  else ok peaks
-partial_fixpoint
-
-/-- [commonware_storage::merkle::proof::element::peak_list]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 216:0-229:1 -/
-def merkle.proof.element.peak_list
-  {D : Type _} (coremarkerCopyInst : core.marker.Copy D) (digests : Slice D)
-  (before : Std.Usize) (after : Std.Usize) (peak : D) :
-  RustM (alloc.vec.Vec D)
-  := do
-  let (peaks, i) ←
-    merkle.proof.element.peak_list_loop0 digests before (alloc.vec.Vec.new D)
-      0#usize
-  let peaks1 ← alloc.vec.Vec.push peaks peak
-  merkle.proof.element.peak_list_loop1 digests before after peaks1 i
-
-/-- [commonware_storage::merkle::proof::element::reconstruct]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 108:0-154:1 -/
-def merkle.proof.element.reconstruct
-  {N : Type _} {Clause0_Digest : Type _} (NodesInst :
-  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (position : Std.U64)
-  (height : Std.U32) (offset : Std.U64) (element : Slice Std.U8)
-  (siblings : Slice Clause0_Digest) (cursor : Std.Usize) :
-  RustM (Option (Clause0_Digest × Std.Usize))
-  := do
-  if height = 0#u32
-  then
-    let t ← NodesInst.leaf_digest nodes position element
-    ok (some (t, cursor))
-  else
-    let (left, right) ← NodesInst.children nodes position height
-    let i ← height - 1#u32
-    let half ← 1#u64 <<< i
-    if offset < half
-    then
-      let o ←
-        merkle.proof.element.reconstruct NodesInst nodes left i offset element
-          siblings cursor
-      match o with
-      | none => ok none
-      | some result =>
-        let (digest, cursor1) := result
-        let i1 := Slice.len siblings
-        if cursor1 >= i1
-        then ok none
-        else
-          let t ← Slice.index_usize siblings cursor1
-          let t1 ← NodesInst.node_digest nodes position digest t
-          let i2 ← cursor1 + 1#usize
-          ok (some (t1, i2))
-    else
-      let i1 := Slice.len siblings
-      if cursor >= i1
-      then ok none
-      else
-        let sibling ← Slice.index_usize siblings cursor
-        let i2 ← offset - half
-        let i3 ← cursor + 1#usize
-        let o ←
-          merkle.proof.element.reconstruct NodesInst nodes right i i2 element
-            siblings i3
-        match o with
-        | none => ok none
-        | some result =>
-          let (digest, cursor1) := result
-          let t ← NodesInst.node_digest nodes position sibling digest
-          ok (some (t, cursor1))
-partial_fixpoint
-
-/-- [commonware_storage::merkle::proof::element::opened_peaks]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 234:0-267:1 -/
-def merkle.proof.element.opened_peaks
-  {N : Type _} {Clause0_Digest : Type _} (NodesInst :
-  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N)
-  (layout : merkle.proof.element.Layout) (location : Std.U64)
-  (element : Slice Std.U8) (digests : Slice Clause0_Digest) :
-  RustM (core.result.Result (alloc.vec.Vec Clause0_Digest)
-    merkle.proof.element.Error)
-  := do
-  let i := Slice.len digests
-  if layout.before > i
-  then ok (core.result.Result.Err merkle.proof.element.Error.MissingDigests)
-  else
-    let i1 := Slice.len digests
-    let i2 ← i1 - layout.before
-    if layout.after > i2
-    then ok (core.result.Result.Err merkle.proof.element.Error.MissingDigests)
-    else
-      if layout.height >= 64#u32
-      then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
-      else
-        if location < layout.start
-        then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
-        else
-          let i3 ← location - layout.start
-          let i4 ← 1#u64 <<< layout.height
-          if i3 >= i4
-          then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
-          else
-            let i5 ← layout.before + layout.after
-            let o ←
-              merkle.proof.element.reconstruct NodesInst nodes layout.position
-                layout.height i3 element digests i5
-            match o with
-            | none =>
-              ok (core.result.Result.Err
-                merkle.proof.element.Error.MissingDigests)
-            | some p =>
-              let (peak, cursor) := p
-              let i6 := Slice.len digests
-              if cursor != i6
-              then
-                ok (core.result.Result.Err
-                  merkle.proof.element.Error.ExtraDigests)
-              else
-                let v ←
-                  merkle.proof.element.peak_list NodesInst.coremarkerCopyInst
-                    digests layout.before layout.after peak
-                ok (core.result.Result.Ok v)
-
-/-- [commonware_storage::merkle::proof::element::root_folded]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 272:0-295:1 -/
-def merkle.proof.element.root_folded
-  {N : Type _} {Clause0_Digest : Type _} (NodesInst :
-  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (leaves : Std.U64)
-  (inactive : Std.Usize) (location : Std.U64) (element : Slice Std.U8)
-  (digests : Slice Clause0_Digest) :
-  RustM (core.result.Result Clause0_Digest merkle.proof.element.Error)
-  := do
-  if location >= leaves
-  then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
-  else
-    let o ←
-      merkle.proof.range.single_layout NodesInst nodes leaves inactive location
-    match o with
-    | none =>
-      ok (core.result.Result.Err merkle.proof.element.Error.InvalidSize)
-    | some layout =>
-      let r ←
-        merkle.proof.element.opened_peaks NodesInst nodes layout location
-          element digests
-      match r with
-      | core.result.Result.Ok peaks =>
-        let s := alloc.vec.Vec.deref peaks
-        let o1 ←
-          merkle.proof.element.fold_peaks NodesInst nodes layout.to_fold s
-        match o1 with
-        | none =>
-          ok (core.result.Result.Err merkle.proof.element.Error.InvalidProof)
-        | some folded => ok (core.result.Result.Ok folded)
-      | core.result.Result.Err error => ok (core.result.Result.Err error)
-
-/-- [commonware_storage::merkle::proof::element::root_digest]:
-    Source: 'storage/src/merkle/proof/element.rs', lines 300:0-312:1 -/
-def merkle.proof.element.root_digest
-  {N : Type _} {Clause0_Digest : Type _} (NodesInst :
-  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (leaves : Std.U64)
-  (inactive : Std.Usize) (location : Std.U64) (element : Slice Std.U8)
-  (digests : Slice Clause0_Digest) :
-  RustM (core.result.Result Clause0_Digest merkle.proof.element.Error)
-  := do
-  let r ←
-    merkle.proof.element.root_folded NodesInst nodes leaves inactive location
-      element digests
-  match r with
-  | core.result.Result.Ok folded =>
-    let t ← NodesInst.commit nodes leaves inactive folded
-    ok (core.result.Result.Ok t)
-  | core.result.Result.Err _ => ok r
-
 /-- [commonware_storage::merkle::formal::environment::extract::both]: loop 0:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 168:4-175:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 172:4-179:5 -/
 @[rust_loop]
 def merkle.formal.environment.extract.both_loop
   {D : Type _} (pa : Slice D) (pb : Slice D)
@@ -2489,7 +2229,7 @@ def merkle.formal.environment.extract.both_loop
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::extract::both]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 162:0-177:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 166:0-181:1 -/
 def merkle.formal.environment.extract.both
   {D : Type _} (coremarkerCopyInst : core.marker.Copy D) (pa : Slice D)
   (pb : Slice D) :
@@ -2506,7 +2246,7 @@ def merkle.formal.environment.extract.both
     ok (some out)
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}::peaks]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 155:4-157:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 159:4-161:5 -/
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.peaks
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
@@ -2519,7 +2259,7 @@ def
   proofelementNodesInst.peaks self.nodes leaves
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}::backward]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 151:4-153:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 155:4-157:5 -/
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.backward
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
@@ -2532,7 +2272,7 @@ def
   proofelementNodesInst.backward self.nodes
 
 /-- [commonware_storage::merkle::formal::environment::extract::either]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 72:0-77:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 76:0-81:1 -/
 def merkle.formal.environment.extract.either
   {D : Type _} (coremarkerCopyInst : core.marker.Copy D)
   (first : merkle.formal.environment.extract.Found D)
@@ -2544,7 +2284,7 @@ def merkle.formal.environment.extract.either
   | merkle.formal.environment.extract.Found.Collision _ => ok first
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}::commit]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 137:4-149:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 141:4-153:5 -/
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.commit
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
@@ -2581,7 +2321,7 @@ def
   ok { a, b, found }
 
 /-- [commonware_storage::merkle::formal::environment::extract::differs]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 34:0-36:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 38:0-40:1 -/
 def merkle.formal.environment.extract.differs
   {D : Type _} (coreconvertAsRefDSliceU8Inst : core.convert.AsRef D (Slice
   Std.U8)) (da : D) (db : D) (la : D) (ra : D) (lb : D) (rb : D) :
@@ -2605,7 +2345,7 @@ def merkle.formal.environment.extract.differs
   else ok false
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}::fold]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 125:4-135:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 129:4-139:5 -/
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.fold
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
@@ -2639,7 +2379,7 @@ def
   ok { a, b, found }
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}::node_digest]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 108:4-123:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 112:4-127:5 -/
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.node_digest
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
@@ -2675,7 +2415,7 @@ def
   ok { a, b, found }
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}::leaf_digest]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 97:4-106:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 101:4-110:5 -/
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.leaf_digest
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
@@ -2709,7 +2449,7 @@ def
     else ok { a, b, found := merkle.formal.environment.extract.Found.Nothing }
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}::children]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 93:4-95:5 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 97:4-99:5 -/
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth.children
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
@@ -2723,7 +2463,7 @@ def
   proofelementNodesInst.children self.nodes position height
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl core::clone::Clone for commonware_storage::merkle::formal::environment::extract::Found<D>}::clone]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 39:9-39:14
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 43:9-43:14
     Visibility: public -/
 def merkle.formal.environment.extract.Found.Insts.CoreCloneClone.clone
   {D : Type _} (corecloneCloneInst : core.clone.Clone D)
@@ -2740,7 +2480,7 @@ def merkle.formal.environment.extract.Found.Insts.CoreCloneClone.clone
     ok (merkle.formal.environment.extract.Found.Collision c)
 
 /-- [commonware_storage::merkle::formal::environment::extract::{impl core::clone::Clone for commonware_storage::merkle::formal::environment::extract::Both<D>}::clone]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 50:9-50:14
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 54:9-54:14
     Visibility: public -/
 def merkle.formal.environment.extract.Both.Insts.CoreCloneClone.clone
   {D : Type _} (corecloneCloneInst : core.clone.Clone D)
@@ -2755,7 +2495,7 @@ def merkle.formal.environment.extract.Both.Insts.CoreCloneClone.clone
   ok { a := t, b := t1, found := f }
 
 /-- Trait implementation: [commonware_storage::merkle::formal::environment::extract::{impl core::clone::Clone for commonware_storage::merkle::formal::environment::extract::Both<D>}]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 50:9-50:14 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 54:9-54:14 -/
 @[reducible]
 def merkle.formal.environment.extract.Both.Insts.CoreCloneClone {D : Type _}
   (corecloneCloneInst : core.clone.Clone D) : core.clone.Clone
@@ -2765,7 +2505,7 @@ def merkle.formal.environment.extract.Both.Insts.CoreCloneClone {D : Type _}
 }
 
 /-- Trait implementation: [commonware_storage::merkle::formal::environment::extract::{impl core::marker::Copy for commonware_storage::merkle::formal::environment::extract::Both<D>}]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 50:16-50:20 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 54:16-54:20 -/
 @[reducible]
 def merkle.formal.environment.extract.Both.Insts.CoreMarkerCopy {D : Type _}
   (coremarkerCopyInst : core.marker.Copy D) : core.marker.Copy
@@ -2775,7 +2515,7 @@ def merkle.formal.environment.extract.Both.Insts.CoreMarkerCopy {D : Type _}
 }
 
 /-- Trait implementation: [commonware_storage::merkle::formal::environment::extract::{impl commonware_storage::merkle::proof::element::Nodes<commonware_storage::merkle::formal::environment::extract::Both<Clause0_Digest>> for commonware_storage::merkle::formal::environment::extract::Pair<'_0, N>}]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 87:0-158:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 91:0-162:1 -/
 @[reducible]
 def
   merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth
@@ -2812,7 +2552,7 @@ def
 }
 
 /-- [commonware_storage::merkle::formal::environment::extract::collision]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 80:0-85:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 84:0-89:1 -/
 def merkle.formal.environment.extract.collision
   {D : Type _} (coremarkerCopyInst : core.marker.Copy D)
   (found : merkle.formal.environment.extract.Found D) :
@@ -2823,8 +2563,277 @@ def merkle.formal.environment.extract.collision
   | merkle.formal.environment.extract.Found.Collision collision =>
     ok (some collision)
 
+/-- [commonware_storage::merkle::formal::environment::extract::single::peak_list]: loop 0:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 136:4-139:5 -/
+@[rust_loop]
+def merkle.formal.environment.extract.single.peak_list_loop0
+  {D : Type _} (digests : Slice D) (before : Std.Usize)
+  (peaks : alloc.vec.Vec D) (i : Std.Usize) :
+  RustM ((alloc.vec.Vec D) × Std.Usize)
+  := do
+  if i < before
+  then
+    let t ← Slice.index_usize digests i
+    let peaks1 ← alloc.vec.Vec.push peaks t
+    let i1 ← i + 1#usize
+    merkle.formal.environment.extract.single.peak_list_loop0 digests before
+      peaks1 i1
+  else ok (peaks, i)
+partial_fixpoint
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::peak_list]: loop 1:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 141:4-144:5 -/
+@[rust_loop]
+def merkle.formal.environment.extract.single.peak_list_loop1
+  {D : Type _} (digests : Slice D) (before : Std.Usize) (after : Std.Usize)
+  (peaks : alloc.vec.Vec D) (i : Std.Usize) :
+  RustM (alloc.vec.Vec D)
+  := do
+  let i1 ← before + after
+  if i < i1
+  then
+    let t ← Slice.index_usize digests i
+    let peaks1 ← alloc.vec.Vec.push peaks t
+    let i2 ← i + 1#usize
+    merkle.formal.environment.extract.single.peak_list_loop1 digests before
+      after peaks1 i2
+  else ok peaks
+partial_fixpoint
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::peak_list]:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 133:0-146:1 -/
+def merkle.formal.environment.extract.single.peak_list
+  {D : Type _} (coremarkerCopyInst : core.marker.Copy D) (digests : Slice D)
+  (before : Std.Usize) (after : Std.Usize) (peak : D) :
+  RustM (alloc.vec.Vec D)
+  := do
+  let (peaks, i) ←
+    merkle.formal.environment.extract.single.peak_list_loop0 digests before
+      (alloc.vec.Vec.new D) 0#usize
+  let peaks1 ← alloc.vec.Vec.push peaks peak
+  merkle.formal.environment.extract.single.peak_list_loop1 digests before after
+    peaks1 i
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::reconstruct]:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 43:0-89:1 -/
+def merkle.formal.environment.extract.single.reconstruct
+  {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
+  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (position : Std.U64)
+  (height : Std.U32) (offset : Std.U64) (element : Slice Std.U8)
+  (siblings : Slice Clause0_Digest) (cursor : Std.Usize) :
+  RustM (Option (Clause0_Digest × Std.Usize))
+  := do
+  if height = 0#u32
+  then
+    let t ← proofelementNodesInst.leaf_digest nodes position element
+    ok (some (t, cursor))
+  else
+    let (left, right) ← proofelementNodesInst.children nodes position height
+    let i ← height - 1#u32
+    let half ← 1#u64 <<< i
+    if offset < half
+    then
+      let o ←
+        merkle.formal.environment.extract.single.reconstruct
+          proofelementNodesInst nodes left i offset element siblings cursor
+      match o with
+      | none => ok none
+      | some result =>
+        let (digest, cursor1) := result
+        let i1 := Slice.len siblings
+        if cursor1 >= i1
+        then ok none
+        else
+          let t ← Slice.index_usize siblings cursor1
+          let t1 ← proofelementNodesInst.node_digest nodes position digest t
+          let i2 ← cursor1 + 1#usize
+          ok (some (t1, i2))
+    else
+      let i1 := Slice.len siblings
+      if cursor >= i1
+      then ok none
+      else
+        let sibling ← Slice.index_usize siblings cursor
+        let i2 ← offset - half
+        let i3 ← cursor + 1#usize
+        let o ←
+          merkle.formal.environment.extract.single.reconstruct
+            proofelementNodesInst nodes right i i2 element siblings i3
+        match o with
+        | none => ok none
+        | some result =>
+          let (digest, cursor1) := result
+          let t ←
+            proofelementNodesInst.node_digest nodes position sibling digest
+          ok (some (t, cursor1))
+partial_fixpoint
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::opened_peaks]:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 151:0-184:1 -/
+def merkle.formal.environment.extract.single.opened_peaks
+  {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
+  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N)
+  (layout : merkle.formal.environment.extract.single.Layout)
+  (location : Std.U64) (element : Slice Std.U8)
+  (digests : Slice Clause0_Digest) :
+  RustM (core.result.Result (alloc.vec.Vec Clause0_Digest)
+    merkle.proof.element.Error)
+  := do
+  let i := Slice.len digests
+  if layout.before > i
+  then ok (core.result.Result.Err merkle.proof.element.Error.MissingDigests)
+  else
+    let i1 := Slice.len digests
+    let i2 ← i1 - layout.before
+    if layout.after > i2
+    then ok (core.result.Result.Err merkle.proof.element.Error.MissingDigests)
+    else
+      if layout.height >= 64#u32
+      then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
+      else
+        if location < layout.start
+        then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
+        else
+          let i3 ← location - layout.start
+          let i4 ← 1#u64 <<< layout.height
+          if i3 >= i4
+          then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
+          else
+            let i5 ← layout.before + layout.after
+            let o ←
+              merkle.formal.environment.extract.single.reconstruct
+                proofelementNodesInst nodes layout.position layout.height i3
+                element digests i5
+            match o with
+            | none =>
+              ok (core.result.Result.Err
+                merkle.proof.element.Error.MissingDigests)
+            | some p =>
+              let (peak, cursor) := p
+              let i6 := Slice.len digests
+              if cursor != i6
+              then
+                ok (core.result.Result.Err
+                  merkle.proof.element.Error.ExtraDigests)
+              else
+                let v ←
+                  merkle.formal.environment.extract.single.peak_list
+                    proofelementNodesInst.coremarkerCopyInst digests
+                    layout.before layout.after peak
+                ok (core.result.Result.Ok v)
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::single_layout]:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 96:0-128:1 -/
+def merkle.formal.environment.extract.single.single_layout
+  {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
+  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (leaves : Std.U64)
+  (inactive : Std.Usize) (location : Std.U64) :
+  RustM (Option merkle.formal.environment.extract.single.Layout)
+  := do
+  if location >= leaves
+  then ok none
+  else
+    let o ← proofelementNodesInst.peaks nodes leaves
+    match o with
+    | none => ok none
+    | some peaks =>
+      let i := alloc.vec.Vec.len peaks
+      if i > 64#usize
+      then ok none
+      else
+        let s := alloc.vec.Vec.deref peaks
+        let b ← merkle.proof.range.valid_peaks s 0#usize 0#u64 leaves
+        if b
+        then
+          let s1 := alloc.vec.Vec.deref peaks
+          let b1 ← proofelementNodesInst.backward nodes
+          let i1 ← location + 1#u64
+          let o1 ← merkle.proof.range.range_layout s1 inactive b1 location i1
+          match o1 with
+          | none => ok none
+          | some layout =>
+            let leading ←
+              if layout.folded > 0#usize
+              then ok 1#usize
+              else ok 0#usize
+            let i2 := alloc.vec.Vec.len peaks
+            let after ← i2 - layout.last
+            let trailing ←
+              if layout.listed_after < after
+              then ok 1#usize
+              else ok 0#usize
+            let peak ←
+              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                merkle.proof.element.Peak) peaks layout.first
+            let i3 ← leading + layout.first
+            let i4 ← i3 - layout.folded
+            let i5 ← layout.listed_after + trailing
+            let i6 ← merkle.proof.range.to_fold layout.folded inactive
+            ok (some
+              {
+                before := i4,
+                after := i5,
+                position := peak.position,
+                height := peak.height,
+                start := peak.start,
+                to_fold := i6
+              })
+        else ok none
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::root_folded]:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 189:0-212:1 -/
+def merkle.formal.environment.extract.single.root_folded
+  {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
+  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (leaves : Std.U64)
+  (inactive : Std.Usize) (location : Std.U64) (element : Slice Std.U8)
+  (digests : Slice Clause0_Digest) :
+  RustM (core.result.Result Clause0_Digest merkle.proof.element.Error)
+  := do
+  if location >= leaves
+  then ok (core.result.Result.Err merkle.proof.element.Error.Outside)
+  else
+    let o ←
+      merkle.formal.environment.extract.single.single_layout
+        proofelementNodesInst nodes leaves inactive location
+    match o with
+    | none =>
+      ok (core.result.Result.Err merkle.proof.element.Error.InvalidSize)
+    | some layout =>
+      let r ←
+        merkle.formal.environment.extract.single.opened_peaks
+          proofelementNodesInst nodes layout location element digests
+      match r with
+      | core.result.Result.Ok peaks =>
+        let s := alloc.vec.Vec.deref peaks
+        let o1 ←
+          merkle.proof.element.fold_peaks proofelementNodesInst nodes
+            layout.to_fold s
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err merkle.proof.element.Error.InvalidProof)
+        | some folded => ok (core.result.Result.Ok folded)
+      | core.result.Result.Err error => ok (core.result.Result.Err error)
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::root_digest]:
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 217:0-229:1 -/
+def merkle.formal.environment.extract.single.root_digest
+  {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
+  merkle.proof.element.Nodes N Clause0_Digest) (nodes : N) (leaves : Std.U64)
+  (inactive : Std.Usize) (location : Std.U64) (element : Slice Std.U8)
+  (digests : Slice Clause0_Digest) :
+  RustM (core.result.Result Clause0_Digest merkle.proof.element.Error)
+  := do
+  let r ←
+    merkle.formal.environment.extract.single.root_folded proofelementNodesInst
+      nodes leaves inactive location element digests
+  match r with
+  | core.result.Result.Ok folded =>
+    let t ← proofelementNodesInst.commit nodes leaves inactive folded
+    ok (core.result.Result.Ok t)
+  | core.result.Result.Err _ => ok r
+
 /-- [commonware_storage::merkle::formal::environment::extract::extract_root]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 185:0-223:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 189:0-227:1 -/
 def merkle.formal.environment.extract.extract_root
   {N : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest)
@@ -2850,7 +2859,7 @@ def merkle.formal.environment.extract.extract_root
         | some digests =>
           let s := alloc.vec.Vec.deref digests
           let r ←
-            merkle.proof.element.root_digest
+            merkle.formal.environment.extract.single.root_digest
               (merkle.formal.environment.extract.Pair.Insts.Commonware_storageMerkleProofElementNodesBoth
               proofelementNodesInst coreconvertAsRefClause0_DigestSliceU8Inst)
               { nodes, b } na ia la a s
@@ -2861,13 +2870,13 @@ def merkle.formal.environment.extract.extract_root
           | core.result.Result.Err _ => ok none
     else
       let r ←
-        merkle.proof.element.root_folded proofelementNodesInst nodes na ia la a
-          da
+        merkle.formal.environment.extract.single.root_folded
+          proofelementNodesInst nodes na ia la a da
       match r with
       | core.result.Result.Ok folded =>
         let r1 ←
-          merkle.proof.element.root_folded proofelementNodesInst nodes nb ib lb
-            b db
+          merkle.formal.environment.extract.single.root_folded
+            proofelementNodesInst nodes nb ib lb b db
         match r1 with
         | core.result.Result.Ok folded1 =>
           ok (some (merkle.formal.claims.terms.Collision.Commit na ia folded nb
@@ -2876,13 +2885,13 @@ def merkle.formal.environment.extract.extract_root
       | core.result.Result.Err _ => ok none
   else
     let r ←
-      merkle.proof.element.root_folded proofelementNodesInst nodes na ia la a
-        da
+      merkle.formal.environment.extract.single.root_folded
+        proofelementNodesInst nodes na ia la a da
     match r with
     | core.result.Result.Ok folded =>
       let r1 ←
-        merkle.proof.element.root_folded proofelementNodesInst nodes nb ib lb b
-          db
+        merkle.formal.environment.extract.single.root_folded
+          proofelementNodesInst nodes nb ib lb b db
       match r1 with
       | core.result.Result.Ok folded1 =>
         ok (some (merkle.formal.claims.terms.Collision.Commit na ia folded nb
@@ -2891,7 +2900,7 @@ def merkle.formal.environment.extract.extract_root
     | core.result.Result.Err _ => ok none
 
 /-- [commonware_storage::merkle::formal::environment::extract::extract_range]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 462:0-490:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 466:0-494:1 -/
 def merkle.formal.environment.extract.extract_range
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -4424,7 +4433,7 @@ def merkle.proof.Proof.verify_multi_inclusion
         coreconvertAsRefESliceU8Inst) o1 root
 
 /-- [commonware_storage::merkle::formal::environment::extract::open_multi]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 497:0-570:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 501:0-574:1 -/
 def merkle.formal.environment.extract.open_multi
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -4511,7 +4520,7 @@ def merkle.formal.environment.extract.open_multi
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::extract::single_of_multi]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 577:0-635:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 581:0-639:1 -/
 def merkle.formal.environment.extract.single_of_multi
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -4631,7 +4640,7 @@ def merkle.formal.environment.extract.single_of_multi
             else ok none
 
 /-- [commonware_storage::merkle::formal::environment::extract::extract_multi]:
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 642:0-666:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 646:0-670:1 -/
 def merkle.formal.environment.extract.extract_multi
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :

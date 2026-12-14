@@ -25,7 +25,7 @@ only with the `fuzzing` feature. Each follows the layout of
 | [`merkle/formal/claims/terms.rs`](../../storage/src/merkle/formal/claims/terms.rs) | Strict order (`descends`), the hypotheses of `verify_range_binding` (`merkle_preconditions`), what a collision is (`Collision`, `is_collision`) and which leaves a claim selects (`selects`). Byte equality (`bytes_eq`, `same`) is the shared [`formal_hash`](../../cryptography/src/formal/environment.rs). | All of it. |
 | [`merkle/formal/attacker.rs`](../../storage/src/merkle/formal/attacker.rs) | What the adversary sends: range and multi-proofs as production's verifiers take them (`RangeInclusion`, `MultiInclusion`). | All of it. |
 | [`merkle/formal/environment/model.rs`](../../storage/src/merkle/formal/environment/model.rs) | The order by position (`sort_nodes`) of the nodes that production's `range_root` collects from all the leaves. `multi_completeness` is stated over it. | All of it. |
-| [`merkle/formal/environment/extract.rs`](../../storage/src/merkle/formal/environment/extract.rs) | The searches that find the collisions the claims report. Where two proofs take the same steps, production's own code runs both at once over `Pair`, whose hash operations record the collision. | None: a claim returns `true` only if `is_collision` accepts what they find. |
+| [`merkle/formal/environment/extract.rs`](../../storage/src/merkle/formal/environment/extract.rs) | The searches that find the collisions the claims report. Where two proofs take the same steps, production's own code runs both at once over `Pair`, whose hash operations record the collision; two proofs of one element run the single-element reconstruction of `extract/single.rs` (`root_digest`), which production does not run. | None: a claim returns `true` only if `is_collision` accepts what they find. |
 | [`merkle/formal/fuzz.rs`](../../storage/src/merkle/formal/fuzz.rs) | `Claim` and `check`, which run any Merkle claim on production's structures and verifiers; builders of claim inputs from production's proofs and honest structures (`range_claims`, `multi_binding_claims`, `multi_completeness_claim`); `multi_completeness_applies`; and the comparisons `check_range_verifier` and `check_multi_verifier`. Not extracted. | As tests. |
 | [`merkle/formal/tests.rs`](../../storage/src/merkle/formal/tests.rs) | Tests that run `multi_completeness` on production's MMR and MMB, and `verifiers_agree`, which runs the comparisons and the claims about the verifiers on honest and altered proofs of both. | As tests. |
 | [`qmdb/formal/claims.rs`](../../storage/src/qmdb/formal/claims.rs) | The keyless claims, each over one input, after a Merkle hasher for the binding claims. | All of it. |
@@ -128,8 +128,8 @@ A keyless database's root is the Merkle root over its encoded operations, hashed
 `verify_range_inclusion` on the variable encoding `frame.rs` writes, for every Merkle hasher,
 and combine the binding of the element and the size with the injectivity of the encoding. Their
 proofs read a one-element range proof that `range_root` accepts as the single-element proof of
-`root_digest` (`range_root_one` in `Single.lean`), whose search `extract_root` finds the
-collision. Both proofs are the adversary's, including the sizes they
+`root_digest` of `extract/single.rs` (`range_root_one` in `Single.lean`), whose search
+`extract_root` finds the collision. Both proofs are the adversary's, including the sizes they
 claim. For proofs of the last commit at different locations, `extract_root` finds the
 collision in the root's commitment to the size.
 

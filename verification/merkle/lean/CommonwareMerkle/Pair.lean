@@ -223,8 +223,8 @@ theorem pair_backwardF : backwardF (pairLaw law b) = backwardF law := by
 theorem pair_layoutF (n : Std.U64) (i : Std.Usize) (l : Std.U64) :
     layoutF (pairLaw law b) n i l = layoutF law n i l := by
   have h1 := single_layout_eq (pairLaw law b) n i l
-  have e : range.single_layout (PairNodes H A) (⟨nodes, b⟩ : Pair N) n i l =
-      range.single_layout H nodes n i l := rfl
+  have e : environment.extract.single.single_layout (PairNodes H A) (⟨nodes, b⟩ : Pair N) n i l =
+      environment.extract.single.single_layout H nodes n i l := rfl
   rw [e, single_layout_eq law] at h1
   rw [ok.injEq] at h1
   exact h1.symm
@@ -592,12 +592,12 @@ theorem reconN_reads (e : Slice Std.U8) (s : List D) :
       · cases h
 
 omit law in
-theorem peakListN_map {α β : Type _} (f : α → β) (l : element.Layout) (digests : List α)
+theorem peakListN_map {α β : Type _} (f : α → β) (l : environment.extract.single.Layout) (digests : List α)
     (peak : α) : (peakListN l digests peak).map f = peakListN l (digests.map f) (f peak) := by
   simp [peakListN, List.map_take, List.map_drop]
 
 omit law in
-theorem peakListN_mem {α : Type _} (l : element.Layout) (digests : List α) (peak x : α)
+theorem peakListN_mem {α : Type _} (l : environment.extract.single.Layout) (digests : List α) (peak x : α)
     (h : x ∈ peakListN l digests peak) : x = peak ∨ x ∈ digests := by
   simp only [peakListN, List.mem_append, List.mem_cons] at h
   rcases h with h | h | h
@@ -700,7 +700,7 @@ include law
 @[step] theorem pair_reconstruct.spec (b : Slice Std.U8) (p : Std.U64) (height : Std.U32)
     (offset : Std.U64) (e : Slice Std.U8) (s : Slice (Both D)) (cursor : Std.Usize)
     (bound : height.val < 64) (offb : offset.val < 2 ^ height.val) :
-    element.reconstruct (PairNodes H A) (⟨nodes, b⟩ : Pair N) p height offset e s cursor ⦃ r =>
+    environment.extract.single.reconstruct (PairNodes H A) (⟨nodes, b⟩ : Pair N) p height offset e s cursor ⦃ r =>
       r.map (fun x => (x.1, x.2.val)) =
         reconN (pairLaw law b) e s.val p height.val offset.val cursor.val ⦄ :=
   reconstruct.spec (pairLaw law b) p height offset e s cursor bound offb
@@ -716,7 +716,7 @@ include law
 @[step] theorem pair_root_digest.spec (b : Slice Std.U8) (n : Std.U64) (i : Std.Usize)
     (location : Std.U64) (e : Slice Std.U8) (digests : Slice (Both D))
     (room : digests.length < Usize.max) :
-    element.root_digest (PairNodes H A) (⟨nodes, b⟩ : Pair N) n i location e digests ⦃ r =>
+    environment.extract.single.root_digest (PairNodes H A) (⟨nodes, b⟩ : Pair N) n i location e digests ⦃ r =>
       ∀ root, r = .Ok root ↔
         (location.val < n.val ∧ Accepts (pairLaw law b) n i location e digests root) ⦄ :=
   root_digest_iff (pairLaw law b) n i location e digests room
@@ -790,10 +790,10 @@ are accepted with roots of the same bytes. -/
         have := (r_post R).mpr ⟨hla, hacc⟩
         simp_all
   · have key : (do
-        let r ← element.root_folded H nodes na ia la a da
+        let r ← environment.extract.single.root_folded H nodes na ia la a da
         match r with
         | core.result.Result.Ok folded =>
-          let r1 ← element.root_folded H nodes nb ib lb b db
+          let r1 ← environment.extract.single.root_folded H nodes nb ib lb b db
           match r1 with
           | core.result.Result.Ok folded1 =>
             ok (some (Collision.Commit na ia folded nb ib folded1))

@@ -15,7 +15,7 @@
     clippy::implicit_saturating_sub
 )]
 
-use super::element::{Error, Layout, Nodes, Peak, fold_peaks};
+use super::element::{Error, Nodes, Peak, fold_peaks};
 use alloc::vec::Vec;
 
 /// Where the digests of a range proof go, given the structure's peaks.
@@ -315,46 +315,6 @@ pub(crate) fn valid_peaks(peaks: &[Peak], k: usize, expected: u64, leaves: u64) 
         return false;
     }
     valid_peaks(peaks, k + 1, expected + width, leaves)
-}
-
-/// The layout of a range proof of the one location `location`, as a single-element proof reads
-/// it, in a structure with `leaves` leaves of which the proof commits `inactive` peaks as
-/// inactive: the peak list before and after the opened peak, which [`range_list`] lists from
-/// the same digests, and the entries to fold first. Returns `None` where [`range_list`] rejects
-/// the geometry.
-#[cfg_attr(not(feature = "fuzzing"), allow(dead_code))]
-pub(crate) fn single_layout<N: Nodes>(
-    nodes: &N,
-    leaves: u64,
-    inactive: usize,
-    location: u64,
-) -> Option<Layout> {
-    if location >= leaves {
-        return None;
-    }
-    let peaks = match nodes.peaks(leaves) {
-        Some(peaks) => peaks,
-        None => return None,
-    };
-    if peaks.len() > 64 || !valid_peaks(&peaks, 0, 0, leaves) {
-        return None;
-    }
-    let layout = match range_layout(&peaks, inactive, nodes.backward(), location, location + 1) {
-        Some(layout) => layout,
-        None => return None,
-    };
-    let leading = if layout.folded > 0 { 1 } else { 0 };
-    let after = peaks.len() - layout.last;
-    let trailing = if layout.listed_after < after { 1 } else { 0 };
-    let peak = &peaks[layout.first];
-    Some(Layout {
-        before: leading + layout.first - layout.folded,
-        after: layout.listed_after + trailing,
-        position: peak.position,
-        height: peak.height,
-        start: peak.start,
-        to_fold: to_fold(layout.folded, inactive),
-    })
 }
 
 /// The peak list that a range proof gives for `elements` at the `count` locations from `start`,

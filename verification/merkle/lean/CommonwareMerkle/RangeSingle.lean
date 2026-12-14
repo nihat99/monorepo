@@ -199,7 +199,7 @@ theorem single_layout_of (n : Std.U64) (i : Std.Usize) (location : Std.U64)
     have hk' : kk < pk.val.length := hk
     simp only [afterN]; split_ifs <;> omega
   clear hlla
-  have key : range.single_layout H nodes n i location ⦃ o => ∃ l, o = some l ∧
+  have key : environment.extract.single.single_layout H nodes n i location ⦃ o => ∃ l, o = some l ∧
       l.to_fold.val = foldCountN (cutN (backwardF law) i.val kk) i.val ∧
       l.before.val = leadN (cutN (backwardF law) i.val kk) +
         (kk - cutN (backwardF law) i.val kk) ∧
@@ -207,7 +207,7 @@ theorem single_layout_of (n : Std.U64) (i : Std.Usize) (location : Std.U64)
         trailN (kk + 1 + afterN (backwardF law) i.val kk pk.length) pk.length ∧
       l.position = pk.val[kk].position ∧ l.height = pk.val[kk].height ∧
       l.start = pk.val[kk].start ⦄ := by
-    unfold range.single_layout
+    unfold environment.extract.single.single_layout
     simp only [hnn, ↓reduceIte, e1, e2, e3, e4, e5, hlen, bind_tc_ok, Std.bind_tc_eq, Std.bind_ok]
     all_goals try (split <;> step*)
     all_goals try (split <;> step*)
@@ -228,7 +228,7 @@ theorem single_layout_of (n : Std.U64) (i : Std.Usize) (location : Std.U64)
 /-- The digests of a re-cut peak list without the opened peak, followed by an opening of that
 peak, are a single-element proof that folds as the list does. -/
 theorem single_accepts (n : Std.U64) (i : Std.Usize) (location : Std.U64)
-    (lay : element.Layout) (hlay : layoutF law n i location = some lay)
+    (lay : environment.extract.single.Layout) (hlay : layoutF law n i location = some lay)
     (c a len kk : Nat) (out : List D) (f d : D)
     (hbef : lay.before.val = leadN c + (kk - c))
     (haft : lay.after.val = a + trailN (kk + 1 + a) len)

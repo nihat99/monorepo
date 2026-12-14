@@ -4,7 +4,7 @@ public import CommonwareMerkle.Range
 
 /-! # What `root_folded` and `root_digest` accept
 
-Production's `single_layout` returns, so it is a function `layoutF` of the size and the location;
+`single_layout` returns, so it is a function `layoutF` of the size and the location;
 `root_folded` accepts exactly the proofs that `Folds` describes and `root_digest` those that
 `Accepts` describes. Checked; nothing here is trusted.
 -/
@@ -32,9 +32,9 @@ variable (law : Lawful H A nodes)
 include law in
 /-- `single_layout` returns. -/
 theorem single_layout_ok (n : Std.U64) (i : Std.Usize) (l : Std.U64) :
-    ∃ o, range.single_layout H nodes n i l = ok o := by
-  have key : range.single_layout H nodes n i l ⦃ _ => True ⦄ := by
-    unfold range.single_layout
+    ∃ o, environment.extract.single.single_layout H nodes n i l = ok o := by
+  have key : environment.extract.single.single_layout H nodes n i l ⦃ _ => True ⦄ := by
+    unfold environment.extract.single.single_layout
     step*
     obtain ⟨hfl, hle, hin, hb, hne, hmid, hend, hfold, hlist⟩ := o1_post layout ‹_›
     have hlen : peaks.deref.length = peaks.length := by simp [alloc.vec.Vec.deref, Slice.length]
@@ -55,22 +55,22 @@ theorem single_layout_ok (n : Std.U64) (i : Std.Usize) (l : Std.U64) :
   exact ⟨o, ho⟩
 
 /-- `single_layout` as a pure function. -/
-noncomputable def layoutF (n : Std.U64) (i : Std.Usize) (l : Std.U64) : Option element.Layout :=
+noncomputable def layoutF (n : Std.U64) (i : Std.Usize) (l : Std.U64) : Option environment.extract.single.Layout :=
   Classical.choose (single_layout_ok law n i l)
 
 theorem single_layout_eq (n : Std.U64) (i : Std.Usize) (l : Std.U64) :
-    range.single_layout H nodes n i l = ok (layoutF law n i l) :=
+    environment.extract.single.single_layout H nodes n i l = ok (layoutF law n i l) :=
   Classical.choose_spec (single_layout_ok law n i l)
 
-theorem layoutF_of {n : Std.U64} {i : Std.Usize} {l : Std.U64} {o : Option element.Layout}
-    (h : range.single_layout H nodes n i l = ok o) : layoutF law n i l = o := by
+theorem layoutF_of {n : Std.U64} {i : Std.Usize} {l : Std.U64} {o : Option environment.extract.single.Layout}
+    (h : environment.extract.single.single_layout H nodes n i l = ok o) : layoutF law n i l = o := by
   have := (single_layout_eq law n i l).symm.trans h
   rw [ok.injEq] at this
   exact this
 
 include law in
 @[step] theorem single_layout.spec (n : Std.U64) (i : Std.Usize) (l : Std.U64) :
-    range.single_layout H nodes n i l ⦃ o => o = layoutF law n i l ⦄ := by
+    environment.extract.single.single_layout H nodes n i l ⦃ o => o = layoutF law n i l ⦄ := by
   rw [single_layout_eq law]; simp
 
 end Layout
@@ -117,14 +117,14 @@ theorem folds_unique {n : Std.U64} {i : Std.Usize} {location : Std.U64} {e : Sli
 
 include law
 
-/-- Production's `root_folded` accepts exactly a location below the leaf count whose proof
+/-- `root_folded` accepts exactly a location below the leaf count whose proof
 `Folds`. -/
 @[step] theorem root_folded.spec (n : Std.U64) (i : Std.Usize) (location : Std.U64)
     (e : Slice Std.U8) (digests : Slice D) (room : digests.length < Usize.max) :
-    element.root_folded H nodes n i location e digests ⦃ r =>
+    environment.extract.single.root_folded H nodes n i location e digests ⦃ r =>
       ∀ folded, r = .Ok folded ↔
         (location.val < n.val ∧ Folds law n i location e digests folded) ⦄ := by
-  unfold element.root_folded
+  unfold environment.extract.single.root_folded
   step*
   all_goals intro folded'
   · simp only [reduceCtorEq, false_iff, not_and]
@@ -160,14 +160,14 @@ include law
     cases hl
     exact r_post peak' op
 
-/-- Production's `root_digest` accepts exactly a location below the leaf count whose proof
+/-- `root_digest` accepts exactly a location below the leaf count whose proof
 `Accepts` describes. -/
 theorem root_digest_iff (n : Std.U64) (i : Std.Usize) (location : Std.U64)
     (e : Slice Std.U8) (digests : Slice D) (room : digests.length < Usize.max) :
-    element.root_digest H nodes n i location e digests ⦃ r =>
+    environment.extract.single.root_digest H nodes n i location e digests ⦃ r =>
       ∀ root, r = .Ok root ↔
         (location.val < n.val ∧ Accepts law n i location e digests root) ⦄ := by
-  unfold element.root_digest
+  unfold environment.extract.single.root_digest
   step*
   all_goals intro root
   · simp only [core.result.Result.Ok.injEq, accepts_iff]
@@ -182,11 +182,11 @@ theorem root_digest_iff (n : Std.U64) (i : Std.Usize) (location : Std.U64)
     have := (r_post g).mpr ⟨hlt, hg⟩
     simp_all
 
-/-- Production's `root_digest` accepts only a location below the leaf count, and only as
+/-- `root_digest` accepts only a location below the leaf count, and only as
 `Accepts` describes. -/
 @[step] theorem root_digest.spec (n : Std.U64) (i : Std.Usize) (location : Std.U64)
     (e : Slice Std.U8) (digests : Slice D) (room : digests.length < Usize.max) :
-    element.root_digest H nodes n i location e digests ⦃ r =>
+    environment.extract.single.root_digest H nodes n i location e digests ⦃ r =>
       ∀ root, r = .Ok root → location.val < n.val ∧ Accepts law n i location e digests root ⦄ := by
   obtain ⟨r, hr, hp⟩ := spec_exists (root_digest_iff law n i location e digests room)
   rw [hr]
@@ -198,7 +198,7 @@ section Extract
 
 variable (law : Lawful H A nodes)
 
-theorem opens_unique {l : element.Layout} {location : Std.U64} {e : Slice Std.U8}
+theorem opens_unique {l : environment.extract.single.Layout} {location : Std.U64} {e : Slice Std.U8}
     {digests : Slice D} {p q : D} (hp : Opens law l location e digests p)
     (hq : Opens law l location e digests q) : p = q := by
   have := hp.2.2.2.2.symm.trans hq.2.2.2.2

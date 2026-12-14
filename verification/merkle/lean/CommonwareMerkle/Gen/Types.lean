@@ -465,14 +465,14 @@ inductive merkle.formal.claims.terms.Collision (D : Type _) where
   merkle.formal.claims.terms.Collision D
 
 /-- [commonware_storage::merkle::proof::element::Peak]
-    Source: 'storage/src/merkle/proof/element.rs', lines 55:0-62:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 46:0-53:1 -/
 structure merkle.proof.element.Peak where
   position : Std.U64
   height : Std.U32
   start : Std.U64
 
 /-- Trait declaration: [commonware_storage::merkle::proof::element::Nodes]
-    Source: 'storage/src/merkle/proof/element.rs', lines 23:0-51:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 14:0-42:1 -/
 structure merkle.proof.element.Nodes (Self : Type _) (Self_Digest : Type _)
   where
   coremarkerCopyInst : core.marker.Copy Self_Digest
@@ -588,7 +588,7 @@ inductive merkle.proof.ReconstructionError where
 | InvalidSize : merkle.proof.ReconstructionError
 
 /-- [commonware_storage::merkle::proof::element::Error]
-    Source: 'storage/src/merkle/proof/element.rs', lines 86:0-99:1 -/
+    Source: 'storage/src/merkle/proof/element.rs', lines 57:0-70:1 -/
 @[discriminant isize]
 inductive merkle.proof.element.Error where
 | Outside : merkle.proof.element.Error
@@ -633,18 +633,8 @@ structure merkle.proof.range.RangeLayout where
   folded : Std.Usize
   listed_after : Std.Usize
 
-/-- [commonware_storage::merkle::proof::element::Layout]
-    Source: 'storage/src/merkle/proof/element.rs', lines 69:0-82:1 -/
-structure merkle.proof.element.Layout where
-  before : Std.Usize
-  after : Std.Usize
-  position : Std.U64
-  height : Std.U32
-  start : Std.U64
-  to_fold : Std.Usize
-
 /-- [commonware_storage::merkle::formal::environment::extract::Found]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 40:0-45:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 44:0-49:1 -/
 @[discriminant isize]
 inductive merkle.formal.environment.extract.Found (D : Type _) where
 | Nothing : merkle.formal.environment.extract.Found D
@@ -653,17 +643,27 @@ inductive merkle.formal.environment.extract.Found (D : Type _) where
   merkle.formal.environment.extract.Found D
 
 /-- [commonware_storage::merkle::formal::environment::extract::Both]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 51:0-58:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 55:0-62:1 -/
 structure merkle.formal.environment.extract.Both (D : Type _) where
   a : D
   b : D
   found : merkle.formal.environment.extract.Found D
 
 /-- [commonware_storage::merkle::formal::environment::extract::Pair]
-    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 64:0-69:1 -/
+    Source: 'storage/src/merkle/formal/environment/extract.rs', lines 68:0-73:1 -/
 structure merkle.formal.environment.extract.Pair (N : Type _) where
   nodes : N
   b : Slice Std.U8
+
+/-- [commonware_storage::merkle::formal::environment::extract::single::Layout]
+    Source: 'storage/src/merkle/formal/environment/extract/single.rs', lines 21:0-34:1 -/
+structure merkle.formal.environment.extract.single.Layout where
+  before : Std.Usize
+  after : Std.Usize
+  position : Std.U64
+  height : Std.U32
+  start : Std.U64
+  to_fold : Std.Usize
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions::{closure#1}]
     Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/

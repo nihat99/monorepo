@@ -4,8 +4,8 @@ public import CommonwareMerkle.Binding
 
 /-! # Two accepted single-element proofs of different elements give a collision
 
-Models of production's peak bagging (`fold_from`, `bag_back`, `fold_peaks`, `peak_list`,
-`opened_peaks`). Checked; nothing here is trusted.
+Models of production's peak bagging (`fold_from`, `bag_back`, `fold_peaks`) and of the
+single-element peak list of `extract/single.rs` (`peak_list`, `opened_peaks`). Checked; nothing here is trusted.
 -/
 
 set_option linter.unusedSimpArgs false
@@ -115,9 +115,9 @@ section PeakList
 @[step] theorem peak_list_loop0.spec (digests : Slice D) (before : Std.Usize)
     (peaks : alloc.vec.Vec D) (i : Std.Usize) (le : i.val ≤ before.val)
     (fits : before.val ≤ digests.length) (sofar : peaks.val = digests.val.take i.val) :
-    element.peak_list_loop0 digests before peaks i ⦃ r =>
+    environment.extract.single.peak_list_loop0 digests before peaks i ⦃ r =>
       r.1.val = digests.val.take before.val ∧ r.2.val = before.val ⦄ := by
-  unfold element.peak_list_loop0
+  unfold environment.extract.single.peak_list_loop0
   step*
   have lt : i.val < digests.val.length := by scalar_tac
   rw [peaks1_post, sofar, i1_post, List.take_add_one, List.getElem?_eq_getElem lt, t_post]
@@ -132,9 +132,9 @@ decreasing_by all_goals scalar_decr_tac
     (room : digests.length < Usize.max) (len : peaks.val.length = i.val + 1)
     (sofar : peaks.val.drop (before.val + 1) =
       (digests.val.drop before.val).take (i.val - before.val)) :
-    element.peak_list_loop1 digests before after peaks i ⦃ r =>
+    environment.extract.single.peak_list_loop1 digests before after peaks i ⦃ r =>
       r.val = peaks.val.take (before.val + 1) ++ (digests.val.drop before.val).take after.val ⦄ := by
-  unfold element.peak_list_loop1
+  unfold environment.extract.single.peak_list_loop1
   step*
   · simp [peaks1_post, len, i2_post]
   · have lt : i.val < digests.val.length := by scalar_tac
@@ -154,10 +154,10 @@ decreasing_by all_goals scalar_decr_tac
 @[step] theorem peak_list.spec (C : core.marker.Copy D) (digests : Slice D)
     (before after : Std.Usize) (peak : D) (fits : before.val + after.val ≤ digests.length)
     (room : digests.length < Usize.max) :
-    element.peak_list C digests before after peak ⦃ r =>
+    environment.extract.single.peak_list C digests before after peak ⦃ r =>
       r.val = digests.val.take before.val ++ peak ::
         (digests.val.drop before.val).take after.val ⦄ := by
-  unfold element.peak_list
+  unfold environment.extract.single.peak_list
   step*
   all_goals have lenb : (List.take before.val digests.val).length = before.val :=
     List.length_take_of_le (by scalar_tac)
@@ -175,12 +175,12 @@ variable (law : Lawful H A nodes)
 
 /-- The peak list of a layout, with `peak` between the first `before` digests and the next
 `after`. -/
-def peakListN (l : element.Layout) (digests : List D) (peak : D) : List D :=
+def peakListN (l : environment.extract.single.Layout) (digests : List D) (peak : D) : List D :=
   digests.take l.before.val ++ peak :: (digests.drop l.before.val).take l.after.val
 
 /-- With layout `l`, `e` at `location` and the proof's `digests` rebuild the opened peak as
 `peak`, reading every digest after the peak list. -/
-def Opens (l : element.Layout) (location : Std.U64) (e : Slice Std.U8) (digests : Slice D)
+def Opens (l : environment.extract.single.Layout) (location : Std.U64) (e : Slice Std.U8) (digests : Slice D)
     (peak : D) : Prop :=
   l.height.val < 64 ∧ l.start.val ≤ location.val ∧
     location.val - l.start.val < 2 ^ l.height.val ∧
@@ -191,14 +191,14 @@ def Opens (l : element.Layout) (location : Std.U64) (e : Slice Std.U8) (digests 
 include law
 
 /-- `opened_peaks` returns the peak list exactly when the opening `Opens` a peak. -/
-@[step] theorem opened_peaks.spec (layout : element.Layout) (location : Std.U64)
+@[step] theorem opened_peaks.spec (layout : environment.extract.single.Layout) (location : Std.U64)
     (e : Slice Std.U8) (digests : Slice D) (room : digests.length < Usize.max) :
-    element.opened_peaks H nodes layout location e digests ⦃ r =>
+    environment.extract.single.opened_peaks H nodes layout location e digests ⦃ r =>
       match r with
       | .Ok peaks => ∃ peak, Opens law layout location e digests peak ∧
           peaks.val = peakListN layout digests.val peak
       | .Err _ => ∀ peak, ¬Opens law layout location e digests peak ⦄ := by
-  unfold element.opened_peaks
+  unfold environment.extract.single.opened_peaks
   step*
   all_goals first
     | (intro peak ⟨_, _, _, _, _⟩; scalar_tac)

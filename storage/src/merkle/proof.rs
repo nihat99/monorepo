@@ -561,7 +561,7 @@ impl<F: Family, D: Digest> Proof<F, D> {
     }
 }
 
-/// The reconstruction error for an error of `element.rs` or `range.rs`.
+/// The reconstruction error for an error of `range.rs`.
 const fn element_error(error: element::Error) -> ReconstructionError {
     match error {
         element::Error::InvalidSize => ReconstructionError::InvalidSize,
@@ -572,7 +572,7 @@ const fn element_error(error: element::Error) -> ReconstructionError {
     }
 }
 
-/// The nodes of family `F`, hashed by `H`, for the single-element reconstruction in `element.rs`.
+/// The nodes of family `F`, hashed by `H`, for the reconstructions of `range.rs` and `multi.rs`.
 pub(crate) struct FamilyNodes<'a, F: Family, H: Hasher<F>> {
     hasher: &'a H,
     family: PhantomData<F>,

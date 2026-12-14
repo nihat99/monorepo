@@ -5,8 +5,8 @@ public import CommonwareVerification.Slice
 
 /-! # What the extracted functions compute
 
-Specs of the extracted Rust: `element.reconstruct` computes `reconN`, and the honest digest
-of a subtree is `treeN`.
+Specs of the extracted Rust: `reconstruct` of `extract/single.rs` computes `reconN`, and the
+honest digest of a subtree is `treeN`.
 Everything here is checked; nothing is trusted.
 -/
 
@@ -183,7 +183,7 @@ omit law in
   obtain ⟨z, e, v⟩ := one_shl_eq h bound
   rw [e]; simpa using v
 
-/-! ## Pure models of the honest digest and `element.reconstruct` -/
+/-! ## Pure models of the honest digest and `environment.extract.single.reconstruct` -/
 
 /-- `children` at a height given as a natural number. -/
 noncomputable def childrenN (p : Std.U64) (n : Nat) : Std.U64 × Std.U64 :=
@@ -202,7 +202,7 @@ noncomputable def treeN (el : Nat → Slice Std.U8) : Std.U64 → Nat → Nat �
     nodeF law p (treeN el (childrenN law p (n + 1)).1 n f)
       (treeN el (childrenN law p (n + 1)).2 n (f + 2 ^ n))
 
-/-- What `element.reconstruct` computes, with the cursor as a natural number. -/
+/-- What `environment.extract.single.reconstruct` computes, with the cursor as a natural number. -/
 noncomputable def reconN (e : Slice Std.U8) (s : List D) :
     Std.U64 → Nat → Nat → Nat → Option (D × Nat)
   | p, 0, _, c => some (leafF law p e, c)
@@ -219,13 +219,13 @@ noncomputable def reconN (e : Slice Std.U8) (s : List D) :
 
 /-! ## The extracted functions compute their models -/
 
-/-- Production's `element.reconstruct` computes `reconN`, on every input. -/
+/-- `environment.extract.single.reconstruct` computes `reconN`, on every input. -/
 @[step] theorem reconstruct.spec (p : Std.U64) (height : Std.U32) (offset : Std.U64)
     (e : Slice Std.U8) (s : Slice D) (cursor : Std.Usize) (bound : height.val < 64)
     (offb : offset.val < 2 ^ height.val) :
-    element.reconstruct H nodes p height offset e s cursor ⦃ r =>
+    environment.extract.single.reconstruct H nodes p height offset e s cursor ⦃ r =>
       r.map (fun x => (x.1, x.2.val)) = reconN law e s.val p height.val offset.val cursor.val ⦄ := by
-  unfold element.reconstruct
+  unfold environment.extract.single.reconstruct
   step*
   all_goals first
     | (have := pow_halves ‹1 ≤ _› ‹_ = _ - 1›; scalar_tac)

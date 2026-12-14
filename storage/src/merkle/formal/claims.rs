@@ -42,7 +42,7 @@ use terms::{descends, is_collision, merkle_preconditions, selects};
 /// a `range_root` that did not tie each element to its position would break it; so would a
 /// verifier that skipped `range_root`, passed it other arguments than the leaf count, inactive
 /// peaks, start and elements the caller gave, or ignored its error.
-/// Depends 40% on trusted code (statement 10%, assumptions 0%, plumbing 30%) of 1297 lines.
+/// Depends 53% on trusted code (statement 11%, assumptions 0%, plumbing 42%) of 1297 lines.
 pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::VerifyRangeBinding<F, H::Digest, E>,
@@ -141,7 +141,7 @@ pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// `verify_multi_inclusion`. A `multi_root` that did not tie each element to its location would
 /// break it, and so would a verifier that skipped `multi_root` or passed it other elements, leaf
 /// count or inactive peaks than the caller gave.
-/// Depends 35% on trusted code (statement 9%, assumptions 0%, plumbing 26%) of 1205 lines.
+/// Depends 48% on trusted code (statement 9%, assumptions 0%, plumbing 39%) of 1205 lines.
 pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::VerifyMultiBinding<F, H::Digest, E>,
