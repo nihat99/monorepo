@@ -7,8 +7,10 @@ checks against the commitment, over the trait `Backend` (an erasure code, a shar
 commitment). [`reed_solomon.rs`](../../coding/src/reed_solomon.rs) instantiates it with
 `commonware_cryptography::reed_solomon` striped across the caller's `Strategy`, the scheme's hasher
 `H` and `commonware_storage::bmt`, and keeps every public type and signature. The claims run
-`rules.rs`, which this crate compiles unchanged and which has no imports. The method is that of
-[`verification`](../README.md).
+`rules.rs`, which this crate compiles unchanged and which has no imports. No claim calls the public
+`Scheme` methods of `ReedSolomon` that run it: each claim names the methods it stands for (`Public
+entrypoint:` in its doc comment), and [what is not proved](#what-is-not-proved) says why they are
+not called. The method is that of [`verification`](../README.md).
 
 ## What an auditor reads
 
@@ -108,6 +110,7 @@ requiring the same result. `minifuzz_claims` runs `fuzz`.
 
 | Gap | Why |
 | --- | --- |
+| The public `Scheme` methods of `ReedSolomon<H>`: `encode`, `check`, `check_many` and `decode`. No claim calls them; each claim's doc comment names the ones it stands for (`Public entrypoint:`), and the claims run `rules.rs`, which those methods call with production's backend. | A claim through them would run production's fixed backend, so it could not range over every MDS code and commitment. That needs the codec and the BMT as abstract externals, which `-abstract-externals` supports only at closed generic arguments (production calls `bmt::Builder::<H>` and `verify_element_inclusion::<H>` at its own `H`), and an MDS premise on the abstract codec, which `#check_claims` does not assume (it assumes only that functions return): each claim would check it on the inputs its run hands the codec, and every proof would be redone on the new extraction. And they do not extract: Charon (c831a61c) and Aeneas (55360840) on `commonware-coding` from the four methods, with `striped` and `commonware_codec::Error` opaque, fail at `Strategy`, whose `spawn` returns `impl Future`, a generic associated type that `--preset=aeneas` rejects, so every `Strategy`-bounded function fails (the four methods, `Hasher::hash_across` and `hash_many`), and whose `Batches` and methods form a group of a type and a trait that Aeneas does not translate; at `decode`'s `impl Iterator<Item = &CheckedChunk<H>>` (an equality constraint on an associated type); at the closures of `Production::encode` and `recover`, which borrow output stripes mutably under `Strategy::try_run_batches`; and at `bytes::Bytes`. `striped` itself runs thread-local coders over the SIMD engines of `commonware_cryptography::reed_solomon`. The tests compare the claims' backend and decode with production's (above). |
 | That production's codec is the MDS code the table models. | The algebraic assumption above; proved separately for `cryptography::reed_solomon`, and tested here. |
 | Collision resistance of `H`, and completeness and binding of the BMT. | Not assumed: the claims name the collisions instead. A BMT target could discharge `root_collision` and `binding_broken` as collisions of `H`. |
 | `reed_solomon.rs`: striping, tiling, thread-local coders, `check_many`, the codec of `Chunk`. | Outside `rules.rs`; tested. `check_many` calls the same `check_metadata` and `check_digest`. |

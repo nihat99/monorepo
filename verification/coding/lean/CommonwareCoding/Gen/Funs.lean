@@ -1532,7 +1532,7 @@ def formal.claims.terms.rejects_before_slots
       else ok true
 
 /-- [commonware_verification_coding::formal::claims::encoded_shards_check]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 34:0-50:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 40:0-56:1 -/
 def formal.claims.encoded_shards_check
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -2460,7 +2460,7 @@ def formal.environment.harness.check_at
     (rules.Checked (Array Std.U8 32#usize) (alloc.vec.Vec Std.U8))) 0#usize
 
 /-- [commonware_verification_coding::formal::claims::encoded_shards_decode]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 59:0-83:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 73:0-97:1 -/
 def formal.claims.encoded_shards_decode
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -2586,7 +2586,7 @@ def formal.environment.harness.check_all
     (rules.Checked (Array Std.U8 32#usize) (alloc.vec.Vec Std.U8))) 0#usize
 
 /-- [commonware_verification_coding::formal::claims::decodes_agree]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 93:0-119:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 115:0-141:1 -/
 def formal.claims.decodes_agree
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -2681,7 +2681,7 @@ def formal.environment.harness.indices_of
     0#usize
 
 /-- [commonware_verification_coding::formal::claims::decoding_is_all_or_nothing]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 130:0-159:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 160:0-189:1 -/
 def formal.claims.decoding_is_all_or_nothing
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -2767,7 +2767,7 @@ def formal.claims.decoding_is_all_or_nothing
   else ok true
 
 /-- [commonware_verification_coding::formal::claims::decode_commits_canonically]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 168:0-191:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 206:0-229:1 -/
 def formal.claims.decode_commits_canonically
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -2903,7 +2903,7 @@ def formal.environment.harness.open_at
     (rules.Checked (Array Std.U8 32#usize) (alloc.vec.Vec Std.U8))) 0#usize
 
 /-- [commonware_verification_coding::formal::claims::forged_codeword_fails]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 202:0-226:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 248:0-272:1 -/
 def formal.claims.forged_codeword_fails
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -2961,7 +2961,7 @@ def formal.claims.forged_codeword_fails
   else ok true
 
 /-- [commonware_verification_coding::formal::claims::decode_rejects_other_commitments]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 238:0-260:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 291:0-313:1 -/
 def formal.claims.decode_rejects_other_commitments
   {B : Type _} {Clause0_Tree : Type _} {Clause0_Proof : Type _} {Clause0_Error
   : Type _}
@@ -3016,7 +3016,7 @@ def formal.claims.decode_rejects_other_commitments
   else ok true
 
 /-- [commonware_verification_coding::formal::claims::check_binds]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 269:0-298:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 329:0-358:1 -/
 def formal.claims.check_binds
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -3182,7 +3182,7 @@ def formal.environment.harness.swapped
   ok (deref_mut_back s1)
 
 /-- [commonware_verification_coding::formal::claims::decode_ignores_order]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 308:0-330:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 375:0-397:1 -/
 def formal.claims.decode_ignores_order
   {H : Type _} {C : Type _} {Clause1_Tree : Type _} {Clause1_Proof : Type _}
   (formal_hashHashHVecU8ArrayU832Inst : formal_hash.Hash H (alloc.vec.Vec
@@ -3260,7 +3260,7 @@ def formal.environment.harness.count_index
   formal.environment.harness.count_index_loop chunks index 0#usize 0#usize
 
 /-- [commonware_verification_coding::formal::claims::decode_rejects_duplicates]:
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 339:0-361:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims.rs', lines 413:0-435:1 -/
 def formal.claims.decode_rejects_duplicates
   {B : Type _} {Clause0_Tree : Type _} {Clause0_Proof : Type _} {Clause0_Error
   : Type _}
