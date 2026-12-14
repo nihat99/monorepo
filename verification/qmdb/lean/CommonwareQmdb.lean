@@ -11,21 +11,21 @@ proof of exactly that, using only Lean's standard axioms. The proofs it checks n
 
 /--
 info: checked the claims [walk_keeps_floor]
-of commonware_verification_qmdb.formal.claims
+of commonware_storage.qmdb.floor.formal.claims
 -/
 #guard_msgs in
-#check_claims commonware_verification_qmdb.formal.claims
+#check_claims commonware_storage.qmdb.floor.formal.claims
 
 /--
 info: checked the claims [chain_visits, insert_appends, update_replaces]
-of commonware_verification_qmdb.index_formal.claims
+of commonware_storage.index.formal.claims
 -/
 #guard_msgs in
-#check_claims commonware_verification_qmdb.index_formal.claims
+#check_claims commonware_storage.index.formal.claims
 
 /--
 info: checked the claims [exclusion_complete, exclusion_sound]
-of commonware_verification_qmdb.ordered.formal.claims
+of commonware_storage.qmdb.current.ordered.formal.claims
 -/
 #guard_msgs in
-#check_claims commonware_verification_qmdb.ordered.formal.claims
+#check_claims commonware_storage.qmdb.current.ordered.formal.claims

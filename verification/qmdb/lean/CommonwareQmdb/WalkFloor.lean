@@ -17,7 +17,7 @@ open Aeneas Aeneas.Std Result
 
 set_option linter.dupNamespace false
 
-namespace commonware_verification_qmdb.formal
+namespace commonware_storage.qmdb.floor.formal
 
 /-- The values from index `i` on are strictly ascending. -/
 def Asc (l : List Std.U64) (i : Nat) : Prop :=
@@ -177,4 +177,4 @@ theorem drive_loop_spec (active : Slice Std.U64) (stop : Std.Usize) (f0 tip : St
               exact ⟨r_post, r_post1, r_post2, r_post3, r_post4, by omega⟩
     · simp only [hE, ↓reduceIte, WP.spec_ok]; exact ⟨h1, h2, h3, h4, h5, trivial⟩
 
-end commonware_verification_qmdb.formal
+end commonware_storage.qmdb.floor.formal

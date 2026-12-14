@@ -12,7 +12,8 @@ with its successor search `next_index` in
 
 ## What an auditor reads
 
-The files under proof have no dependencies, so this crate compiles them unchanged:
+`extract.sh` extracts the files under proof and the formal modules from `commonware-storage`
+itself, from the arguments in [`production.args`](production.args):
 
 - [`floor/walk.rs`](../../storage/src/qmdb/floor/walk.rs) holds the walk's arithmetic over `u64`
   locations; the callers in `floor.rs` convert to and from `Location`.
@@ -55,9 +56,7 @@ claims compare production with production or with terms stated in `claims/terms.
 Each module's `fuzz.rs` (feature `fuzzing`) runs its claims on fuzzed inputs, and on the honest
 inputs it builds from them (a walk whose hypotheses hold, a linked database), for the fuzz target
 [`qmdb_formal`](../../storage/fuzz/fuzz_targets/qmdb_formal.rs). Each module's `tests.rs` runs
-its claims on every small input. [`lean/CommonwareQmdb/Gen/FunsExternal.lean`](lean/CommonwareQmdb/Gen/FunsExternal.lean)
-is handwritten and trusted, like the Aeneas library's models: see
-[The chain of a translated key](#the-chain-of-a-translated-key).
+its claims on every small input.
 
 ## What is proved
 
@@ -98,10 +97,8 @@ production's iterator, so no model of the chain is needed. So whatever keys coll
 chain (`chain_visits`), and whichever value a caller updates (`update_replaces`) or appends
 (`insert_appends`), the rest of the chain is kept.
 
-Two adjustments work around the tools. Aeneas's model of `Vec::insert` rejects inserting at the
-end, which Rust allows, so `chain.rs`'s `insert_at` pushes there. And
-`lean/CommonwareQmdb/Gen/FunsExternal.lean` is handwritten, defining `Vec::remove` and `Vec::pop`,
-which the Aeneas library does not model; that file is trusted.
+Aeneas's model of `Vec::insert` rejects inserting at the end, which Rust allows, so `chain.rs`'s
+`insert_at` pushes there.
 
 ## Exclusion proofs of an ordered database
 

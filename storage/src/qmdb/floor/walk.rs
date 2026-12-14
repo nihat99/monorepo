@@ -1,7 +1,7 @@
 //! The arithmetic of a floor walk, in plain Rust over `u64` locations.
 //!
-//! [`super`] documents the walk. This file has no dependencies, so `verification/qmdb` compiles
-//! it unchanged and proves in Lean that the floor it reaches never passes an active update the
+//! [`super`] documents the walk. `verification/qmdb` extracts it from this crate and proves in Lean
+//! that the floor it reaches never passes an active update the
 //! walk did not decide.
 
 /// A floor walk's position and remaining limits. The floor it reaches depends only on which

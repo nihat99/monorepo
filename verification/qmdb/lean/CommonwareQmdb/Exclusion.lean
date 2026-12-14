@@ -21,10 +21,10 @@ open Aeneas Aeneas.Std Result
 
 set_option linter.dupNamespace false
 
-namespace commonware_verification_qmdb.ordered.formal
+namespace commonware_storage.qmdb.current.ordered.formal
 open claims.terms environment.harness
 
-open commonware_verification_qmdb.formal (spansA IsSucc count_spans)
+open commonware_storage.qmdb.current.ordered.formal (spansA IsSucc count_spans)
 
 /-- Key `j` of `u`, as a natural. -/
 def kN (u : List Std.U64) (j : Nat) : Nat := ((u[j]?).map (·.val)).getD 0
@@ -312,4 +312,4 @@ theorem exclusion_complete_true (input : claims.inputs.ExclusionComplete) :
     simp only [decide_eq_true_eq]
     scalar_tac
 
-end commonware_verification_qmdb.ordered.formal
+end commonware_storage.qmdb.current.ordered.formal

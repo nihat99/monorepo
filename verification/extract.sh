@@ -8,8 +8,8 @@
 # A target is extracted from one of two crates:
 #
 #   its crate   verification/TARGET/Cargo.toml, which compiles production's files under proof and
-#               the formal modules unchanged (qmdb, sake, coding, reed_solomon);
-#   production  a target with a file production.args (merkle) is extracted from the production
+#               the formal modules unchanged (sake, coding, reed_solomon);
+#   production  a target with a file production.args (merkle, qmdb) is extracted from the production
 #               crate itself, compiled with `--cfg formal_production`, from the arguments that
 #               file lists one per line, with its own target directory. extract.sh also writes
 #               LIB/Gen/{Types,Funs}External.lean, which declare the standard library items that

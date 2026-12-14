@@ -18,11 +18,11 @@ set_option linter.unusedVariables false
 
 universe u
 
-namespace commonware_verification_qmdb.index_formal
+namespace commonware_storage.index.formal
 open claims.terms environment.harness
-abbrev SI := index_formal.environment.harness.Slot.Insts.Commonware_verification_qmdbChainIndexEntryU64Tuple
-abbrev OI := index_formal.environment.harness.Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64
-abbrev Cur (M : Type u) := chain.Cursor Std.U64 Slot Chains M Unit
+abbrev SI := index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
+abbrev OI := index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
+abbrev Cur (M : Type u) := chain.Cursor Std.U64 Slot Chains M
 
 variable {M : Type u} (TI : chain.Tally M)
 
@@ -60,7 +60,7 @@ theorem next_start (cur : Cur M) (e : Slot)
     chain.Cursor.next SI OI TI cur ⦃ r => r.1 = some e.value ∧ r.2.1 = {cur with state := .Active .Head} ∧
       ∀ x, (r.2.2 x).overflow = x.overflow ⦄ := by
   unfold chain.Cursor.next
-  rw [hst, he]; simp [SI, Slot.Insts.Commonware_verification_qmdbChainIndexEntryU64Tuple.get]
+  rw [hst, he]; simp [SI, Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.get]
 
 theorem next_head_none (cur : Cur M)
     (hst : cur.state = .Active .Head) (ht : cur.taken = none) (ho : chainsList cur.overflow = []) :
@@ -71,7 +71,7 @@ theorem next_head_none (cur : Cur M)
   rw [hst, ht]
   have : alloc.vec.Vec.len (cur.overflow : alloc.vec.Vec Std.U64) = 0#usize := by
     simp only [chainsList] at ho; simp only [alloc.vec.Vec.len, ho]; rfl
-  simp [OI, Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64.is_empty, this]
+  simp [OI, Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.is_empty, this]
 
 theorem next_head_some (cur : Cur M) (e : Slot) (c : alloc.vec.Vec Std.U64)
     (hst : cur.state = .Active .Head) (ht : cur.taken = none) (he : cur.entry = some e)
@@ -82,9 +82,9 @@ theorem next_head_some (cur : Cur M) (e : Slot) (c : alloc.vec.Vec Std.U64)
       ∀ x, (r.2.2 x).overflow = x.overflow ⦄ := by
   unfold chain.Cursor.next chain.Cursor.take_chain chain.Cursor.key
   rw [hst, ht, he]
-  simp [OI, Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64.is_empty, ho,
-    Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64.take, SI,
-    Slot.Insts.Commonware_verification_qmdbChainIndexEntryU64Tuple.key, core.mem.take,
+  simp [OI, Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.is_empty, ho,
+    Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.take, SI,
+    Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.key, core.mem.take,
     alloc.vec.DefaultVec.default]
   split
   · rename_i h
@@ -149,7 +149,7 @@ theorem finish_spec (cur : Cur M) (e : Slot) (he : cur.entry = some e)
   rcases cur with ⟨en, ov, tk, st, ta⟩
   simp only at he hst ⊢
   subst he
-  cases st <;> simp at hst <;> rcases tk with _ | c <;> simp [core.option.Option.take, chain.Cursor.key, SI, OI, Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64.put, Slot.Insts.Commonware_verification_qmdbChainIndexEntryU64Tuple.key, chainsList] <;>
+  cases st <;> simp at hst <;> rcases tk with _ | c <;> simp [core.option.Option.take, chain.Cursor.key, SI, OI, Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.put, Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.key, chainsList] <;>
     split <;> simp_all
 
 theorem visit_loop_start (t : M) (back : Cur M → Chains) (head : Std.U64) (chain : alloc.vec.Vec Std.U64)
@@ -204,7 +204,7 @@ theorem visit_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64)
     (fits : chain.val.length + 2 ≤ Usize.max) :
     visit TI t head chain ⦃ r => r.val = orderM head chain.val ++ [head] ⦄ := by
   unfold visit
-  simp only [_root_.commonware_verification_qmdb.chain.Cursor.new, bind_tc_ok]
+  simp only [_root_.commonware_storage.index.chain.Cursor.new, bind_tc_ok]
   step with visit_loop_start TI t _ head chain fits as ⟨r, cur1, h1, h2, h3⟩
   step with finish_spec TI cur1 ⟨head⟩ h2 (by simp [h3]) as ⟨f, fb, f1, f2, f3⟩
   simp only [take_entry_eq, f1, bind_tc_ok]
@@ -226,7 +226,7 @@ theorem cupdate_head (cur : Cur M) (e : Slot) (new : Std.U64)
       ∀ x, (r.2 x).overflow = x.overflow ⦄ := by
   unfold chain.Cursor.update chain.Cursor.set_head
   rw [hst, he]
-  simp [Slot.Insts.Commonware_verification_qmdbChainIndexEntryU64Tuple.get_mut]
+  simp [Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.get_mut]
 
 theorem cupdate_over (cur : Cur M) (c : alloc.vec.Vec Std.U64) (j : Std.Usize) (new : Std.U64)
     (hst : cur.state = .Active (.Overflow j)) (ht : cur.taken = some c) (hj : j.val < c.length) :
@@ -255,11 +255,11 @@ theorem cinsert_done (hadd : ∀ m, ∃ v, TI.item_added m = ok v) (cur : Cur M)
     have h := congrArg (fun x : Std.Usize => x.val) h0
     simp only [UScalar.ofNatCore_val_eq] at h
     have hnil : t.val = [] := List.eq_nil_of_length_eq_zero (by scalar_tac)
-    refine ⟨chain2, ?_, by rw [hst], fun _ => trivial⟩
-    rw [chain2_post, hnil]; rfl
+    refine ⟨chain1, ?_, by rw [hst], fun _ => trivial⟩
+    rw [chain1_post, hnil]; rfl
   · rename_i h0
     step*
-    refine ⟨chain2, by simp [chain2_post], by rw [hst], fun _ => trivial⟩
+    refine ⟨chain1, by simp [chain1_post], by rw [hst], fun _ => trivial⟩
 
 theorem appended_over (back : Cur M → Chains) (cur : Cur M) (c : alloc.vec.Vec Std.U64) (i : Std.Usize)
     (hb : ∀ x, back x = x.overflow)
@@ -338,7 +338,7 @@ theorem appended_spec (t : M) (hadd : ∀ m, ∃ v, TI.item_added m = ok v) (hea
     appended TI t head chain new ⦃ r => r.1 = some head ∧ chainsList r.2 = new :: chain.val ⦄ := by
   have hs := appended_start TI t (fun c1 => let ⟨ _, c2, _, _, _ ⟩ := c1; c2) head chain (fun x => rfl)
   unfold appended
-  simp only [_root_.commonware_verification_qmdb.chain.Cursor.new, bind_tc_ok]
+  simp only [_root_.commonware_storage.index.chain.Cursor.new, bind_tc_ok]
   step with hs as ⟨cur1, back, h1, hs', hc, ht', h2⟩
   obtain ⟨t', ht1, htv⟩ : ∃ t', cur1.taken = some t' ∧ t'.val = chain.val := by
     cases h : cur1.taken <;> simp_all
@@ -446,7 +446,7 @@ theorem updated_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (s
   have hs := updated_start TI t (fun c1 => let ⟨ _, c2, _, _, _ ⟩ := c1; c2) head chain steps
     (fun x => rfl) h1 h2
   unfold updated
-  simp only [_root_.commonware_verification_qmdb.chain.Cursor.new, bind_tc_ok]
+  simp only [_root_.commonware_storage.index.chain.Cursor.new, bind_tc_ok]
   step with hs as ⟨o, c, tkn, s, ta, back, he, hback, h3⟩
   subst he
   rcases h3 with ⟨hone, hst, ht, hc⟩ | ⟨htwo, j, hj, hst, ht, hc⟩
@@ -472,4 +472,4 @@ theorem updated_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (s
     have hrev := rev_set chain.val j.val (by omega) new
     simp [hback, cu2, f3, f2, takenList, hcne, hc', orderM, e, List.set_cons_succ, hrev, hne]
 
-end commonware_verification_qmdb.index_formal
+end commonware_storage.index.formal

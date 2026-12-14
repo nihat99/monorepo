@@ -17,8 +17,8 @@ open Aeneas Aeneas.Std Result
 
 set_option linter.dupNamespace false
 
-namespace commonware_verification_qmdb.formal.reach_proof
-open commonware_verification_qmdb.formal
+namespace commonware_storage.qmdb.floor.formal.reach_proof
+open commonware_storage.qmdb.floor.formal
 
 /-- What `Walk::reachable` counts, over naturals: the candidates from index `c` on that a walk
 with floor `F`, skips `S` and `E - c` entries left reaches. -/
@@ -164,9 +164,9 @@ theorem spec_and {α : Type} {m : Result α} {P Q : α → Prop} (h1 : m ⦃ r =
     (h2 : m ⦃ r => Q r ⦄) : m ⦃ r => P r ∧ Q r ⦄ := by
   cases m <;> simp_all
 
-end commonware_verification_qmdb.formal.reach_proof
+end commonware_storage.qmdb.floor.formal.reach_proof
 
-namespace commonware_verification_qmdb.formal
+namespace commonware_storage.qmdb.floor.formal
 open reach_proof
 
 theorem walk_keeps_floor_true (input : claims.inputs.WalkKeepsFloor) :
@@ -319,4 +319,4 @@ theorem walk_keeps_floor_true (input : claims.inputs.WalkKeepsFloor) :
           (UScalar.le_equiv _ _).2 (by rw [hi5]; simp only [e]; exact hlastE)
         simp [this]
 
-end commonware_verification_qmdb.formal
+end commonware_storage.qmdb.floor.formal

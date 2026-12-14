@@ -18,7 +18,7 @@ set_option linter.unusedTactic false
 set_option linter.unnecessarySeqFocus false
 set_option linter.unusedSimpArgs false
 
-namespace commonware_verification_qmdb.index_formal
+namespace commonware_storage.index.formal
 open claims.terms environment.harness
 
 
@@ -36,7 +36,7 @@ theorem iv_rev_take_succ (l : List Std.U64) (i : Nat) (h : i < l.length) :
     (l.take (i + 1)).reverse = l[i] :: (l.take i).reverse := by
   rw [iv_take_succ_eq l i h]; simp [-List.take_append_getElem]
 
-abbrev ValuesInst := Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64
+abbrev ValuesInst := Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
 
 def tailOf (v : chain.Values Unit Std.U64 Chains) : List Std.U64 :=
   match v.rest with
@@ -52,8 +52,8 @@ def InvV (v : chain.Values Unit Std.U64 Chains) : Prop :=
 
 @[step]
 theorem chains_chain_spec (o : Chains) :
-    Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64.chain o () ⦃ s => s.val = chainsList o ⦄ := by
-  unfold Chains.Insts.Commonware_verification_qmdbChainOverflowMapTupleU64.chain
+    Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.chain o () ⦃ s => s.val = chainsList o ⦄ := by
+  unfold Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.chain
   simp [chainsList, alloc.vec.Vec.deref]
 
 @[step]
@@ -135,4 +135,4 @@ theorem too_long_spec (s : Slice Std.U64) :
   unfold too_long
   step*
 
-end commonware_verification_qmdb.index_formal
+end commonware_storage.index.formal

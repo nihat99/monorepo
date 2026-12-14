@@ -16,7 +16,7 @@ from the production crate itself; and Lean proves that every claim returns `true
 | [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), and how much of what each claim runs is trusted (`trusted.sh`). |
 
 A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted from the
-production crate (Merkle), the file `T/production.args`; the Lean package `T/lean` (library
+production crate (Merkle, QMDB), the file `T/production.args`; the Lean package `T/lean` (library
 `CommonwareT`, its extraction in `Gen/`, its proofs, `Holds.lean` with one `<claim>.holds` theorem
 per claim, and a root file whose `#check_claims` lists the claims), and `T/check.sh`, which runs
 the target's Rust checks and then `prove.sh T`.

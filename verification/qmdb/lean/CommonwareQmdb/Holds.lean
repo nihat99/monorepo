@@ -13,7 +13,7 @@ file is not a module.
 
 open Aeneas Aeneas.Std Result CommonwareVerification
 
-namespace commonware_verification_qmdb.formal
+namespace commonware_storage.qmdb.floor.formal
 
 namespace claims
 
@@ -22,9 +22,9 @@ theorem walk_keeps_floor.holds : claim% walk_keeps_floor := by
   exact ok_true (walk_keeps_floor_true input)
 
 end claims
-end commonware_verification_qmdb.formal
+end commonware_storage.qmdb.floor.formal
 
-namespace commonware_verification_qmdb.index_formal.claims
+namespace commonware_storage.index.formal.claims
 
 theorem chain_visits.holds : claim% chain_visits := by
   intro M tally copy env input _ _ _ _ _
@@ -38,9 +38,9 @@ theorem insert_appends.holds : claim% insert_appends := by
   intro M tally copy env input added _ _ _ _
   exact ok_true (insert_appends_true tally copy env added input)
 
-end commonware_verification_qmdb.index_formal.claims
+end commonware_storage.index.formal.claims
 
-namespace commonware_verification_qmdb.ordered.formal.claims
+namespace commonware_storage.qmdb.current.ordered.formal.claims
 
 theorem exclusion_sound.holds : claim% exclusion_sound := by
   intro input
@@ -50,4 +50,4 @@ theorem exclusion_complete.holds : claim% exclusion_complete := by
   intro input
   exact ok_true (exclusion_complete_true input)
 
-end commonware_verification_qmdb.ordered.formal.claims
+end commonware_storage.qmdb.current.ordered.formal.claims
