@@ -249,6 +249,11 @@ pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// Without it, a `multi_root` that rejects every proof would satisfy `verify_multi_binding`. The
 /// hypotheses hold on production's MMR and MMB, which the fuzzer asserts with
 /// `multi_completeness_applies`, and the claim pins the root to the one `range_root` gives.
+///
+/// Public entrypoint: `Proof::verify_multi_inclusion` (not called: it takes only the digests at
+/// the positions `multi_proof_positions` selects, and that those witnesses are all that
+/// `multi_root` reads is not proved; the proof the claim builds lists every node, which the
+/// public verifier rejects for not holding one digest per position).
 /// Depends 15% on trusted code (statement 12%, assumptions 3%, plumbing 0%) of 714 lines.
 pub(crate) fn multi_completeness<N: Nodes, E: AsRef<[u8]>>(
     nodes: &N,

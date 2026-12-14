@@ -30,6 +30,10 @@ use terms::{fits, fixed_sizes, is_commit, prefix_conflict, same_operation};
 /// The database's root commits to these bytes, so two operations with one encoding would share
 /// every proof; `value_binding` relies on it. A frame that left out the tag or the metadata's
 /// presence would break it, as an append's value could then read as a commit.
+/// Public entrypoint: `Write` (and so `Encode`) for `qmdb::keyless::Operation` (not called: it
+/// writes to a `bytes` buffer, which has no Lean model, and maps the parts with the constructor
+/// `Encoded`, which Aeneas does not translate). The claim calls `frame::keyless_variable`, which
+/// that `Write` calls, with the encoding of each part, so it assumes nothing about the codecs.
 /// Depends 65% on trusted code (statement 48%, assumptions 1%, plumbing 16%) of 115 lines.
 pub(crate) fn variable_injective(input: &inputs::VariableInjective) -> bool {
     let a = &input.a;
@@ -53,6 +57,9 @@ pub(crate) fn variable_injective(input: &inputs::VariableInjective) -> bool {
 /// database's root commits to these bytes, so two operations with one encoding would share every
 /// proof. A commit without metadata is padded with zeros, so a frame without a presence marker
 /// would give it the encoding of a commit with all-zero metadata.
+/// Public entrypoint: `Write` (and so `Encode`) for `qmdb::keyless::Operation` (not called, for
+/// the reasons `variable_injective` gives). The claim calls `frame::keyless_fixed`, which that
+/// `Write` calls.
 /// Depends 56% on trusted code (statement 38%, assumptions 1%, plumbing 17%) of 110 lines.
 pub(crate) fn fixed_injective(input: &inputs::FixedInjective) -> bool {
     let value_size = input.value_size;

@@ -4920,7 +4920,7 @@ def merkle.formal.environment.model.sort_nodes
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::claims::multi_completeness]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 253:0-307:1 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 258:0-312:1 -/
 def merkle.formal.claims.multi_completeness
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (proofelementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -5618,7 +5618,7 @@ def qmdb.formal.environment.harness.variable
   ok sink.bytes
 
 /-- [commonware_storage::qmdb::formal::claims::variable_injective]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 34:0-47:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 38:0-51:1 -/
 def qmdb.formal.claims.variable_injective
   (input : qmdb.formal.claims.inputs.VariableInjective) : RustM Bool := do
   let b ← qmdb.formal.claims.terms.fits input.a
@@ -5730,7 +5730,7 @@ def qmdb.formal.environment.harness.fixed
   ok sink.bytes
 
 /-- [commonware_storage::qmdb::formal::claims::fixed_injective]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 57:0-68:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 64:0-75:1 -/
 def qmdb.formal.claims.fixed_injective
   (input : qmdb.formal.claims.inputs.FixedInjective) : RustM Bool := do
   let b ← qmdb.formal.claims.terms.fits input.a
@@ -5764,7 +5764,7 @@ def qmdb.formal.claims.fixed_injective
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::value_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 90:0-145:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 97:0-152:1 -/
 def qmdb.formal.claims.value_binding
   {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -5907,7 +5907,7 @@ def qmdb.formal.claims.value_binding
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::commit_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 163:0-223:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 170:0-230:1 -/
 def qmdb.formal.claims.commit_binding
   {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
