@@ -175,15 +175,45 @@ versions, expected peers and timestamps, and the `sake_formal` fuzz target on ar
 and both check that the two accept and reject the same messages for the same reason. This is a
 test, not a proof.
 
+## Why no claim calls the public functions
+
+Every claim names in its doc comment the public functions it is about, `dial_start`,
+`listen_start`, `dial_end` or `listen_end` of
+[`protocol.rs`](../../cryptography/src/handshake/sake/protocol.rs), and says why it does not call
+them. Their signatures fix the cryptography: `Context`, `DialState` and `ListenState` hold a
+BLAKE3 `Transcript`, `Syn` and `SynAck` an X25519 `EphemeralPublicKey`, and the steps commit
+through the trait implementations of `Scheme`. Only the signer, the peer's key and the random
+number generator are generic. Extracting `commonware-cryptography` itself, with `Transcript`,
+`Summary`, `Secret` and the X25519 functions opaque, translates the four public functions with
+Charon and Aeneas of the release `build-5536084`, but:
+
+- A claim through them reaches opaque functions (`Transcript::new`, `fork`, `commit`,
+  `summarize`, `SecretKey::public`, `Scheme`'s `exchange`, `Encode::encode`, among others), and
+  `#check_claims` grants no hypothesis that an opaque function returns, so no such claim can be
+  proved to return `true`. Aeneas's `-abstract-externals`, which would make them arguments with
+  that hypothesis, rejects functions that a trait implementation calls (all of `Scheme`'s) and
+  calls at the caller's type parameters (`Encode::encode` in the `Identity` and `Peer`
+  implementations, at the signer's key type).
+- The claims about runs, binding, versions, keys of small order and completion are stated over
+  transcripts and keys that are terms, which production's opaque BLAKE3 and X25519 values are not,
+  and the public signatures offer no way to substitute terms for them.
+- Extracting the claims about runs from the production crate fails in Aeneas: Charon of the
+  `commonware-hide-traits` branch leaves the derived `Clone` of the recursive `Term` out of the
+  declaration groups, so Aeneas does not find that implementation.
+
+The claims therefore run the steps of `rules.rs`, which the public functions call with `Scheme`
+(see [Production's public steps](#productions-public-steps)).
+
 ## What is not proved
 
 | Gap | Why |
 | --- | --- |
+| The public functions `dial_start`, `listen_start`, `dial_end` and `listen_end`: no claim calls them. | See [Why no claim calls the public functions](#why-no-claim-calls-the-public-functions). Their glue (the version's flag, the window and the errors) is tested against `rules.rs` by `production_and_model_agree` and the `sake_formal` fuzz target. |
 | The production instance: BLAKE3 transcripts and their framing, X25519, the identity signatures, zeroization. | The claims hold for the symbolic and hashed instances; their terms are the assumptions. The hashed instance assumes nothing of the hash, but its digests are of terms, not of BLAKE3's framing of their bytes. |
 | Hash collisions in runs. | The claims about runs run on `Native`, whose transcripts are equal only when they were committed the same way. |
 | X25519's classes as curve points. | The model names a class by a fresh value or by small order, not by a point. The test `x25519_reads_equivalent_keys_as_one_point` checks with x25519-dalek that a set top bit and an unreduced coordinate keep the secret and that the point 0 gives the all-zero one, and `production_and_model_reject_reencoded_key` that production and the model reject a re-encoded key alike. |
 | Time. Timestamps are attacker-chosen numbers; the window appears only in `dial_accepts_only`, `listen_accepts_only`, `handshake_completes` and `handshake_reachable`. | The clock is outside the steps. |
-| `protocol.rs`, the codecs, the stream wrapper and the record protocol. | Outside `rules.rs`; the glue is tested, not proved. |
+| The codecs, the stream wrapper and the record protocol. | Outside `rules.rs`. |
 
 ## Running it
 
