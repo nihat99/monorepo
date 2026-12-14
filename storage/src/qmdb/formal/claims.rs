@@ -1,7 +1,8 @@
 //! The claims about keyless operations: their encoding, and what a proof of one binds. Every
-//! function here returns `true` on every input, for every `Nodes` whose operations return; Lean
-//! proves it for each function of this module, and fails if one is missing. Each claim takes one
-//! input of [`inputs`], after the `Nodes` it runs on if it runs on one.
+//! function here returns `true` on every input, for every implementation of its traits whose
+//! functions return; Lean proves it for each function of this module, and fails if one is missing.
+//! Each claim takes one input of [`inputs`], after the Merkle hasher it runs with if it verifies
+//! a proof.
 
 #[path = "claims/inputs.rs"]
 pub(crate) mod inputs;
@@ -12,10 +13,13 @@ use super::environment::harness::{fixed, variable};
 use crate::{
     formal_hash::{bytes_eq, same},
     merkle::{
+        Family,
         formal::{claims::terms::is_collision, environment::extract::extract_root},
-        proof::element::{Nodes, root_digest},
+        hasher::Hasher,
+        proof::{FamilyNodes, range::range_root},
     },
 };
+use alloc::vec::Vec;
 use terms::{fits, fixed_sizes, is_commit, prefix_conflict, same_operation};
 
 /// **Different keyless operations have different variable encodings.** (Safety.) Two different
@@ -65,85 +69,116 @@ pub(crate) fn fixed_injective(input: &inputs::FixedInjective) -> bool {
 
 /// **A proof under a root fixes the operation at its location.** (Safety.) Two keyless operations
 /// at the same `input.location`, given by the encodings of their parts, whose single-operation
-/// proofs `input.a` and `input.b` production's `root_digest` accepts with the same root, are the
-/// same operation: if a proof verifies `Append(v)` at a location, the operation there is
-/// `Append(v)`. Otherwise the proofs give a hash collision, or the metadata of two commits show
-/// that the value codec is not prefix-free. Both proofs are the adversary's, including the sizes
-/// they claim. It rules out a server substituting another operation at a location, or passing one
-/// variant off as the other, which `root_binding` alone does not: it binds bytes, and this claim
-/// needs `variable_injective` to bind the operation.
-/// Depends 47% on trusted code (statement 19%, assumptions 0%, plumbing 28%) of 586 lines.
-pub(crate) fn value_binding<N: Nodes>(nodes: &N, input: &inputs::ValueBinding<N::Digest>) -> bool
-where
-    N::Digest: AsRef<[u8]>,
-{
+/// proofs `input.a` and `input.b` production's public `Proof::verify_range_inclusion` accepts
+/// against the same `input.root` with the hasher `hasher`, each verified on the operation's
+/// variable encoding as `frame::keyless_variable` writes it, are the same operation: if a proof
+/// verifies `Append(v)` at a location, the operation there is `Append(v)`. Otherwise the proofs
+/// give a hash collision, or the metadata of two commits show that the value codec is not
+/// prefix-free, or `D`'s `==` accepts as `input.root` two reconstructed roots whose bytes
+/// differ. Both proofs are the adversary's, including the sizes they claim, and so is the root. It
+/// rules out a server substituting another operation at a location, or passing one variant off as
+/// the other: binding the bytes at a location is not enough, and the claim needs
+/// `variable_injective` to bind the operation.
+/// Public entrypoint: `qmdb::verify::ProofExt::verify` (not called: it encodes the operation with
+/// the public `Encode` and hashes with `qmdb::hasher`, which Aeneas does not translate:
+/// `encode_ops` returns `impl ExactSizeIterator` and passes `Encode::encode` as a function,
+/// `Write for keyless::Operation` maps parts with the constructor `Encoded`, the `Standard`
+/// hasher reaches the generic associated type of `commonware_parallel::Strategy`, and the
+/// `bytes` buffers have no Lean model). The claim calls the `verify_range_inclusion` that
+/// `ProofExt::verify` calls, on the bytes `frame.rs` writes for every `Write` of an operation.
+/// Depends 26% on trusted code (statement 11%, assumptions 0%, plumbing 15%) of 1107 lines.
+pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
+    hasher: &H,
+    input: &inputs::ValueBinding<F, H::Digest>,
+) -> bool {
+    let root = &input.root;
     let location = input.location;
     let oa = &input.a.operation;
-    let na = input.a.proof.leaves;
-    let ia = input.a.proof.inactive;
-    let da: &[N::Digest] = &input.a.proof.digests;
+    let pa = &input.a.proof;
     let ob = &input.b.operation;
-    let nb = input.b.proof.leaves;
-    let ib = input.b.proof.inactive;
-    let db: &[N::Digest] = &input.b.proof.digests;
+    let pb = &input.b.proof;
     // Parts this long and slices of `usize::MAX` digests cannot exist.
-    if !fits(oa) || !fits(ob) || da.len() == usize::MAX || db.len() == usize::MAX {
+    if !fits(oa) || !fits(ob) || pa.digests.len() == usize::MAX || pb.digests.len() == usize::MAX {
         return true;
     }
     if same_operation(oa, ob) {
         return true;
     }
-    let a = variable(oa);
-    let b = variable(ob);
+    let (va, vb) = (variable(oa), variable(ob));
+    let (a, b): (&[u8], &[u8]) = (&va, &vb);
+    let mut ea = Vec::new();
+    ea.push(a);
+    let mut eb = Vec::new();
+    eb.push(b);
+    let (ea, eb): (&[&[u8]], &[&[u8]]) = (&ea, &eb);
+    if !pa.verify_range_inclusion(hasher, location, ea, root)
+        || !pb.verify_range_inclusion(hasher, location, eb, root)
+    {
+        return true;
+    }
+    let nodes = FamilyNodes::new(hasher);
+    let (na, ia, da): (u64, usize, &[H::Digest]) =
+        (pa.leaves.as_u64(), pa.inactive_peaks, &pa.digests);
+    let (nb, ib, db): (u64, usize, &[H::Digest]) =
+        (pb.leaves.as_u64(), pb.inactive_peaks, &pb.digests);
+    let l = location.as_u64();
+    let mut unused = Vec::new();
     match (
-        root_digest(nodes, na, ia, location, &a, da),
-        root_digest(nodes, nb, ib, location, &b, db),
+        range_root(&nodes, na, ia, l, ea.len() as u64, ea, da, false, &mut unused),
+        range_root(&nodes, nb, ib, l, eb.len() as u64, eb, db, false, &mut unused),
     ) {
         (Ok(ra), Ok(rb)) => {
+            // Both equal `root` under `D`'s `==`, which need not be byte equality.
             if !same(&ra, &rb) {
                 return true;
             }
-            if bytes_eq(&a, &b) {
+            if bytes_eq(a, b) {
                 return prefix_conflict(oa, ob);
             }
-            match extract_root(nodes, location, &a, na, ia, da, location, &b, nb, ib, db) {
+            match extract_root(&nodes, l, a, na, ia, da, l, b, nb, ib, db) {
                 None => false,
-                Some(collision) => is_collision(nodes, &a, &b, collision),
+                Some(collision) => is_collision(&nodes, a, b, collision),
             }
         }
-        _ => true,
+        _ => false,
     }
 }
 
 /// **Proofs of the last commit under a root agree on its metadata and floor.** (Safety.) Two
 /// single-operation proofs `input.a` and `input.b`, each of a commit as the last operation (its
-/// location is one less than the leaf count the proof claims), that production's `root_digest`
-/// accepts with the same root, carry the same metadata and floor. Nothing is claimed of a proof
-/// whose operation is an append. Otherwise the proofs give a hash
-/// collision, or the metadata show that the value codec is not prefix-free. The proofs may claim
-/// different sizes, and so different locations. It rules out a server showing a client two
-/// different last commits, and so two inactivity floors or metadata, under one root.
-/// `root_binding` does not cover it, as the two locations differ: it needs the root's commitment
-/// to the size.
-/// Depends 48% on trusted code (statement 20%, assumptions 1%, plumbing 27%) of 598 lines.
-pub(crate) fn commit_binding<N: Nodes>(nodes: &N, input: &inputs::CommitBinding<N::Digest>) -> bool
-where
-    N::Digest: AsRef<[u8]>,
-{
+/// location is one less than the leaf count the proof claims), that production's public
+/// `Proof::verify_range_inclusion` accepts against the same `input.root` with the hasher
+/// `hasher`, each verified on the commit's variable encoding as `frame::keyless_variable` writes
+/// it, carry the same metadata and floor. Nothing is claimed of a proof whose operation is an
+/// append. Otherwise the proofs give a hash collision, or the metadata show that the value codec
+/// is not prefix-free, or `D`'s `==` accepts as `input.root` two reconstructed roots whose
+/// bytes differ. The proofs may claim different sizes, and so different locations. It rules out a
+/// server showing a client two different last commits, and so two inactivity floors or metadata,
+/// under one root. Binding the bytes at one location does not cover it, as the two locations
+/// differ: it needs the root's commitment to the size.
+/// Public entrypoint: `qmdb::verify::ProofExt::verify` (not called, for the reasons
+/// `value_binding` gives). The claim calls the `verify_range_inclusion` that
+/// `ProofExt::verify` calls, on the bytes `frame.rs` writes for every `Write` of an operation.
+/// Depends 27% on trusted code (statement 12%, assumptions 0%, plumbing 15%) of 1118 lines.
+pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
+    hasher: &H,
+    input: &inputs::CommitBinding<F, H::Digest>,
+) -> bool {
+    let root = &input.root;
     let la = input.a.location;
     let oa = &input.a.operation;
-    let na = input.a.proof.leaves;
-    let ia = input.a.proof.inactive;
-    let da: &[N::Digest] = &input.a.proof.digests;
+    let pa = &input.a.proof;
     let lb = input.b.location;
     let ob = &input.b.operation;
-    let nb = input.b.proof.leaves;
-    let ib = input.b.proof.inactive;
-    let db: &[N::Digest] = &input.b.proof.digests;
+    let pb = &input.b.proof;
+    let (na, ia, da): (u64, usize, &[H::Digest]) =
+        (pa.leaves.as_u64(), pa.inactive_peaks, &pa.digests);
+    let (nb, ib, db): (u64, usize, &[H::Digest]) =
+        (pb.leaves.as_u64(), pb.inactive_peaks, &pb.digests);
     if !is_commit(oa) || !is_commit(ob) {
         return true;
     }
-    if na == 0 || nb == 0 || la != na - 1 || lb != nb - 1 {
+    if na == 0 || nb == 0 || la.as_u64() != na - 1 || lb.as_u64() != nb - 1 {
         return true;
     }
     if !fits(oa) || !fits(ob) || da.len() == usize::MAX || db.len() == usize::MAX {
@@ -152,24 +187,37 @@ where
     if same_operation(oa, ob) {
         return true;
     }
-    let a = variable(oa);
-    let b = variable(ob);
+    let (va, vb) = (variable(oa), variable(ob));
+    let (a, b): (&[u8], &[u8]) = (&va, &vb);
+    let mut ea = Vec::new();
+    ea.push(a);
+    let mut eb = Vec::new();
+    eb.push(b);
+    let (ea, eb): (&[&[u8]], &[&[u8]]) = (&ea, &eb);
+    if !pa.verify_range_inclusion(hasher, la, ea, root)
+        || !pb.verify_range_inclusion(hasher, lb, eb, root)
+    {
+        return true;
+    }
+    let nodes = FamilyNodes::new(hasher);
+    let mut unused = Vec::new();
     match (
-        root_digest(nodes, na, ia, la, &a, da),
-        root_digest(nodes, nb, ib, lb, &b, db),
+        range_root(&nodes, na, ia, la.as_u64(), ea.len() as u64, ea, da, false, &mut unused),
+        range_root(&nodes, nb, ib, lb.as_u64(), eb.len() as u64, eb, db, false, &mut unused),
     ) {
         (Ok(ra), Ok(rb)) => {
+            // Both equal `root` under `D`'s `==`, which need not be byte equality.
             if !same(&ra, &rb) {
                 return true;
             }
-            if na == nb && ia == ib && bytes_eq(&a, &b) {
+            if na == nb && ia == ib && bytes_eq(a, b) {
                 return prefix_conflict(oa, ob);
             }
-            match extract_root(nodes, la, &a, na, ia, da, lb, &b, nb, ib, db) {
+            match extract_root(&nodes, la.as_u64(), a, na, ia, da, lb.as_u64(), b, nb, ib, db) {
                 None => false,
-                Some(collision) => is_collision(nodes, &a, &b, collision),
+                Some(collision) => is_collision(&nodes, a, b, collision),
             }
         }
-        _ => true,
+        _ => false,
     }
 }

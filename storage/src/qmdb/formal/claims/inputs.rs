@@ -1,12 +1,16 @@
 //! The inputs of the claims of [`super`]: one struct per claim, named for it, holding everything
-//! the claim quantifies over except the `Nodes` it runs on, and [`Operation`], an operation given
+//! the claim quantifies over except the hasher it runs with, and [`Operation`], an operation given
 //! by the encodings of its parts. What the adversary sends is in [`attacker`].
 //!
 //! [`attacker`]: super::super::attacker
 
 use super::super::attacker::{LocatedProof, OperationProof};
-use crate::qmdb::operation::frame::Keyless;
+use crate::{
+    merkle::{Family, Location},
+    qmdb::operation::frame::Keyless,
+};
 use alloc::vec::Vec;
+use commonware_cryptography::Digest;
 
 /// A keyless operation, production's [`Keyless`] over the encodings of its parts: an append of a
 /// value, or a commit with optional metadata and a floor.
@@ -32,22 +36,34 @@ pub struct FixedInjective {
     pub b: Operation,
 }
 
-/// The input of [`super::value_binding`]: two proofs of operations at one location.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct ValueBinding<D> {
+/// The input of [`super::value_binding`]: a root, and two proofs of operations at one location.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>")
+)]
+pub struct ValueBinding<F: Family, D: Digest> {
+    /// The root both proofs are verified against.
+    pub root: D,
     /// The location both proofs claim.
-    pub location: u64,
+    pub location: Location<F>,
     /// The first proof.
-    pub a: OperationProof<D>,
+    pub a: OperationProof<F, D>,
     /// The second proof.
-    pub b: OperationProof<D>,
+    pub b: OperationProof<F, D>,
 }
 
-/// The input of [`super::commit_binding`]: two proofs of a last commit.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct CommitBinding<D> {
+/// The input of [`super::commit_binding`]: a root, and two proofs of a last commit.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>")
+)]
+pub struct CommitBinding<F: Family, D: Digest> {
+    /// The root both proofs are verified against.
+    pub root: D,
     /// The first proof.
-    pub a: LocatedProof<D>,
+    pub a: LocatedProof<F, D>,
     /// The second proof.
-    pub b: LocatedProof<D>,
+    pub b: LocatedProof<F, D>,
 }

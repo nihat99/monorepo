@@ -13,7 +13,12 @@
 //! production writes the bytes `environment::harness` renders.
 
 // Explicit matches and loops keep the code in the subset Aeneas translates.
-#![allow(clippy::option_if_let_else, clippy::question_mark, clippy::manual_map)]
+#![allow(
+    clippy::option_if_let_else,
+    clippy::question_mark,
+    clippy::manual_map,
+    clippy::vec_init_then_push
+)]
 
 #[path = "formal/attacker.rs"]
 pub(crate) mod attacker;

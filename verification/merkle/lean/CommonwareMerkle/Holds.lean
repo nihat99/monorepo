@@ -9,7 +9,7 @@ import CommonwareMerkle.Verify
 
 `<claim>.holds` for each claim of `formal::claims`, from the proofs in the files it imports:
 the hypotheses of `claim%` give the fields of `Lawful`, or, for the claims that
-call the public verifiers (`Verify.lean`), those of `surface.Returns`, and the returns of
+call the public verifiers (`Verify.lean`, `Keyless.lean`), those of `surface.Returns`, and the returns of
 `as_ref` on elements. `grant` introduces every hypothesis and picks the ones a proof needs by
 their types, so the proofs do not depend on the order or the number of the hypotheses.
 Checked; nothing here is trusted. Like `Check.lean`, which it imports, this file is not a

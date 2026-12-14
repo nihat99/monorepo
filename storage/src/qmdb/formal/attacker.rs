@@ -3,25 +3,35 @@
 //! and need review.
 
 use super::claims::inputs::Operation;
-use crate::merkle::formal::attacker::Proof;
+use crate::merkle::{Family, Location, Proof};
+use commonware_cryptography::Digest;
 
-/// A single-operation proof of a keyless operation, given by the encodings of its parts.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct OperationProof<D> {
+/// A single-operation proof of a keyless operation, given by the encodings of its parts, as
+/// production's range verifier takes it.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>")
+)]
+pub struct OperationProof<F: Family, D: Digest> {
     /// The operation.
     pub operation: Operation,
     /// The proof of the operation's encoding.
-    pub proof: Proof<D>,
+    pub proof: Proof<F, D>,
 }
 
 /// A single-operation proof of a keyless operation, given by the encodings of its parts, at a
 /// location.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct LocatedProof<D> {
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>")
+)]
+pub struct LocatedProof<F: Family, D: Digest> {
     /// The location of the operation.
-    pub location: u64,
+    pub location: Location<F>,
     /// The operation.
     pub operation: Operation,
     /// The proof of the operation's encoding.
-    pub proof: Proof<D>,
+    pub proof: Proof<F, D>,
 }

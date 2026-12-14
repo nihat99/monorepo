@@ -333,14 +333,6 @@ inductive journal.Error where
 | ChecksumMismatch : Std.U32 → Std.U32 → journal.Error
 | EmptyAppend : journal.Error
 
-/-- [commonware_storage::merkle::formal::attacker::Proof]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 10:0-17:1
-    Visibility: public -/
-structure merkle.formal.attacker.Proof (D : Type _) where
-  leaves : Std.U64
-  inactive : Std.Usize
-  digests : alloc.vec.Vec D
-
 /-- [commonware_storage::merkle::location::Location]
     Source: 'storage/src/merkle/location.rs', lines 19:0-19:52
     Visibility: public -/
@@ -356,7 +348,7 @@ structure merkle.proof.Proof (F : Type _) (D : Type _) where
   digests : alloc.vec.Vec D
 
 /-- [commonware_storage::merkle::formal::attacker::RangeInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 26:0-33:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 15:0-22:1
     Visibility: public -/
 structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   Type _) where
@@ -365,7 +357,7 @@ structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   elements : alloc.vec.Vec E
 
 /-- [commonware_storage::merkle::formal::attacker::MultiInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 42:0-47:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 31:0-36:1
     Visibility: public -/
 structure merkle.formal.attacker.MultiInclusion (F : Type _) (D : Type _) (E :
   Type _) where
@@ -777,24 +769,24 @@ inductive qmdb.operation.frame.Keyless (V : Type _) (L : Type _) where
 | Commit : Option V → L → qmdb.operation.frame.Keyless V L
 
 /-- [commonware_storage::qmdb::formal::attacker::OperationProof]
-    Source: 'storage/src/qmdb/formal/attacker.rs', lines 10:0-15:1
+    Source: 'storage/src/qmdb/formal/attacker.rs', lines 16:0-21:1
     Visibility: public -/
-structure qmdb.formal.attacker.OperationProof (D : Type _) where
+structure qmdb.formal.attacker.OperationProof (F : Type _) (D : Type _) where
   operation : qmdb.operation.frame.Keyless (alloc.vec.Vec Std.U8)
     (alloc.vec.Vec Std.U8)
-  proof : merkle.formal.attacker.Proof D
+  proof : merkle.proof.Proof F D
 
 /-- [commonware_storage::qmdb::formal::attacker::LocatedProof]
-    Source: 'storage/src/qmdb/formal/attacker.rs', lines 20:0-27:1
+    Source: 'storage/src/qmdb/formal/attacker.rs', lines 30:0-37:1
     Visibility: public -/
-structure qmdb.formal.attacker.LocatedProof (D : Type _) where
-  location : Std.U64
+structure qmdb.formal.attacker.LocatedProof (F : Type _) (D : Type _) where
+  location : merkle.location.Location F
   operation : qmdb.operation.frame.Keyless (alloc.vec.Vec Std.U8)
     (alloc.vec.Vec Std.U8)
-  proof : merkle.formal.attacker.Proof D
+  proof : merkle.proof.Proof F D
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::VariableInjective]
-    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 17:0-22:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 21:0-26:1
     Visibility: public -/
 structure qmdb.formal.claims.inputs.VariableInjective where
   a : qmdb.operation.frame.Keyless (alloc.vec.Vec Std.U8) (alloc.vec.Vec
@@ -803,7 +795,7 @@ structure qmdb.formal.claims.inputs.VariableInjective where
     Std.U8)
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::FixedInjective]
-    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 26:0-33:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 30:0-37:1
     Visibility: public -/
 structure qmdb.formal.claims.inputs.FixedInjective where
   value_size : Std.Usize
@@ -813,19 +805,23 @@ structure qmdb.formal.claims.inputs.FixedInjective where
     Std.U8)
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::ValueBinding]
-    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 37:0-44:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 45:0-54:1
     Visibility: public -/
-structure qmdb.formal.claims.inputs.ValueBinding (D : Type _) where
-  location : Std.U64
-  a : qmdb.formal.attacker.OperationProof D
-  b : qmdb.formal.attacker.OperationProof D
+structure qmdb.formal.claims.inputs.ValueBinding (F : Type _) (D : Type _)
+  where
+  root : D
+  location : merkle.location.Location F
+  a : qmdb.formal.attacker.OperationProof F D
+  b : qmdb.formal.attacker.OperationProof F D
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::CommitBinding]
-    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 48:0-53:1
+    Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 62:0-69:1
     Visibility: public -/
-structure qmdb.formal.claims.inputs.CommitBinding (D : Type _) where
-  a : qmdb.formal.attacker.LocatedProof D
-  b : qmdb.formal.attacker.LocatedProof D
+structure qmdb.formal.claims.inputs.CommitBinding (F : Type _) (D : Type _)
+  where
+  root : D
+  a : qmdb.formal.attacker.LocatedProof F D
+  b : qmdb.formal.attacker.LocatedProof F D
 
 /-- Trait declaration: [commonware_storage::qmdb::operation::frame::Sink]
     Source: 'storage/src/qmdb/operation/frame.rs', lines 36:0-42:1 -/

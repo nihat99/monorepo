@@ -5609,7 +5609,7 @@ def qmdb.formal.environment.harness.variable
   ok sink.bytes
 
 /-- [commonware_storage::qmdb::formal::claims::variable_injective]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 30:0-43:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 34:0-47:1 -/
 def qmdb.formal.claims.variable_injective
   (input : qmdb.formal.claims.inputs.VariableInjective) : RustM Bool := do
   let b ← qmdb.formal.claims.terms.fits input.a
@@ -5721,7 +5721,7 @@ def qmdb.formal.environment.harness.fixed
   ok sink.bytes
 
 /-- [commonware_storage::qmdb::formal::claims::fixed_injective]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 53:0-64:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 57:0-68:1 -/
 def qmdb.formal.claims.fixed_injective
   (input : qmdb.formal.claims.inputs.FixedInjective) : RustM Bool := do
   let b ← qmdb.formal.claims.terms.fits input.a
@@ -5755,28 +5755,29 @@ def qmdb.formal.claims.fixed_injective
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::value_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 76:0-116:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 90:0-145:1 -/
 def qmdb.formal.claims.value_binding
-  {N : Type _} {Clause0_Digest : Type _} (merkleproofelementNodesInst :
-  merkle.proof.element.Nodes N Clause0_Digest)
-  (coreconvertAsRefClause0_DigestSliceU8Inst : core.convert.AsRef
-  Clause0_Digest (Slice Std.U8)) (nodes : N)
-  (input : qmdb.formal.claims.inputs.ValueBinding Clause0_Digest) :
+  {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (merkleFamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (merklehasherHasherInst : merkle.hasher.Hasher H F Clause1_Digest
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (hasher : H)
+  (input : qmdb.formal.claims.inputs.ValueBinding F Clause1_Digest) :
   RustM Bool
   := do
-  let da := alloc.vec.Vec.deref input.a.proof.digests
-  let db := alloc.vec.Vec.deref input.b.proof.digests
   let b ← qmdb.formal.claims.terms.fits input.a.operation
   if b
   then
     let b1 ← qmdb.formal.claims.terms.fits input.b.operation
     if b1
     then
-      let i := Slice.len da
+      let i := alloc.vec.Vec.len input.a.proof.digests
       if i = core.num.Usize.MAX
       then ok true
       else
-        let i1 := Slice.len db
+        let i1 := alloc.vec.Vec.len input.b.proof.digests
         if i1 = core.num.Usize.MAX
         then ok true
         else
@@ -5786,73 +5787,134 @@ def qmdb.formal.claims.value_binding
           if b2
           then ok true
           else
-            let a ←
+            let va ←
               qmdb.formal.environment.harness.variable input.a.operation
-            let b3 ←
+            let vb ←
               qmdb.formal.environment.harness.variable input.b.operation
-            let s := alloc.vec.Vec.deref a
-            let r ←
-              merkle.proof.element.root_digest merkleproofelementNodesInst
-                nodes input.a.proof.leaves input.a.proof.inactive
-                input.location s da
-            let s1 := alloc.vec.Vec.deref b3
-            let r1 ←
-              merkle.proof.element.root_digest merkleproofelementNodesInst
-                nodes input.b.proof.leaves input.b.proof.inactive
-                input.location s1 db
-            match r with
-            | core.result.Result.Ok ra =>
-              match r1 with
-              | core.result.Result.Ok rb =>
-                let b4 ←
-                  commonware_cryptography.formal.environment.same
-                    coreconvertAsRefClause0_DigestSliceU8Inst ra rb
-                if b4
-                then
-                  let s2 := alloc.vec.Vec.deref a
-                  let s3 := alloc.vec.Vec.deref b3
-                  let b5 ←
-                    commonware_cryptography.formal.environment.bytes_eq s2 s3
-                  if b5
-                  then
-                    qmdb.formal.claims.terms.prefix_conflict input.a.operation
-                      input.b.operation
-                  else
-                    let s4 := alloc.vec.Vec.deref a
-                    let s5 := alloc.vec.Vec.deref b3
-                    let o ←
-                      merkle.formal.environment.extract.extract_root
-                        merkleproofelementNodesInst
-                        coreconvertAsRefClause0_DigestSliceU8Inst nodes
-                        input.location s4 input.a.proof.leaves
-                        input.a.proof.inactive da input.location s5
-                        input.b.proof.leaves input.b.proof.inactive db
-                    match o with
-                    | none => ok false
-                    | some collision =>
-                      let s6 := alloc.vec.Vec.deref a
-                      let s7 := alloc.vec.Vec.deref b3
-                      merkle.formal.claims.terms.is_collision
-                        merkleproofelementNodesInst
-                        coreconvertAsRefClause0_DigestSliceU8Inst nodes s6 s7
-                        collision
-                else ok true
-              | core.result.Result.Err _ => ok true
-            | core.result.Result.Err _ => ok true
+            let a := alloc.vec.Vec.deref va
+            let b3 := alloc.vec.Vec.deref vb
+            let ea ← alloc.vec.Vec.push (alloc.vec.Vec.new (Slice Std.U8)) a
+            let eb ← alloc.vec.Vec.push (alloc.vec.Vec.new (Slice Std.U8)) b3
+            let ea1 := alloc.vec.Vec.deref ea
+            let eb1 := alloc.vec.Vec.deref eb
+            let b4 ←
+              merkle.proof.Proof.verify_range_inclusion merkleFamilyInst
+                merklehasherHasherInst.commonware_cryptographyDigestInst
+                merklehasherHasherInst (Shared0T.Insts.CoreConvertAsRef
+                (Shared0T.Insts.CoreConvertAsRef
+                (Slice.Insts.CoreConvertAsRefSlice Std.U8)))
+                (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter
+                (Slice Std.U8))
+                (core.slice.iter.Iter.Insts.CoreIterTraitsExact_sizeExactSizeIteratorSharedT
+                (Slice Std.U8)) input.a.proof hasher input.location ea1
+                input.root
+            if b4
+            then
+              let b5 ←
+                merkle.proof.Proof.verify_range_inclusion merkleFamilyInst
+                  merklehasherHasherInst.commonware_cryptographyDigestInst
+                  merklehasherHasherInst (Shared0T.Insts.CoreConvertAsRef
+                  (Shared0T.Insts.CoreConvertAsRef
+                  (Slice.Insts.CoreConvertAsRefSlice Std.U8)))
+                  (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter
+                  (Slice Std.U8))
+                  (core.slice.iter.Iter.Insts.CoreIterTraitsExact_sizeExactSizeIteratorSharedT
+                  (Slice Std.U8)) input.b.proof hasher input.location eb1
+                  input.root
+              if b5
+              then
+                let nodes ←
+                  merkle.proof.FamilyNodes.new merkleFamilyInst
+                    merklehasherHasherInst hasher
+                let na ←
+                  merkle.location.Location.as_u64 merkleFamilyInst
+                    input.a.proof.leaves
+                let da := alloc.vec.Vec.deref input.a.proof.digests
+                let nb ←
+                  merkle.location.Location.as_u64 merkleFamilyInst
+                    input.b.proof.leaves
+                let db := alloc.vec.Vec.deref input.b.proof.digests
+                let l ←
+                  merkle.location.Location.as_u64 merkleFamilyInst
+                    input.location
+                let i2 := Slice.len ea1
+                let i3 ← lift (UScalar.cast .U64 i2)
+                let (r, unused) ←
+                  merkle.proof.range.range_root
+                    (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                    merkleFamilyInst merklehasherHasherInst)
+                    (Shared0T.Insts.CoreConvertAsRef
+                    (Slice.Insts.CoreConvertAsRefSlice Std.U8)) nodes na
+                    input.a.proof.inactive_peaks l i3 ea1 da false
+                    (alloc.vec.Vec.new (Std.U64 × Clause1_Digest))
+                let i4 := Slice.len eb1
+                let i5 ← lift (UScalar.cast .U64 i4)
+                let (r1, _) ←
+                  merkle.proof.range.range_root
+                    (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                    merkleFamilyInst merklehasherHasherInst)
+                    (Shared0T.Insts.CoreConvertAsRef
+                    (Slice.Insts.CoreConvertAsRefSlice Std.U8)) nodes nb
+                    input.b.proof.inactive_peaks l i5 eb1 db false unused
+                match r with
+                | core.result.Result.Ok ra =>
+                  match r1 with
+                  | core.result.Result.Ok rb =>
+                    let b6 ←
+                      commonware_cryptography.formal.environment.same
+                        merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                        ra rb
+                    if b6
+                    then
+                      let b7 ←
+                        commonware_cryptography.formal.environment.bytes_eq a
+                          b3
+                      if b7
+                      then
+                        qmdb.formal.claims.terms.prefix_conflict
+                          input.a.operation input.b.operation
+                      else
+                        let o ←
+                          merkle.formal.environment.extract.extract_root
+                            (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                            merkleFamilyInst merklehasherHasherInst)
+                            merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                            nodes l a na input.a.proof.inactive_peaks da l b3
+                            nb input.b.proof.inactive_peaks db
+                        match o with
+                        | none => ok false
+                        | some collision =>
+                          merkle.formal.claims.terms.is_collision
+                            (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                            merkleFamilyInst merklehasherHasherInst)
+                            merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                            nodes a b3 collision
+                    else ok true
+                  | core.result.Result.Err _ => ok false
+                | core.result.Result.Err _ => ok false
+              else ok true
+            else ok true
     else ok true
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::commit_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 129:0-175:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 163:0-223:1 -/
 def qmdb.formal.claims.commit_binding
-  {N : Type _} {Clause0_Digest : Type _} (merkleproofelementNodesInst :
-  merkle.proof.element.Nodes N Clause0_Digest)
-  (coreconvertAsRefClause0_DigestSliceU8Inst : core.convert.AsRef
-  Clause0_Digest (Slice Std.U8)) (nodes : N)
-  (input : qmdb.formal.claims.inputs.CommitBinding Clause0_Digest) :
+  {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (merkleFamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (merklehasherHasherInst : merkle.hasher.Hasher H F Clause1_Digest
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (hasher : H)
+  (input : qmdb.formal.claims.inputs.CommitBinding F Clause1_Digest) :
   RustM Bool
   := do
+  let na ←
+    merkle.location.Location.as_u64 merkleFamilyInst input.a.proof.leaves
   let da := alloc.vec.Vec.deref input.a.proof.digests
+  let nb ←
+    merkle.location.Location.as_u64 merkleFamilyInst input.b.proof.leaves
   let db := alloc.vec.Vec.deref input.b.proof.digests
   let b ← qmdb.formal.claims.terms.is_commit input.a.operation
   if b
@@ -5860,18 +5922,22 @@ def qmdb.formal.claims.commit_binding
     let b1 ← qmdb.formal.claims.terms.is_commit input.b.operation
     if b1
     then
-      if input.a.proof.leaves = 0#u64
+      if na = 0#u64
       then ok true
       else
-        if input.b.proof.leaves = 0#u64
+        if nb = 0#u64
         then ok true
         else
-          let i ← input.a.proof.leaves - 1#u64
-          if input.a.location != i
+          let i ←
+            merkle.location.Location.as_u64 merkleFamilyInst input.a.location
+          let i1 ← na - 1#u64
+          if i != i1
           then ok true
           else
-            let i1 ← input.b.proof.leaves - 1#u64
-            if input.b.location != i1
+            let i2 ←
+              merkle.location.Location.as_u64 merkleFamilyInst input.b.location
+            let i3 ← nb - 1#u64
+            if i2 != i3
             then ok true
             else
               let b2 ← qmdb.formal.claims.terms.fits input.a.operation
@@ -5880,12 +5946,12 @@ def qmdb.formal.claims.commit_binding
                 let b3 ← qmdb.formal.claims.terms.fits input.b.operation
                 if b3
                 then
-                  let i2 := Slice.len da
-                  if i2 = core.num.Usize.MAX
+                  let i4 := Slice.len da
+                  if i4 = core.num.Usize.MAX
                   then ok true
                   else
-                    let i3 := Slice.len db
-                    if i3 = core.num.Usize.MAX
+                    let i5 := Slice.len db
+                    if i5 = core.num.Usize.MAX
                     then ok true
                     else
                       let b4 ←
@@ -5894,113 +5960,161 @@ def qmdb.formal.claims.commit_binding
                       if b4
                       then ok true
                       else
-                        let a ←
+                        let va ←
                           qmdb.formal.environment.harness.variable
                             input.a.operation
-                        let b5 ←
+                        let vb ←
                           qmdb.formal.environment.harness.variable
                             input.b.operation
-                        let s := alloc.vec.Vec.deref a
-                        let r ←
-                          merkle.proof.element.root_digest
-                            merkleproofelementNodesInst nodes
-                            input.a.proof.leaves input.a.proof.inactive
-                            input.a.location s da
-                        let s1 := alloc.vec.Vec.deref b5
-                        let r1 ←
-                          merkle.proof.element.root_digest
-                            merkleproofelementNodesInst nodes
-                            input.b.proof.leaves input.b.proof.inactive
-                            input.b.location s1 db
-                        match r with
-                        | core.result.Result.Ok ra =>
-                          match r1 with
-                          | core.result.Result.Ok rb =>
-                            let b6 ←
-                              commonware_cryptography.formal.environment.same
-                                coreconvertAsRefClause0_DigestSliceU8Inst ra rb
-                            if b6
-                            then
-                              if input.a.proof.leaves = input.b.proof.leaves
-                              then
-                                if input.a.proof.inactive =
-                                  input.b.proof.inactive
+                        let a := alloc.vec.Vec.deref va
+                        let b5 := alloc.vec.Vec.deref vb
+                        let ea ←
+                          alloc.vec.Vec.push (alloc.vec.Vec.new (Slice Std.U8))
+                            a
+                        let eb ←
+                          alloc.vec.Vec.push (alloc.vec.Vec.new (Slice Std.U8))
+                            b5
+                        let ea1 := alloc.vec.Vec.deref ea
+                        let eb1 := alloc.vec.Vec.deref eb
+                        let b6 ←
+                          merkle.proof.Proof.verify_range_inclusion
+                            merkleFamilyInst
+                            merklehasherHasherInst.commonware_cryptographyDigestInst
+                            merklehasherHasherInst
+                            (Shared0T.Insts.CoreConvertAsRef
+                            (Shared0T.Insts.CoreConvertAsRef
+                            (Slice.Insts.CoreConvertAsRefSlice Std.U8)))
+                            (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter
+                            (Slice Std.U8))
+                            (core.slice.iter.Iter.Insts.CoreIterTraitsExact_sizeExactSizeIteratorSharedT
+                            (Slice Std.U8)) input.a.proof hasher
+                            input.a.location ea1 input.root
+                        if b6
+                        then
+                          let b7 ←
+                            merkle.proof.Proof.verify_range_inclusion
+                              merkleFamilyInst
+                              merklehasherHasherInst.commonware_cryptographyDigestInst
+                              merklehasherHasherInst
+                              (Shared0T.Insts.CoreConvertAsRef
+                              (Shared0T.Insts.CoreConvertAsRef
+                              (Slice.Insts.CoreConvertAsRefSlice Std.U8)))
+                              (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter
+                              (Slice Std.U8))
+                              (core.slice.iter.Iter.Insts.CoreIterTraitsExact_sizeExactSizeIteratorSharedT
+                              (Slice Std.U8)) input.b.proof hasher
+                              input.b.location eb1 input.root
+                          if b7
+                          then
+                            let nodes ←
+                              merkle.proof.FamilyNodes.new merkleFamilyInst
+                                merklehasherHasherInst hasher
+                            let i6 := Slice.len ea1
+                            let i7 ← lift (UScalar.cast .U64 i6)
+                            let (r, unused) ←
+                              merkle.proof.range.range_root
+                                (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                merkleFamilyInst merklehasherHasherInst)
+                                (Shared0T.Insts.CoreConvertAsRef
+                                (Slice.Insts.CoreConvertAsRefSlice Std.U8))
+                                nodes na input.a.proof.inactive_peaks i i7 ea1
+                                da false (alloc.vec.Vec.new (Std.U64 ×
+                                Clause1_Digest))
+                            let i8 := Slice.len eb1
+                            let i9 ← lift (UScalar.cast .U64 i8)
+                            let (r1, _) ←
+                              merkle.proof.range.range_root
+                                (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                merkleFamilyInst merklehasherHasherInst)
+                                (Shared0T.Insts.CoreConvertAsRef
+                                (Slice.Insts.CoreConvertAsRefSlice Std.U8))
+                                nodes nb input.b.proof.inactive_peaks i2 i9 eb1
+                                db false unused
+                            match r with
+                            | core.result.Result.Ok ra =>
+                              match r1 with
+                              | core.result.Result.Ok rb =>
+                                let b8 ←
+                                  commonware_cryptography.formal.environment.same
+                                    merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                                    ra rb
+                                if b8
                                 then
-                                  let s2 := alloc.vec.Vec.deref a
-                                  let s3 := alloc.vec.Vec.deref b5
-                                  let b7 ←
-                                    commonware_cryptography.formal.environment.bytes_eq
-                                      s2 s3
-                                  if b7
+                                  if na = nb
                                   then
-                                    qmdb.formal.claims.terms.prefix_conflict
-                                      input.a.operation input.b.operation
+                                    if input.a.proof.inactive_peaks =
+                                      input.b.proof.inactive_peaks
+                                    then
+                                      let b9 ←
+                                        commonware_cryptography.formal.environment.bytes_eq
+                                          a b5
+                                      if b9
+                                      then
+                                        qmdb.formal.claims.terms.prefix_conflict
+                                          input.a.operation input.b.operation
+                                      else
+                                        let o ←
+                                          merkle.formal.environment.extract.extract_root
+                                            (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                            merkleFamilyInst
+                                            merklehasherHasherInst)
+                                            merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                                            nodes i a na
+                                            input.a.proof.inactive_peaks da i2
+                                            b5 nb input.b.proof.inactive_peaks
+                                            db
+                                        match o with
+                                        | none => ok false
+                                        | some collision =>
+                                          merkle.formal.claims.terms.is_collision
+                                            (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                            merkleFamilyInst
+                                            merklehasherHasherInst)
+                                            merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                                            nodes a b5 collision
+                                    else
+                                      let o ←
+                                        merkle.formal.environment.extract.extract_root
+                                          (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                          merkleFamilyInst
+                                          merklehasherHasherInst)
+                                          merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                                          nodes i a na
+                                          input.a.proof.inactive_peaks da i2 b5
+                                          nb input.b.proof.inactive_peaks db
+                                      match o with
+                                      | none => ok false
+                                      | some collision =>
+                                        merkle.formal.claims.terms.is_collision
+                                          (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                          merkleFamilyInst
+                                          merklehasherHasherInst)
+                                          merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                                          nodes a b5 collision
                                   else
-                                    let s4 := alloc.vec.Vec.deref a
-                                    let s5 := alloc.vec.Vec.deref b5
                                     let o ←
                                       merkle.formal.environment.extract.extract_root
-                                        merkleproofelementNodesInst
-                                        coreconvertAsRefClause0_DigestSliceU8Inst
-                                        nodes input.a.location s4
-                                        input.a.proof.leaves
-                                        input.a.proof.inactive da
-                                        input.b.location s5
-                                        input.b.proof.leaves
-                                        input.b.proof.inactive db
+                                        (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                        merkleFamilyInst
+                                        merklehasherHasherInst)
+                                        merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                                        nodes i a na
+                                        input.a.proof.inactive_peaks da i2 b5
+                                        nb input.b.proof.inactive_peaks db
                                     match o with
                                     | none => ok false
                                     | some collision =>
-                                      let s6 := alloc.vec.Vec.deref a
-                                      let s7 := alloc.vec.Vec.deref b5
                                       merkle.formal.claims.terms.is_collision
-                                        merkleproofelementNodesInst
-                                        coreconvertAsRefClause0_DigestSliceU8Inst
-                                        nodes s6 s7 collision
-                                else
-                                  let s2 := alloc.vec.Vec.deref a
-                                  let s3 := alloc.vec.Vec.deref b5
-                                  let o ←
-                                    merkle.formal.environment.extract.extract_root
-                                      merkleproofelementNodesInst
-                                      coreconvertAsRefClause0_DigestSliceU8Inst
-                                      nodes input.a.location s2
-                                      input.a.proof.leaves
-                                      input.a.proof.inactive da
-                                      input.b.location s3 input.b.proof.leaves
-                                      input.b.proof.inactive db
-                                  match o with
-                                  | none => ok false
-                                  | some collision =>
-                                    let s4 := alloc.vec.Vec.deref a
-                                    let s5 := alloc.vec.Vec.deref b5
-                                    merkle.formal.claims.terms.is_collision
-                                      merkleproofelementNodesInst
-                                      coreconvertAsRefClause0_DigestSliceU8Inst
-                                      nodes s4 s5 collision
-                              else
-                                let s2 := alloc.vec.Vec.deref a
-                                let s3 := alloc.vec.Vec.deref b5
-                                let o ←
-                                  merkle.formal.environment.extract.extract_root
-                                    merkleproofelementNodesInst
-                                    coreconvertAsRefClause0_DigestSliceU8Inst
-                                    nodes input.a.location s2
-                                    input.a.proof.leaves input.a.proof.inactive
-                                    da input.b.location s3 input.b.proof.leaves
-                                    input.b.proof.inactive db
-                                match o with
-                                | none => ok false
-                                | some collision =>
-                                  let s4 := alloc.vec.Vec.deref a
-                                  let s5 := alloc.vec.Vec.deref b5
-                                  merkle.formal.claims.terms.is_collision
-                                    merkleproofelementNodesInst
-                                    coreconvertAsRefClause0_DigestSliceU8Inst
-                                    nodes s4 s5 collision
-                            else ok true
-                          | core.result.Result.Err _ => ok true
-                        | core.result.Result.Err _ => ok true
+                                        (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+                                        merkleFamilyInst
+                                        merklehasherHasherInst)
+                                        merklehasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
+                                        nodes a b5 collision
+                                else ok true
+                              | core.result.Result.Err _ => ok false
+                            | core.result.Result.Err _ => ok false
+                          else ok true
+                        else ok true
                 else ok true
               else ok true
     else ok true

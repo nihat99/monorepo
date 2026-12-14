@@ -464,7 +464,7 @@ fn fuzz_family<F: Family, S: Strategy>(
                                 Op::Commit(metadata.clone(), Location::new(floor.as_u64() + 1))
                             }
                         };
-                        for claim in keyless_proof_claims(start_loc, op, &proof, &other) {
+                        for claim in keyless_proof_claims(&root, start_loc, op, &proof, &other) {
                             assert!(
                                 check::<F, Sha256>(&claim),
                                 "binding claim failed at {start_loc}",

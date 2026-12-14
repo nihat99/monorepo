@@ -50,16 +50,6 @@ pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<F, H::Digest>) -
     }
 }
 
-impl<F: Family, D: Digest> From<&Proof<F, D>> for attacker::Proof<D> {
-    fn from(proof: &Proof<F, D>) -> Self {
-        Self {
-            leaves: *proof.leaves,
-            inactive: proof.inactive_peaks,
-            digests: proof.digests.clone(),
-        }
-    }
-}
-
 /// The digest positions that `super::super::multi_proof_positions` reads for `locations` in a
 /// proof of `leaves` leaves, or `None` if it rejects them.
 fn positions<F: Family>(leaves: Location<F>, locations: &[u64]) -> Option<Vec<u64>> {

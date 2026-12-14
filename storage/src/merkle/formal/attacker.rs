@@ -5,17 +5,6 @@ use super::super::{Family, Location, proof::Proof as Verified};
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;
 
-/// What every proof against a root carries: the size it claims and its digests.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct Proof<D> {
-    /// The leaf count the proof claims.
-    pub leaves: u64,
-    /// The number of inactive peaks the proof claims.
-    pub inactive: usize,
-    /// The digests of the proof.
-    pub digests: Vec<D>,
-}
-
 /// A range proof as production's `verify_range_inclusion` takes it: the proof, the location of
 /// the first element, and the elements of consecutive locations from there.
 #[cfg_attr(
