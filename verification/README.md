@@ -127,11 +127,17 @@ rule that a tool checks says so; the rest are for review.
 8. Every claim runs on production in a test (`formal/tests.rs`) or a fuzz target
    (`formal/fuzz.rs`), so a claim that is false on production fails a test before it fails a proof.
 9. Every claim calls a public library function of production, so that it is about code that
-   production's users run. A claim's *production frontier* is what its call graph reaches first
-   outside the formal modules: the walk starts at the claim, goes through every function of
-   `formal.rs` and `formal/` (claims, terms, inputs, attacker, model, harness, extract) and stops
-   at the first function defined anywhere else. Passing a trait implementation to a function does
-   not call its methods. A *public library function* is a function, method or trait method that
+   production's users run. A claim's *production frontier* is what the claim and its plumbing
+   reach first outside the formal modules: the walk starts at the claim, goes through every
+   function of `formal.rs` and `formal/` except the assumptions, so through the statement
+   (`claims.rs`, `claims/`: claims, terms, inputs) and the plumbing (`environment/harness`,
+   `environment/extract` and any other formal file), and stops at the first function defined
+   anywhere else. It neither enters nor counts a function of the assumptions, the attacker
+   (`attacker.rs`, `attacker/`) and the model (`environment/model` and the shared hash model
+   `formal/environment.rs`), the same roles as in the doc comments' last line (below): a public
+   function that only the model calls is part of what the model assumes, not of what the claim
+   runs on production. Passing a trait implementation to a function does not call its methods. A
+   *public library function* is a function, method or trait method that
    the users of its crate can call: one that the crate's rustdoc JSON (the pinned nightly, default
    features) documents, so reachable through public paths from the crate root, re-exports
    included and `#[doc(hidden)]` items excluded. A method of a trait implementation also counts

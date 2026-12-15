@@ -30,6 +30,15 @@ sake listener_signature_binds the statement is about transcripts, signatures or 
 sake roles_sign_different_transcripts the statement is about transcripts, signatures or keys that are terms
 sake steps_reject_low_order the statement is about transcripts, signatures or keys that are terms
 
+# These reach `engine::tables::mul` only through the model's one-element engine (`Elements` and
+# `ElementWork` of environment/model), which the frontier does not enter.
+reed_solomon decode_high_restores_erasures Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon decode_low_restores_erasures Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon encode_high_evaluates_codeword_polynomial Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon encode_high_is_linear as for `encode_high_evaluates_codeword_polynomial`
+reed_solomon encode_low_evaluates_codeword_polynomial Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon encode_low_is_linear as for `encode_low_evaluates_codeword_polynomial`
+
 coding check_binds this target extracts `rules.rs` in its own crate, and the release that `extract.sh` pins rejects `Strategy`
 coding decode_commits_canonically `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 coding decode_ignores_order `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment

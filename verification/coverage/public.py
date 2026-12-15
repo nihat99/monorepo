@@ -7,10 +7,13 @@ Inputs:
   --rustdoc     rustdoc JSON of each crate of the repository whose functions a claim may call
   --exceptions  the claims allowed to call no public library function
 
-A claim's production frontier is what its call graph reaches first outside the formal modules:
-starting from the claim, the walk goes through every function defined in a formal module
-(formal.rs or formal/: the claims, terms and inputs, the attacker, and the environment's model,
-harness and extract) and stops at the first function defined anywhere else. A public library
+A claim's production frontier is what the claim and its plumbing reach first outside the formal
+modules: starting from the claim, the walk goes through every function defined in a formal module
+(formal.rs or formal/) whose role (trusted.py) is not an assumption, so the claims, terms and
+inputs, the environment's harness and extract, and any other formal file, and stops at the first
+function defined anywhere else. It neither enters nor counts a function of an assumption, the
+attacker (attacker.rs, attacker/) or the model (environment/model, the shared hash model
+environment.rs): what only the model calls is what the model assumes, not what the claim runs. A public library
 function is a function, method or trait method that downstream users of its crate can call: one
 that rustdoc documents for the crate, with its default features, so reachable through public
 paths from the crate root (re-exports included, `#[doc(hidden)]` items excluded), including the
@@ -33,24 +36,12 @@ import os
 import re
 import sys
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+# trusted.py classifies the files of a formal module; python3 -I leaves this directory off the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from trusted import GROUPS, ROOT, is_formal, repo_path, role  # noqa: E402
 
-
-def is_formal(path):
-    return path.endswith("/formal.rs") or "/formal/" in path
-
-
-def repo_path(target, file):
-    """The path of `file` from the repository root, or None if it lies outside it."""
-    if os.path.isabs(file):
-        return None
-    # A target extracted from the production crate (production.args) records paths from the
-    # repository root, where Charon runs; the others, from the target's crate.
-    crate = os.path.join("verification", target)
-    if os.path.exists(os.path.join(ROOT, crate, "production.args")):
-        crate = ""
-    path = os.path.normpath(os.path.join(crate, file))
-    return None if path.startswith("..") else path
+# The roles whose functions the walk to the frontier neither enters nor counts.
+ASSUMPTIONS = GROUPS["assumptions"]
 
 
 def crate_of(path):
@@ -210,7 +201,8 @@ def read_claims(pairs):
 
 
 def frontier(root, reached):
-    """The functions outside the formal modules that `root` reaches first, through formal ones."""
+    """The functions outside the formal modules that `root` reaches first, through formal ones
+    other than the assumptions (attacker and model)."""
     seen, stack, out = {root}, [root], []
     while stack:
         for callee in reached[stack.pop()][4]:
@@ -219,7 +211,8 @@ def frontier(root, reached):
             seen.add(callee)
             path = reached[callee][1]
             if path and is_formal(path):
-                stack.append(callee)
+                if role(path) not in ASSUMPTIONS:
+                    stack.append(callee)
             else:
                 out.append(reached[callee])
     return out
