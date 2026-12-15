@@ -35,6 +35,8 @@ pub enum Claim<F: Family, D: Digest> {
     VerifyRangeBinding(inputs::VerifyRangeBinding<F, D, Vec<u8>>),
     /// `claims::verify_multi_binding`.
     VerifyMultiBinding(inputs::VerifyMultiBinding<F, D, Vec<u8>>),
+    /// `claims::range_completeness`.
+    RangeCompleteness(inputs::RangeCompleteness<Vec<u8>>),
 }
 
 /// Whether `claim` holds on production's verifiers of family `F` with `hasher`. Lean proves every claim true: with SHA-256, a binding claim that
@@ -45,6 +47,7 @@ pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<F, H::Digest>) -
         Claim::MultiCompleteness(input) => claims::multi_completeness(hasher, input),
         Claim::VerifyRangeBinding(input) => claims::verify_range_binding(hasher, input),
         Claim::VerifyMultiBinding(input) => claims::verify_multi_binding(hasher, input),
+        Claim::RangeCompleteness(input) => claims::range_completeness(hasher, input),
     }
 }
 
@@ -253,6 +256,60 @@ pub fn multi_completeness_claim<F: Family, D: Digest>(
             .filter_map(|l| Some((Location::new(*l), elements.get(*l as usize)?.clone())))
             .collect(),
     })
+}
+
+/// The range completeness claim on the structure of family `F` whose leaf at each location `i`
+/// holds `elements[i]`, with `inactive` inactive peaks, for the `count` locations from `start`.
+/// The claim runs on no digest of the input, so it fits a `Claim` of any digest type.
+pub fn range_completeness_claim<F: Family, D: Digest>(
+    elements: &[Vec<u8>],
+    inactive: usize,
+    start: u64,
+    count: u64,
+) -> Claim<F, D> {
+    Claim::RangeCompleteness(inputs::RangeCompleteness {
+        inactive,
+        elements: elements.to_vec(),
+        start,
+        count,
+    })
+}
+
+/// Whether `claims::range_completeness` says something about the `count` locations from `start`
+/// in the structure of family `F` whose leaf at each location `i` holds `elements[i]`, with
+/// `inactive` inactive peaks: the range is nonempty and within the leaves, production's
+/// `range_root` gives the honest root from all the leaves, the nodes it collects, sorted by
+/// position, have distinct positions, and the root equals itself. The claim returns `true`
+/// without a check otherwise, so the fuzzer asserts this to keep it from passing vacuously.
+pub fn range_completeness_applies<F: Family, H: Hasher<F>>(
+    hasher: &H,
+    elements: &[Vec<u8>],
+    inactive: usize,
+    start: u64,
+    count: u64,
+) -> bool {
+    let nodes = FamilyNodes::<F, H>::new(hasher);
+    let leaves = elements.len() as u64;
+    if count == 0 || start >= leaves || count > leaves - start {
+        return false;
+    }
+    let mut honest_nodes = Vec::new();
+    let Ok(root) = range_root(
+        &nodes,
+        leaves,
+        inactive,
+        0,
+        leaves,
+        elements,
+        &[],
+        true,
+        &mut honest_nodes,
+    ) else {
+        return false;
+    };
+    let (mut sorted_positions, mut sorted_digests) = (Vec::new(), Vec::new());
+    model::sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
+    !claims::terms::descends(&sorted_positions, 0) && claims::terms::reflexive(&root)
 }
 
 /// Whether `claims::multi_completeness` says something about the structure of family `F` whose

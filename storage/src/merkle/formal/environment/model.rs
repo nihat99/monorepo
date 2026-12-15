@@ -1,9 +1,11 @@
-//! The honest structure and its multi-proofs. Production's `range_root` over every location
-//! computes the root and, collecting, every node from all the leaves and no digest. The model
-//! orders them ([`sort_nodes`] sorts the nodes by position) and builds the honest multi-proof from
-//! them ([`honest_multi_proof`]): the digests at the positions production's `multi_proof_positions`
-//! selects. `multi_completeness` in [`super::super::claims`] says that production's verifier
-//! accepts that proof, so this definition is part of what the claim means and needs review.
+//! The honest structure and its proofs. Production's `range_root` over every location computes
+//! the root and, collecting, every node from all the leaves and no digest. The model orders them
+//! ([`sort_nodes`] sorts the nodes by position), finds the digest of the node at a position among
+//! them ([`honest_node`]), which `range_completeness` gives production's range prover to read,
+//! and builds the honest multi-proof from them ([`honest_multi_proof`]): the digests at the
+//! positions production's `multi_proof_positions` selects. The completeness claims in
+//! [`super::super::claims`] say that production's verifiers accept these proofs, so these
+//! definitions are part of what the claims mean and need review.
 
 use super::super::super::{
     Family, Location, Position,
@@ -103,4 +105,19 @@ fn honest_digests<F: Family, D: Copy>(
         None => return false,
     }
     honest_digests(selected, positions, digests, i + 1, out)
+}
+
+/// The digest of the honest node at `position`: the one `sort_nodes` placed at `position` in
+/// `positions`, or `None` if `positions` does not hold it.
+pub(crate) fn honest_node<D: Copy>(positions: &[u64], digests: &[D], position: u64) -> Option<D> {
+    match find(positions, position, 0, positions.len()) {
+        Some(index) => {
+            if index < digests.len() {
+                Some(digests[index])
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
 }

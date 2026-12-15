@@ -12,6 +12,7 @@ use commonware_storage::{
         formal::{
             check, check_multi_verifier, check_range_verifier, multi_binding_claims,
             multi_completeness_applies, multi_completeness_claim, range_claims,
+            range_completeness_applies, range_completeness_claim,
         },
         hasher::Standard,
         mem::Mem,
@@ -408,6 +409,19 @@ fn fuzz_range_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
             .unwrap();
             assert_eq!(historical, original_proof);
             let honest = &elements[start as usize..(start + count) as usize];
+
+            // Production's prover and verifiers agree on the honest proof of the range.
+            assert!(range_completeness_applies::<F, _>(
+                &hasher,
+                &elements,
+                inactive_peaks,
+                start,
+                count
+            ));
+            assert!(check::<F, _>(
+                &hasher,
+                &range_completeness_claim::<F, Digest>(&elements, inactive_peaks, start, count)
+            ));
 
             // Production's verdict on `other` for `other_elements` from `start`, after the claims.
             let check = |other_elements: &[Vec<u8>], other: &Proof<F, Digest>| {

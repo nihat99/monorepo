@@ -811,7 +811,8 @@ impl<F: Family> RangePlan<F> {
     /// range that ends beyond `leaves`, and [super::Error::LocationOverflow] if `leaves` exceeds
     /// [Family::MAX_LEAVES].
     pub fn new(leaves: Location<F>, range: Range<Location<F>>) -> Result<Self, super::Error<F>> {
-        if range.is_empty() {
+        // `range.is_empty()`, spelled out because Aeneas does not translate it.
+        if range.start >= range.end {
             return Err(super::Error::Empty);
         }
         if range.end > leaves {
@@ -847,9 +848,9 @@ impl<F: Family> RangePlan<F> {
         );
 
         // Siblings are kept in left-first DFS order because the verifier replays the same walk
-        // to rebuild each overlapping peak.
+        // to rebuild each overlapping peak. Aeneas models the slice iterator, not `&Vec`'s.
         let mut siblings = Vec::new();
-        for peak in &overlapping {
+        for peak in overlapping.iter() {
             peak.collect_siblings(&range, &mut siblings);
         }
         Ok(Self {
@@ -1117,29 +1118,22 @@ impl<F: Family> Blueprint<F> {
 
         // Peaks before the range that fold collapse into one leading accumulator.
         if let Some((first_sub, rest)) = self.fold_prefix.split_first() {
-            let acc = rest.iter().try_fold(node(first_sub.pos)?, |acc, sub| {
-                node(sub.pos).map(|d| hasher.fold(&acc, &d))
-            })?;
-            digests.push(acc);
+            let first = node(first_sub.pos)?;
+            digests.push(fold_subtrees(hasher, &node, first, rest)?);
         }
 
         // Individually listed peaks follow: active prefix peaks, then explicit after-peaks.
-        for pos in self.individual_positions() {
-            digests.push(node(pos)?);
-        }
+        push_subtrees(&node, &self.prefix_active_peaks, &mut digests)?;
+        push_positions(&node, &self.after_peaks, &mut digests)?;
 
         // Active after-peaks under backward bagging collapse into one suffix accumulator.
         if let Some((last_pos, rest)) = self.suffix_peaks.split_last() {
-            let acc = rest.iter().rev().try_fold(node(*last_pos)?, |acc, &pos| {
-                node(pos).map(|d| hasher.fold(&d, &acc))
-            })?;
-            digests.push(acc);
+            let last = node(*last_pos)?;
+            digests.push(bag_positions(hasher, &node, last, rest)?);
         }
 
         // DFS path siblings of the overlapping peaks close the proof.
-        for &pos in &self.siblings {
-            digests.push(node(pos)?);
-        }
+        push_positions(&node, &self.siblings, &mut digests)?;
 
         Ok(Proof {
             leaves: self.leaves,
@@ -1147,6 +1141,63 @@ impl<F: Family> Blueprint<F> {
             digests,
         })
     }
+}
+
+// The helpers of [Blueprint::build_proof] each hold one loop, the form Aeneas translates.
+
+/// Folds the digest of each of `subtrees` into `acc`, oldest first, reading them through `node`.
+fn fold_subtrees<F: Family, H: Hasher<F>>(
+    hasher: &H,
+    node: &impl Fn(Position<F>) -> Result<H::Digest, super::Error<F>>,
+    acc: H::Digest,
+    subtrees: &[Subtree<F>],
+) -> Result<H::Digest, super::Error<F>> {
+    let mut acc = acc;
+    for sub in subtrees {
+        acc = hasher.fold(&acc, &node(sub.pos)?);
+    }
+    Ok(acc)
+}
+
+/// Folds the digest at each of `positions` into `acc`, newest first, as the digest before the
+/// accumulator, reading them through `node`.
+fn bag_positions<F: Family, H: Hasher<F>>(
+    hasher: &H,
+    node: &impl Fn(Position<F>) -> Result<H::Digest, super::Error<F>>,
+    acc: H::Digest,
+    positions: &[Position<F>],
+) -> Result<H::Digest, super::Error<F>> {
+    let mut acc = acc;
+    let mut i = positions.len();
+    while i > 0 {
+        i -= 1;
+        acc = hasher.fold(&node(positions[i])?, &acc);
+    }
+    Ok(acc)
+}
+
+/// Appends the digest of each of `subtrees` to `digests`, reading them through `node`.
+fn push_subtrees<F: Family, D>(
+    node: &impl Fn(Position<F>) -> Result<D, super::Error<F>>,
+    subtrees: &[Subtree<F>],
+    digests: &mut Vec<D>,
+) -> Result<(), super::Error<F>> {
+    for sub in subtrees {
+        digests.push(node(sub.pos)?);
+    }
+    Ok(())
+}
+
+/// Appends the digest at each of `positions` to `digests`, reading them through `node`.
+fn push_positions<F: Family, D>(
+    node: &impl Fn(Position<F>) -> Result<D, super::Error<F>>,
+    positions: &[Position<F>],
+    digests: &mut Vec<D>,
+) -> Result<(), super::Error<F>> {
+    for &pos in positions {
+        digests.push(node(pos)?);
+    }
+    Ok(())
 }
 
 /// The maximum number of digests in a proof per element being proven.

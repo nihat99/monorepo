@@ -2,7 +2,8 @@
 
 use super::fuzz::{
     check, check_multi_verifier, check_range_verifier, multi_binding_claims,
-    multi_completeness_applies, multi_completeness_claim, range_claims,
+    multi_completeness_applies, multi_completeness_claim, range_claims, range_completeness_applies,
+    range_completeness_claim,
 };
 use crate::merkle::{
     Bagging::{BackwardFold, ForwardFold},
@@ -48,6 +49,41 @@ fn multi_completeness_holds_on_mmr() {
 #[test]
 fn multi_completeness_holds_on_mmb() {
     multi_completeness_holds::<mmb::Family>();
+}
+
+/// `range_completeness` holds, and says something, for every range of small structures under
+/// both baggings and every inactive-peak count.
+fn range_completeness_holds<F: Family>() {
+    for bagging in [ForwardFold, BackwardFold] {
+        let hasher = Standard::<Sha256>::new(bagging);
+        for leaves in 1..16u8 {
+            let elements: Vec<Vec<u8>> = (0..leaves).map(|i| vec![i, i ^ 0x5a]).collect();
+            let n = u64::from(leaves);
+            let peaks = F::peaks(Position::try_from(Location::<F>::new(n)).unwrap()).count();
+            for inactive in 0..=peaks {
+                for start in 0..n {
+                    for count in 1..=n - start {
+                        assert!(range_completeness_applies::<F, _>(
+                            &hasher, &elements, inactive, start, count
+                        ));
+                        let claim =
+                            range_completeness_claim::<F, Digest>(&elements, inactive, start, count);
+                        assert!(check::<F, _>(&hasher, &claim));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn range_completeness_holds_on_mmr() {
+    range_completeness_holds::<mmr::Family>();
+}
+
+#[test]
+fn range_completeness_holds_on_mmb() {
+    range_completeness_holds::<mmb::Family>();
 }
 
 /// Production's verifiers give the verdicts of the reconstructions the claims are about on honest

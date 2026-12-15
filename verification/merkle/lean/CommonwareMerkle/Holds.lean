@@ -3,13 +3,14 @@ import CommonwareMerkle.Frame
 import CommonwareMerkle.Keyless
 import CommonwareMerkle.MultiReject
 import CommonwareMerkle.MultiComplete
+import CommonwareMerkle.RangeComplete
 import CommonwareMerkle.Verify
 
 /-! # The theorems that `#check_claims` requires
 
 `<claim>.holds` for each claim of `formal::claims`, from the proofs in the files it imports:
 the hypotheses of `claim%` give the fields of `Lawful`, or, for the claims that
-call the public verifiers (`Verify.lean`, `Keyless.lean`), those of `surface.Returns`, and the returns of
+call the public verifiers (`Verify.lean`, `Keyless.lean`, `RangeComplete.lean`), those of `surface.Returns`, and the returns of
 `as_ref` on elements. `grant` introduces every hypothesis and picks the ones a proof needs by
 their types, so the proofs do not depend on the order or the number of the hypotheses.
 Checked; nothing here is trusted. Like `Check.lean`, which it imports, this file is not a
@@ -28,6 +29,9 @@ namespace commonware_storage.merkle.formal.claims
 
 theorem multi_completeness.holds : claim% multi_completeness := by
   grant multi_completeness_true
+
+theorem range_completeness.holds : claim% range_completeness := by
+  grant range_complete.range_completeness_true
 
 theorem verify_range_binding.holds : claim% verify_range_binding := by
   grant verify_range_binding_true

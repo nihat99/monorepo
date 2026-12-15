@@ -12,7 +12,7 @@ need no review.
 -/
 
 /--
-info: checked the claims [multi_completeness, verify_multi_binding, verify_range_binding]
+info: checked the claims [multi_completeness, range_completeness, verify_multi_binding, verify_range_binding]
 of commonware_storage.merkle.formal.claims
 -/
 #guard_msgs in

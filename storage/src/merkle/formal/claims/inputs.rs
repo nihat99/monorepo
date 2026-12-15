@@ -72,3 +72,18 @@ pub struct MultiCompleteness<F: Family, E> {
     /// The selected locations, each with its element.
     pub chosen: Vec<(Location<F>, E)>,
 }
+
+/// The input of [`super::range_completeness`]: the structure whose leaf at each location `i`
+/// holds `elements[i]`, its number of inactive peaks, and the range of `count` locations from
+/// `start` that a range proof proves.
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct RangeCompleteness<E> {
+    /// The number of inactive peaks of the honest root.
+    pub inactive: usize,
+    /// The leaves of the structure, indexed by location.
+    pub elements: Vec<E>,
+    /// The first proven location.
+    pub start: u64,
+    /// The number of proven locations.
+    pub count: u64,
+}

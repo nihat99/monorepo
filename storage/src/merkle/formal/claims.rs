@@ -10,10 +10,10 @@ pub(crate) mod terms;
 
 use super::{
     super::{
-        Family, Location,
+        Family, Location, Position,
         hasher::Hasher,
         proof::{
-            FamilyNodes,
+            FamilyNodes, RangePlan,
             element::{Error, Nodes},
             multi::{Multi, multi_root},
             range::range_root,
@@ -21,7 +21,7 @@ use super::{
     },
     environment::{
         extract::{extract_multi, extract_range},
-        model::{honest_multi_proof, sort_nodes},
+        model::{honest_multi_proof, honest_node, sort_nodes},
     },
 };
 use crate::formal_hash::{bytes_eq, same};
@@ -301,4 +301,94 @@ pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
         Some(proof) => proof.verify_multi_inclusion(hasher, chosen, &honest),
         None => false,
     }
+}
+
+/// **Production's range prover and verifiers accept every honest range proof.** (Safety and
+/// liveness.) For a
+/// structure whose leaf at each location `i` holds `input.elements[i]`, production's prover
+/// (`RangePlan::new` and `RangePlan::build`) builds a proof of the `input.count` locations from
+/// `input.start` that commits `input.inactive` inactive peaks, reading each digest from the
+/// structure's honest nodes by position (`honest_node`), and production's public
+/// `Proof::verify_range_inclusion` accepts it with the honest root, and so does
+/// `verify_element_inclusion` for a range of one location.
+///
+/// The honest root and nodes are those that production's `range_root` gives from all the leaves
+/// and no digest, as in `multi_completeness`. The claim returns `true` without a check if the
+/// range is empty or not within the leaves, if `range_root` reports `InvalidSize` or
+/// `InvalidProof` (the structure has no peaks for this size, more than 64 peaks or peaks that do
+/// not tile the leaves, or there is no fold for `input.inactive`), if the honest nodes sorted by
+/// position with `sort_nodes` do not ascend strictly, or if `D`'s `==` does not accept the
+/// honest root as equal to itself. Any other error of `range_root`, any error of the prover and
+/// any rejection fails the claim. The claim excludes structures of more than `usize::MAX / 4`
+/// leaves, which cannot exist in memory.
+///
+/// Without it, a verifier that rejects every proof would satisfy `verify_range_binding`, and so
+/// would a prover that lays out the digests in another order than `range_root` reads them:
+/// another split of the peaks around the range into accumulators and listed peaks, or the
+/// siblings in another order. The hypotheses hold on production's MMR and MMB under both
+/// baggings, which the fuzzer and the tests assert with `range_completeness_applies`, and the
+/// claim pins the root to the one `range_root` gives.
+/// Depends 11% on trusted code (statement 8%, assumptions 3%, plumbing 0%) of 1007 lines.
+pub(crate) fn range_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
+    hasher: &H,
+    input: &inputs::RangeCompleteness<E>,
+) -> bool {
+    let inactive = input.inactive;
+    let elements: &[E] = &input.elements;
+    let start = input.start;
+    let count = input.count;
+    if elements.len() > usize::MAX / 4 {
+        return true;
+    }
+    let leaves = elements.len() as u64;
+    if count == 0 || start >= leaves || count > leaves - start {
+        return true;
+    }
+    let end = start + count;
+    let mut honest_nodes = Vec::new();
+    let honest = match range_root(
+        &FamilyNodes::new(hasher),
+        leaves,
+        inactive,
+        0,
+        leaves,
+        elements,
+        &[],
+        true,
+        &mut honest_nodes,
+    ) {
+        Ok(honest) => honest,
+        Err(Error::InvalidSize) | Err(Error::InvalidProof) => return true,
+        Err(_) => return false,
+    };
+    let mut sorted_positions = Vec::new();
+    let mut sorted_digests = Vec::new();
+    sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
+    if descends(&sorted_positions, 0) || !reflexive(&honest) {
+        return true;
+    }
+    let plan = match RangePlan::new(
+        Location::new(leaves),
+        Location::new(start)..Location::new(end),
+    ) {
+        Ok(plan) => plan,
+        Err(_) => return false,
+    };
+    let proof = match plan.build(hasher, inactive, |position: Position<F>| {
+        honest_node(&sorted_positions, &sorted_digests, *position)
+    }) {
+        Ok(proof) => proof,
+        Err(_) => return false,
+    };
+    let range: &[E] = &elements[start as usize..end as usize];
+    if !proof.verify_range_inclusion(hasher, Location::new(start), range, &honest) {
+        return false;
+    }
+    count != 1
+        || proof.verify_element_inclusion(
+            hasher,
+            Location::new(start),
+            elements[start as usize].as_ref(),
+            &honest,
+        )
 }

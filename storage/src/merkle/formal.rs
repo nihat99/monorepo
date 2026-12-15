@@ -50,5 +50,6 @@ mod tests;
 #[cfg(feature = "fuzzing")]
 pub use fuzz::{
     Claim, check, check_multi_verifier, check_range_verifier, multi_binding_claims,
-    multi_completeness_applies, multi_completeness_claim, range_claims,
+    multi_completeness_applies, multi_completeness_claim, range_claims, range_completeness_applies,
+    range_completeness_claim,
 };

@@ -1626,7 +1626,11 @@ impl_def merkle.location.Location.Insts.CoreCmpPartialOrdLocation {F : Type _}
     FamilyInst
   lt := core.cmp.PartialOrd.lt.trait_default
     (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
+  le := core.cmp.PartialOrd.le.trait_default
+    (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
   gt := core.cmp.PartialOrd.gt.trait_default
+    (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
+  ge := core.cmp.PartialOrd.ge.trait_default
     (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
 }
 
@@ -3060,7 +3064,7 @@ def merkle.formal.claims.verify_range_binding
     else ok true
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions::{impl core::ops::function::FnMut<(&'_1 commonware_storage::merkle::location::Location<F>,), bool> for commonware_storage::merkle::proof::multi_proof_positions::{closure#1}<'_0, F, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty>}::call_mut]:
-    Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/
+    Source: 'storage/src/merkle/proof.rs', lines 1266:57-1266:80 -/
 def
   merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool.call_mut
   {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
@@ -3079,7 +3083,7 @@ def
   ok (b, c)
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions::{impl core::ops::function::FnOnce<(&'_1 commonware_storage::merkle::location::Location<F>,), bool> for commonware_storage::merkle::proof::multi_proof_positions::{closure#1}<'_0, F, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty>}::call_once]:
-    Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/
+    Source: 'storage/src/merkle/proof.rs', lines 1266:57-1266:80 -/
 def
   merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1LocationBool.call_once
   {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
@@ -3096,7 +3100,7 @@ def
   ok b
 
 /-- Trait implementation: [commonware_storage::merkle::proof::multi_proof_positions::{impl core::ops::function::FnOnce<(&'_1 commonware_storage::merkle::location::Location<F>,), bool> for commonware_storage::merkle::proof::multi_proof_positions::{closure#1}<'_0, F, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty>}]
-    Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/
+    Source: 'storage/src/merkle/proof.rs', lines 1266:57-1266:80 -/
 @[reducible]
 def
   merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1LocationBool
@@ -3112,7 +3116,7 @@ def
 }
 
 /-- Trait implementation: [commonware_storage::merkle::proof::multi_proof_positions::{impl core::ops::function::FnMut<(&'_1 commonware_storage::merkle::location::Location<F>,), bool> for commonware_storage::merkle::proof::multi_proof_positions::{closure#1}<'_0, F, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty>}]
-    Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/
+    Source: 'storage/src/merkle/proof.rs', lines 1266:57-1266:80 -/
 @[reducible]
 def
   merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool
@@ -3131,7 +3135,7 @@ def
 }
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions::{impl core::ops::function::Fn<(commonware_storage::merkle::location::Location<F>,), core::result::Result<(), commonware_storage::merkle::Error<F>>> for commonware_storage::merkle::proof::multi_proof_positions::{closure}<'_0, F, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty>}::call]:
-    Source: 'storage/src/merkle/proof.rs', lines 1178:23-1186:5 -/
+    Source: 'storage/src/merkle/proof.rs', lines 1229:23-1237:5 -/
 def
   merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
   {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
@@ -3388,7 +3392,11 @@ impl_def merkle.position.Position.Insts.CoreCmpPartialOrdPosition {F : Type _}
     FamilyInst
   lt := core.cmp.PartialOrd.lt.trait_default
     (merkle.position.Position.Insts.CoreCmpPartialOrdPosition FamilyInst)
+  le := core.cmp.PartialOrd.le.trait_default
+    (merkle.position.Position.Insts.CoreCmpPartialOrdPosition FamilyInst)
   gt := core.cmp.PartialOrd.gt.trait_default
+    (merkle.position.Position.Insts.CoreCmpPartialOrdPosition FamilyInst)
+  ge := core.cmp.PartialOrd.ge.trait_default
     (merkle.position.Position.Insts.CoreCmpPartialOrdPosition FamilyInst)
 }
 
@@ -3407,19 +3415,21 @@ def merkle.position.Position.Insts.CoreCmpEq {F : Type _} {Clause0_peaks_ty :
 /-- Trait implementation: [commonware_storage::merkle::position::{impl core::cmp::Ord for commonware_storage::merkle::position::Position<F>}]
     Source: 'storage/src/merkle/position.rs', lines 129:0-134:1 -/
 @[reducible]
-def merkle.position.Position.Insts.CoreCmpOrd {F : Type _} {Clause0_peaks_ty :
-  Type _} {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty :
-  Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
-  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) : core.cmp.Ord
-  (merkle.position.Position F) := {
+impl_def merkle.position.Position.Insts.CoreCmpOrd {F : Type _}
+  {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) :
+  core.cmp.Ord (merkle.position.Position F) := {
   eqInst := merkle.position.Position.Insts.CoreCmpEq FamilyInst
   partialOrdInst := merkle.position.Position.Insts.CoreCmpPartialOrdPosition
     FamilyInst
   cmp := merkle.position.Position.Insts.CoreCmpOrd.cmp FamilyInst
+  min := core.cmp.Ord.min.trait_default
+    (merkle.position.Position.Insts.CoreCmpOrd FamilyInst)
 }
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions]: loop 1:
-    Source: 'storage/src/merkle/proof.rs', lines 1207:4-1223:5
+    Source: 'storage/src/merkle/proof.rs', lines 1258:4-1274:5
     Visibility: public -/
 @[rust_loop]
 def merkle.proof.multi_proof_positions_loop0_loop0
@@ -3466,7 +3476,7 @@ def merkle.proof.multi_proof_positions_loop0_loop0
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions]: loop 0:
-    Source: 'storage/src/merkle/proof.rs', lines 1190:4-1229:1
+    Source: 'storage/src/merkle/proof.rs', lines 1241:4-1280:1
     Visibility: public -/
 @[rust_loop]
 def merkle.proof.multi_proof_positions_loop0
@@ -3523,7 +3533,7 @@ def merkle.proof.multi_proof_positions_loop0
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions]:
-    Source: 'storage/src/merkle/proof.rs', lines 1170:0-1229:1
+    Source: 'storage/src/merkle/proof.rs', lines 1221:0-1280:1
     Visibility: public -/
 def merkle.proof.multi_proof_positions
   {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
@@ -4902,7 +4912,7 @@ def merkle.formal.claims.verify_multi_binding
                       else ok true
 
 /-- [commonware_storage::merkle::formal::environment::model::honest_digests]:
-    Source: 'storage/src/merkle/formal/environment/model.rs', lines 86:0-106:1 -/
+    Source: 'storage/src/merkle/formal/environment/model.rs', lines 88:0-108:1 -/
 def merkle.formal.environment.model.honest_digests
   {F : Type _} {D : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -4936,7 +4946,7 @@ def merkle.formal.environment.model.honest_digests
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::model::locations_of]:
-    Source: 'storage/src/merkle/formal/environment/model.rs', lines 75:0-81:1 -/
+    Source: 'storage/src/merkle/formal/environment/model.rs', lines 77:0-83:1 -/
 def merkle.formal.environment.model.locations_of
   {F : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -4957,7 +4967,7 @@ def merkle.formal.environment.model.locations_of
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::environment::model::honest_multi_proof]:
-    Source: 'storage/src/merkle/formal/environment/model.rs', lines 49:0-72:1 -/
+    Source: 'storage/src/merkle/formal/environment/model.rs', lines 51:0-74:1 -/
 def merkle.formal.environment.model.honest_multi_proof
   {F : Type _} {D : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -4993,7 +5003,7 @@ def merkle.formal.environment.model.honest_multi_proof
   | core.result.Result.Err _ => ok none
 
 /-- [commonware_storage::merkle::formal::environment::model::sort_nodes]:
-    Source: 'storage/src/merkle/formal/environment/model.rs', lines 23:0-42:1 -/
+    Source: 'storage/src/merkle/formal/environment/model.rs', lines 25:0-44:1 -/
 def merkle.formal.environment.model.sort_nodes
   {D : Type _} (coremarkerCopyInst : core.marker.Copy D)
   (nodes : Slice (Std.U64 × D)) (i : Std.Usize)
@@ -5124,6 +5134,1184 @@ def merkle.formal.claims.multi_completeness
             | merkle.proof.element.Error.InvalidProof => ok true
             | merkle.proof.element.Error.MissingElements => ok false
         else ok true
+
+/-- [commonware_storage::merkle::proof::push_positions]: loop 0:
+    Source: 'storage/src/merkle/proof.rs', lines 1197:4-1201:1 -/
+@[rust_loop]
+def merkle.proof.push_positions_loop
+  {F : Type _} {D : Type _} {T2 : Type _}
+  (coreopsfunctionFnT2TuplePositionResultDErrorInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (core.result.Result D (merkle.Error F)))
+  (iter : core.slice.iter.Iter (merkle.position.Position F)) (node : T2)
+  (digests : alloc.vec.Vec D) :
+  RustM ((core.result.Result Unit (merkle.Error F)) × (alloc.vec.Vec D))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (core.result.Result.Ok (), digests)
+  | some pos =>
+    let r ← coreopsfunctionFnT2TuplePositionResultDErrorInst.call node pos
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let digests1 ← alloc.vec.Vec.push digests val
+      merkle.proof.push_positions_loop
+        coreopsfunctionFnT2TuplePositionResultDErrorInst iter1 node digests1
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame (merkle.Error F)) residual
+      ok (r1, digests)
+partial_fixpoint
+
+/-- [commonware_storage::merkle::proof::push_positions]:
+    Source: 'storage/src/merkle/proof.rs', lines 1192:0-1201:1 -/
+def merkle.proof.push_positions
+  {F : Type _} {D : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  (FamilyInst : merkle.Family F Clause0_peaks_ty Clause0_nodes_to_pin_ty
+  Clause0_parent_heights_ty) (coreopsfunctionFnT2TuplePositionResultDErrorInst
+  : core.ops.function.Fn T2 (merkle.position.Position F) (core.result.Result D
+  (merkle.Error F))) (node : T2)
+  (positions : Slice (merkle.position.Position F)) (digests : alloc.vec.Vec D)
+  :
+  RustM ((core.result.Result Unit (merkle.Error F)) × (alloc.vec.Vec D))
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      positions
+  merkle.proof.push_positions_loop
+    coreopsfunctionFnT2TuplePositionResultDErrorInst iter node digests
+
+/-- [commonware_storage::merkle::proof::push_subtrees]: loop 0:
+    Source: 'storage/src/merkle/proof.rs', lines 1185:4-1189:1 -/
+@[rust_loop]
+def merkle.proof.push_subtrees_loop
+  {F : Type _} {D : Type _} {T2 : Type _}
+  (coreopsfunctionFnT2TuplePositionResultDErrorInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (core.result.Result D (merkle.Error F)))
+  (iter : core.slice.iter.Iter (merkle.proof.Subtree F)) (node : T2)
+  (digests : alloc.vec.Vec D) :
+  RustM ((core.result.Result Unit (merkle.Error F)) × (alloc.vec.Vec D))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (core.result.Result.Ok (), digests)
+  | some sub =>
+    let r ←
+      coreopsfunctionFnT2TuplePositionResultDErrorInst.call node sub.pos
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let digests1 ← alloc.vec.Vec.push digests val
+      merkle.proof.push_subtrees_loop
+        coreopsfunctionFnT2TuplePositionResultDErrorInst iter1 node digests1
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame (merkle.Error F)) residual
+      ok (r1, digests)
+partial_fixpoint
+
+/-- [commonware_storage::merkle::proof::push_subtrees]:
+    Source: 'storage/src/merkle/proof.rs', lines 1180:0-1189:1 -/
+def merkle.proof.push_subtrees
+  {F : Type _} {D : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  (FamilyInst : merkle.Family F Clause0_peaks_ty Clause0_nodes_to_pin_ty
+  Clause0_parent_heights_ty) (coreopsfunctionFnT2TuplePositionResultDErrorInst
+  : core.ops.function.Fn T2 (merkle.position.Position F) (core.result.Result D
+  (merkle.Error F))) (node : T2) (subtrees : Slice (merkle.proof.Subtree F))
+  (digests : alloc.vec.Vec D) :
+  RustM ((core.result.Result Unit (merkle.Error F)) × (alloc.vec.Vec D))
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      subtrees
+  merkle.proof.push_subtrees_loop
+    coreopsfunctionFnT2TuplePositionResultDErrorInst iter node digests
+
+/-- [commonware_storage::merkle::proof::bag_positions]: loop 0:
+    Source: 'storage/src/merkle/proof.rs', lines 1172:4-1177:1 -/
+@[rust_loop]
+def merkle.proof.bag_positions_loop
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (hasherHasherInst : merkle.hasher.Hasher H F
+  Clause1_Digest Clause0_peaks_ty Clause0_nodes_to_pin_ty
+  Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst :
+  core.ops.function.Fn T2 (merkle.position.Position F) (core.result.Result
+  Clause1_Digest (merkle.Error F))) (hasher : H) (node : T2)
+  (positions : Slice (merkle.position.Position F)) (acc : Clause1_Digest)
+  (i : Std.Usize) :
+  RustM (core.result.Result Clause1_Digest (merkle.Error F))
+  := do
+  if i > 0#usize
+  then
+    let i1 ← i - 1#usize
+    let p ← Slice.index_usize positions i1
+    let r ←
+      coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst.call node p
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let acc1 ← hasherHasherInst.fold hasher val acc
+      merkle.proof.bag_positions_loop hasherHasherInst
+        coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst hasher
+        node positions acc1 i1
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Clause1_Digest (core.convert.FromSame (merkle.Error F)) residual
+  else ok (core.result.Result.Ok acc)
+partial_fixpoint
+
+/-- [commonware_storage::merkle::proof::bag_positions]:
+    Source: 'storage/src/merkle/proof.rs', lines 1164:0-1177:1 -/
+def merkle.proof.bag_positions
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst :
+  core.ops.function.Fn T2 (merkle.position.Position F) (core.result.Result
+  Clause1_Digest (merkle.Error F))) (hasher : H) (node : T2)
+  (acc : Clause1_Digest) (positions : Slice (merkle.position.Position F)) :
+  RustM (core.result.Result Clause1_Digest (merkle.Error F))
+  := do
+  let i := Slice.len positions
+  merkle.proof.bag_positions_loop hasherHasherInst
+    coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst hasher node
+    positions acc i
+
+/-- [commonware_storage::merkle::proof::fold_subtrees]: loop 0:
+    Source: 'storage/src/merkle/proof.rs', lines 1156:4-1160:1 -/
+@[rust_loop]
+def merkle.proof.fold_subtrees_loop
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (hasherHasherInst : merkle.hasher.Hasher H F
+  Clause1_Digest Clause0_peaks_ty Clause0_nodes_to_pin_ty
+  Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst :
+  core.ops.function.Fn T2 (merkle.position.Position F) (core.result.Result
+  Clause1_Digest (merkle.Error F)))
+  (iter : core.slice.iter.Iter (merkle.proof.Subtree F)) (hasher : H)
+  (node : T2) (acc : Clause1_Digest) :
+  RustM (core.result.Result Clause1_Digest (merkle.Error F))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (core.result.Result.Ok acc)
+  | some sub =>
+    let r ←
+      coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst.call node
+        sub.pos
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let acc1 ← hasherHasherInst.fold hasher acc val
+      merkle.proof.fold_subtrees_loop hasherHasherInst
+        coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst iter1
+        hasher node acc1
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Clause1_Digest (core.convert.FromSame (merkle.Error F)) residual
+partial_fixpoint
+
+/-- [commonware_storage::merkle::proof::fold_subtrees]:
+    Source: 'storage/src/merkle/proof.rs', lines 1149:0-1160:1 -/
+def merkle.proof.fold_subtrees
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst :
+  core.ops.function.Fn T2 (merkle.position.Position F) (core.result.Result
+  Clause1_Digest (merkle.Error F))) (hasher : H) (node : T2)
+  (acc : Clause1_Digest) (subtrees : Slice (merkle.proof.Subtree F)) :
+  RustM (core.result.Result Clause1_Digest (merkle.Error F))
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      subtrees
+  merkle.proof.fold_subtrees_loop hasherHasherInst
+    coreopsfunctionFnT2TuplePositionResultClause1_DigestErrorInst iter hasher
+    node acc
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::result::Result<Clause1_Digest, commonware_storage::merkle::Error<F>>> for commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>[TraitClause0]}::build_proof::{closure}<'_0, F, H, T2, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call]:
+    Source: 'storage/src/merkle/proof.rs', lines 1110:19-1110:91 -/
+def
+  merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError.call
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest))
+  (c : merkle.proof.Blueprint.build_proof.closure F H T2 Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest)
+  (tupled_args : merkle.position.Position F) :
+  RustM (core.result.Result Clause1_Digest (merkle.Error F))
+  := do
+  let o ← coreopsfunctionFnT2TuplePositionOptionInst.call c tupled_args
+  core.option.Option.ok_or o (merkle.Error.ElementPruned tupled_args)
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::result::Result<Clause1_Digest, commonware_storage::merkle::Error<F>>> for commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>[TraitClause0]}::build_proof::{closure}<'_0, F, H, T2, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_mut]:
+    Source: 'storage/src/merkle/proof.rs', lines 1110:19-1110:91 -/
+def
+  merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnMutTuplePositionResultClause1_DigestError.call_mut
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest))
+  (state : merkle.proof.Blueprint.build_proof.closure F H T2 Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest)
+  (args : merkle.position.Position F) :
+  RustM ((core.result.Result Clause1_Digest (merkle.Error F)) ×
+    (merkle.proof.Blueprint.build_proof.closure F H T2 Clause0_peaks_ty
+    Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest))
+  := do
+  let r ←
+    merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError.call
+      FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst
+      state args
+  ok (r, state)
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::result::Result<Clause1_Digest, commonware_storage::merkle::Error<F>>> for commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>[TraitClause0]}::build_proof::{closure}<'_0, F, H, T2, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_once]:
+    Source: 'storage/src/merkle/proof.rs', lines 1110:19-1110:91 -/
+def
+  merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnOnceTuplePositionResultClause1_DigestError.call_once
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest))
+  (c : merkle.proof.Blueprint.build_proof.closure F H T2 Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest)
+  (p : merkle.position.Position F) :
+  RustM (core.result.Result Clause1_Digest (merkle.Error F))
+  := do
+  let (r, _) ←
+    merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnMutTuplePositionResultClause1_DigestError.call_mut
+      FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst c
+      p
+  ok r
+
+/-- Trait implementation: [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::result::Result<Clause1_Digest, commonware_storage::merkle::Error<F>>> for commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>[TraitClause0]}::build_proof::{closure}<'_0, F, H, T2, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
+    Source: 'storage/src/merkle/proof.rs', lines 1110:19-1110:91 -/
+@[reducible]
+def
+  merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnOnceTuplePositionResultClause1_DigestError
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest)) :
+  core.ops.function.FnOnce (merkle.proof.Blueprint.build_proof.closure F H T2
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty
+  Clause1_Digest) (merkle.position.Position F) (core.result.Result
+  Clause1_Digest (merkle.Error F)) := {
+  call_once :=
+    merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnOnceTuplePositionResultClause1_DigestError.call_once
+    FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst
+}
+
+/-- Trait implementation: [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::result::Result<Clause1_Digest, commonware_storage::merkle::Error<F>>> for commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>[TraitClause0]}::build_proof::{closure}<'_0, F, H, T2, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
+    Source: 'storage/src/merkle/proof.rs', lines 1110:19-1110:91 -/
+@[reducible]
+def
+  merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnMutTuplePositionResultClause1_DigestError
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest)) :
+  core.ops.function.FnMut (merkle.proof.Blueprint.build_proof.closure F H T2
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty
+  Clause1_Digest) (merkle.position.Position F) (core.result.Result
+  Clause1_Digest (merkle.Error F)) := {
+  FnOnceInst :=
+    merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnOnceTuplePositionResultClause1_DigestError
+    FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst
+  call_mut :=
+    merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnMutTuplePositionResultClause1_DigestError.call_mut
+    FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst
+}
+
+/-- Trait implementation: [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::result::Result<Clause1_Digest, commonware_storage::merkle::Error<F>>> for commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>[TraitClause0]}::build_proof::{closure}<'_0, F, H, T2, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
+    Source: 'storage/src/merkle/proof.rs', lines 1110:19-1110:91 -/
+@[reducible]
+def
+  merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest)) : core.ops.function.Fn
+  (merkle.proof.Blueprint.build_proof.closure F H T2 Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest)
+  (merkle.position.Position F) (core.result.Result Clause1_Digest (merkle.Error
+  F)) := {
+  FnMutInst :=
+    merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnMutTuplePositionResultClause1_DigestError
+    FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst
+  call :=
+    merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError.call
+    FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst
+}
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof]:
+    Source: 'storage/src/merkle/proof.rs', lines 1104:4-1143:5 -/
+def merkle.proof.Blueprint.build_proof
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest))
+  (self : merkle.proof.Blueprint F) (hasher : H) (inactive_peaks : Std.Usize)
+  (get_node : T2) :
+  RustM (core.result.Result (merkle.proof.Proof F Clause1_Digest) (merkle.Error
+    F))
+  := do
+  let b ← alloc.vec.Vec.is_empty self.fold_prefix
+  let i ← if b
+            then ok 0#usize
+            else ok 1#usize
+  let i1 := alloc.vec.Vec.len self.prefix_active_peaks
+  let i2 ← i + i1
+  let i3 := alloc.vec.Vec.len self.after_peaks
+  let i4 ← i2 + i3
+  let i5 := alloc.vec.Vec.len self.siblings
+  let i6 ← i4 + i5
+  let b1 ← alloc.vec.Vec.is_empty self.suffix_peaks
+  let i7 ← lift (core.convert.num.FromUsizeBool.from (¬ b1))
+  let i8 ← i6 + i7
+  let digests := alloc.vec.Vec.with_capacity Clause1_Digest i8
+  let s := alloc.vec.Vec.deref self.fold_prefix
+  let o ← core.slice.Slice.split_first s
+  match o with
+  | none =>
+    let s1 := alloc.vec.Vec.deref self.prefix_active_peaks
+    let (r, digests1) ←
+      merkle.proof.push_subtrees FamilyInst
+        (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+        FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst)
+        get_node s1 digests
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s2 := alloc.vec.Vec.deref self.after_peaks
+      let (r1, digests2) ←
+        merkle.proof.push_positions FamilyInst
+          (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+          FamilyInst hasherHasherInst
+          coreopsfunctionFnT2TuplePositionOptionInst) get_node s2 digests1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let s3 := alloc.vec.Vec.deref self.suffix_peaks
+        let o1 ← core.slice.Slice.split_last s3
+        match o1 with
+        | none =>
+          let s4 := alloc.vec.Vec.deref self.siblings
+          let (r2, digests3) ←
+            merkle.proof.push_positions FamilyInst
+              (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+              FamilyInst hasherHasherInst
+              coreopsfunctionFnT2TuplePositionOptionInst) get_node s4 digests2
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok
+              { leaves := self.leaves, inactive_peaks, digests := digests3 })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+              (merkle.Error F)) residual
+        | some p =>
+          let (last_pos, rest) := p
+          let r2 ←
+            merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError.call
+              FamilyInst hasherHasherInst
+              coreopsfunctionFnT2TuplePositionOptionInst get_node last_pos
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let r3 ←
+              merkle.proof.bag_positions FamilyInst hasherHasherInst
+                (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+                FamilyInst hasherHasherInst
+                coreopsfunctionFnT2TuplePositionOptionInst) hasher get_node val
+                rest
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              let digests3 ← alloc.vec.Vec.push digests2 val1
+              let s4 := alloc.vec.Vec.deref self.siblings
+              let (r4, digests4) ←
+                merkle.proof.push_positions FamilyInst
+                  (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+                  FamilyInst hasherHasherInst
+                  coreopsfunctionFnT2TuplePositionOptionInst) get_node s4
+                  digests3
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok
+                  { leaves := self.leaves, inactive_peaks, digests := digests4
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+                  (merkle.Error F)) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+                (merkle.Error F)) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+              (merkle.Error F)) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+          (merkle.Error F)) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+        (merkle.Error F)) residual
+  | some p =>
+    let (first_sub, rest) := p
+    let r ←
+      merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError.call
+        FamilyInst hasherHasherInst coreopsfunctionFnT2TuplePositionOptionInst
+        get_node first_sub.pos
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let r1 ←
+        merkle.proof.fold_subtrees FamilyInst hasherHasherInst
+          (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+          FamilyInst hasherHasherInst
+          coreopsfunctionFnT2TuplePositionOptionInst) hasher get_node val rest
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let digests1 ← alloc.vec.Vec.push digests val1
+        let s1 := alloc.vec.Vec.deref self.prefix_active_peaks
+        let (r2, digests2) ←
+          merkle.proof.push_subtrees FamilyInst
+            (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+            FamilyInst hasherHasherInst
+            coreopsfunctionFnT2TuplePositionOptionInst) get_node s1 digests1
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let s2 := alloc.vec.Vec.deref self.after_peaks
+          let (r3, digests3) ←
+            merkle.proof.push_positions FamilyInst
+              (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+              FamilyInst hasherHasherInst
+              coreopsfunctionFnT2TuplePositionOptionInst) get_node s2 digests2
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let s3 := alloc.vec.Vec.deref self.suffix_peaks
+            let o1 ← core.slice.Slice.split_last s3
+            match o1 with
+            | none =>
+              let s4 := alloc.vec.Vec.deref self.siblings
+              let (r4, digests4) ←
+                merkle.proof.push_positions FamilyInst
+                  (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+                  FamilyInst hasherHasherInst
+                  coreopsfunctionFnT2TuplePositionOptionInst) get_node s4
+                  digests3
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok
+                  { leaves := self.leaves, inactive_peaks, digests := digests4
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+                  (merkle.Error F)) residual
+            | some p1 =>
+              let (last_pos, rest1) := p1
+              let r4 ←
+                merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError.call
+                  FamilyInst hasherHasherInst
+                  coreopsfunctionFnT2TuplePositionOptionInst get_node last_pos
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue val2 =>
+                let r5 ←
+                  merkle.proof.bag_positions FamilyInst hasherHasherInst
+                    (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+                    FamilyInst hasherHasherInst
+                    coreopsfunctionFnT2TuplePositionOptionInst) hasher get_node
+                    val2 rest1
+                let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                match cf5 with
+                | core.ops.control_flow.ControlFlow.Continue val3 =>
+                  let digests4 ← alloc.vec.Vec.push digests3 val3
+                  let s4 := alloc.vec.Vec.deref self.siblings
+                  let (r6, digests5) ←
+                    merkle.proof.push_positions FamilyInst
+                      (merkle.proof.Blueprint.build_proof.closure.Insts.CoreOpsFunctionFnTuplePositionResultClause1_DigestError
+                      FamilyInst hasherHasherInst
+                      coreopsfunctionFnT2TuplePositionOptionInst) get_node s4
+                      digests4
+                  let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                  match cf6 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    ok (core.result.Result.Ok
+                      {
+                        leaves := self.leaves,
+                        inactive_peaks,
+                        digests := digests5
+                      })
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      (merkle.proof.Proof F Clause1_Digest)
+                      (core.convert.FromSame (merkle.Error F)) residual
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    (merkle.proof.Proof F Clause1_Digest)
+                    (core.convert.FromSame (merkle.Error F)) residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+                  (merkle.Error F)) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+              (merkle.Error F)) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+            (merkle.Error F)) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+          (merkle.Error F)) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+        (merkle.Error F)) residual
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::from_plan]:
+    Source: 'storage/src/merkle/proof.rs', lines 992:4-1044:5 -/
+def merkle.proof.Blueprint.from_plan
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (plan : merkle.proof.RangePlan F) (inactive_peaks : Std.Usize)
+  (bagging : merkle.Bagging) :
+  RustM (core.result.Result (merkle.proof.Blueprint F) (merkle.Error F))
+  := do
+  let i := alloc.vec.Vec.len plan.before
+  let i1 := alloc.vec.Vec.len plan.overlapping
+  let i2 ← i + i1
+  let i3 := alloc.vec.Vec.len plan.after
+  let i4 ← i2 + i3
+  if inactive_peaks > i4
+  then ok (core.result.Result.Err merkle.Error.InvalidProof)
+  else
+    let i5 := alloc.vec.Vec.len plan.before
+    let i6 := alloc.vec.Vec.len plan.overlapping
+    let first_after ← i5 + i6
+    let fold_count ←
+      match bagging with
+      | merkle.Bagging.ForwardFold => ok (alloc.vec.Vec.len plan.before)
+      | merkle.Bagging.BackwardFold =>
+        let i7 := alloc.vec.Vec.len plan.before
+        ok (core.cmp.impls.OrdUsize.min inactive_peaks i7)
+    let (prefix_active_peaks, before) ←
+      alloc.vec.Vec.split_off plan.before fold_count
+    let individual_count ←
+      match bagging with
+      | merkle.Bagging.ForwardFold => ok (alloc.vec.Vec.len plan.after)
+      | merkle.Bagging.BackwardFold =>
+        do
+        let i7 ←
+          lift (core.num.Usize.saturating_sub inactive_peaks first_after)
+        let i8 := alloc.vec.Vec.len plan.after
+        ok (core.cmp.impls.OrdUsize.min i7 i8)
+    let (suffix_peaks, after) ←
+      alloc.vec.Vec.split_off plan.after individual_count
+    ok (core.result.Result.Ok
+      {
+        leaves := plan.leaves,
+        range := plan.range,
+        fold_prefix := before,
+        prefix_active_peaks,
+        after_peaks := after,
+        suffix_peaks,
+        range_peaks := plan.overlapping,
+        siblings := plan.siblings
+      })
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::RangePlan<F>}::build]:
+    Source: 'storage/src/merkle/proof.rs', lines 898:4-909:5
+    Visibility: public -/
+def merkle.proof.RangePlan.build
+  {F : Type _} {H : Type _} {T2 : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreopsfunctionFnT2TuplePositionOptionInst : core.ops.function.Fn T2
+  (merkle.position.Position F) (Option Clause1_Digest))
+  (self : merkle.proof.RangePlan F) (hasher : H) (inactive_peaks : Std.Usize)
+  (get_node : T2) :
+  RustM (core.result.Result (merkle.proof.Proof F Clause1_Digest) (merkle.Error
+    F))
+  := do
+  let b ← hasherHasherInst.root_bagging hasher
+  let r ← merkle.proof.Blueprint.from_plan FamilyInst self inactive_peaks b
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    merkle.proof.Blueprint.build_proof FamilyInst hasherHasherInst
+      coreopsfunctionFnT2TuplePositionOptionInst val hasher inactive_peaks
+      get_node
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (merkle.proof.Proof F Clause1_Digest) (core.convert.FromSame
+      (merkle.Error F)) residual
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Subtree<F>}::is_inside]:
+    Source: 'storage/src/merkle/proof.rs', lines 667:4-669:5 -/
+def merkle.proof.Subtree.is_inside
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (self : merkle.proof.Subtree F)
+  (range : core.ops.range.Range (merkle.location.Location F)) :
+  RustM Bool
+  := do
+  let b ←
+    core.cmp.PartialOrd.ge.trait_default
+      (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
+      self.leaf_start range.start
+  if b
+  then
+    let l ← merkle.proof.Subtree.leaf_end FamilyInst self
+    core.cmp.PartialOrd.le.trait_default
+      (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst) l
+      range.end
+  else ok false
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Subtree<F>}::is_before]:
+    Source: 'storage/src/merkle/proof.rs', lines 657:4-659:5 -/
+def merkle.proof.Subtree.is_before
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (self : merkle.proof.Subtree F)
+  (range : core.ops.range.Range (merkle.location.Location F)) :
+  RustM Bool
+  := do
+  let l ← merkle.proof.Subtree.leaf_end FamilyInst self
+  core.cmp.PartialOrd.le.trait_default
+    (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst) l
+    range.start
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Subtree<F>}::is_outside]:
+    Source: 'storage/src/merkle/proof.rs', lines 662:4-664:5 -/
+def merkle.proof.Subtree.is_outside
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (self : merkle.proof.Subtree F)
+  (range : core.ops.range.Range (merkle.location.Location F)) :
+  RustM Bool
+  := do
+  let b ← merkle.proof.Subtree.is_before FamilyInst self range
+  if b
+  then ok true
+  else
+    core.cmp.PartialOrd.ge.trait_default
+      (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
+      self.leaf_start range.end
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Subtree<F>}::collect_siblings]:
+    Source: 'storage/src/merkle/proof.rs', lines 693:4-708:5 -/
+def merkle.proof.Subtree.collect_siblings
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (self : merkle.proof.Subtree F)
+  (range : core.ops.range.Range (merkle.location.Location F))
+  (out : alloc.vec.Vec (merkle.position.Position F)) :
+  RustM (alloc.vec.Vec (merkle.position.Position F))
+  := do
+  let b ← merkle.proof.Subtree.is_outside FamilyInst self range
+  if b
+  then alloc.vec.Vec.push out self.pos
+  else
+    let b1 ← merkle.proof.Subtree.is_inside FamilyInst self range
+    if b1
+    then ok out
+    else
+      if self.height > 0#u32
+      then
+        let (left, right) ← merkle.proof.Subtree.children FamilyInst self
+        let out1 ←
+          merkle.proof.Subtree.collect_siblings FamilyInst left range out
+        merkle.proof.Subtree.collect_siblings FamilyInst right range out1
+      else ok out
+partial_fixpoint
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::RangePlan<F>}::new]: loop 0:
+    Source: 'storage/src/merkle/proof.rs', lines 830:8-844:9
+    Visibility: public -/
+@[rust_loop]
+def merkle.proof.RangePlan.new_loop0
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (iter : Clause0_peaks_ty) (l : merkle.location.Location F)
+  (l1 : merkle.location.Location F)
+  (before : alloc.vec.Vec (merkle.proof.Subtree F))
+  (overlapping : alloc.vec.Vec (merkle.proof.Subtree F))
+  (after : alloc.vec.Vec (merkle.position.Position F))
+  (leaf_start : merkle.location.Location F) :
+  RustM ((alloc.vec.Vec (merkle.proof.Subtree F)) × (alloc.vec.Vec
+    (merkle.proof.Subtree F)) × (alloc.vec.Vec (merkle.position.Position F)))
+  := do
+  let (o, iter1) ←
+    FamilyInst.coreitertraitsiteratorIteratorSelf_peaks_tyPairPositionU32Inst.next
+      iter
+  match o with
+  | none => ok (before, overlapping, after)
+  | some p =>
+    let (pos, height) := p
+    let leaf_start1 ←
+      merkle.proof.Subtree.leaf_end FamilyInst { pos, height, leaf_start }
+    let b ←
+      merkle.proof.Subtree.is_before FamilyInst { pos, height, leaf_start }
+        { start := l, «end» := l1 }
+    if b
+    then
+      let before1 ←
+        alloc.vec.Vec.push before ({ pos, height, leaf_start } :
+          merkle.proof.Subtree F)
+      merkle.proof.RangePlan.new_loop0 FamilyInst iter1 l l1 before1
+        overlapping after leaf_start1
+    else
+      let b1 ←
+        core.cmp.PartialOrd.ge.trait_default
+          (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
+          leaf_start l1
+      if b1
+      then
+        let after1 ← alloc.vec.Vec.push after pos
+        merkle.proof.RangePlan.new_loop0 FamilyInst iter1 l l1 before
+          overlapping after1 leaf_start1
+      else
+        let overlapping1 ←
+          alloc.vec.Vec.push overlapping ({ pos, height, leaf_start } :
+            merkle.proof.Subtree F)
+        merkle.proof.RangePlan.new_loop0 FamilyInst iter1 l l1 before
+          overlapping1 after leaf_start1
+partial_fixpoint
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::RangePlan<F>}::new]: loop 1:
+    Source: 'storage/src/merkle/proof.rs', lines 853:8-855:9
+    Visibility: public -/
+@[rust_loop]
+def merkle.proof.RangePlan.new_loop1
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (iter : core.slice.iter.Iter (merkle.proof.Subtree F))
+  (l : merkle.location.Location F) (l1 : merkle.location.Location F)
+  (siblings : alloc.vec.Vec (merkle.position.Position F)) :
+  RustM (alloc.vec.Vec (merkle.position.Position F))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok siblings
+  | some peak =>
+    let siblings1 ←
+      merkle.proof.Subtree.collect_siblings FamilyInst peak
+        { start := l, «end» := l1 } siblings
+    merkle.proof.RangePlan.new_loop1 FamilyInst iter1 l l1 siblings1
+partial_fixpoint
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::RangePlan<F>}::new]:
+    Source: 'storage/src/merkle/proof.rs', lines 813:4-864:5
+    Visibility: public -/
+def merkle.proof.RangePlan.new
+  {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+  {Clause0_parent_heights_ty : Type _} (FamilyInst : merkle.Family F
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (leaves : merkle.location.Location F)
+  (range : core.ops.range.Range (merkle.location.Location F)) :
+  RustM (core.result.Result (merkle.proof.RangePlan F) (merkle.Error F))
+  := do
+  let b ←
+    core.cmp.PartialOrd.ge.trait_default
+      (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
+      range.start range.end
+  if b
+  then ok (core.result.Result.Err merkle.Error.Empty)
+  else
+    let b1 ←
+      core.cmp.PartialOrd.gt.trait_default
+        (merkle.location.Location.Insts.CoreCmpPartialOrdLocation FamilyInst)
+        range.end leaves
+    if b1
+    then ok (core.result.Result.Err (merkle.Error.RangeOutOfBounds range.end))
+    else
+      let r ←
+        merkle.position.Position.Insts.CoreConvertTryFromLocationError.try_from
+          FamilyInst leaves
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let leaf_start ← merkle.location.Location.new FamilyInst 0#u64
+        let iter ← FamilyInst.peaks val
+        let (before, overlapping, after) ←
+          merkle.proof.RangePlan.new_loop0 FamilyInst iter range.start
+            range.end (alloc.vec.Vec.new (merkle.proof.Subtree F))
+            (alloc.vec.Vec.new (merkle.proof.Subtree F)) (alloc.vec.Vec.new
+            (merkle.position.Position F)) leaf_start
+        let b2 ← alloc.vec.Vec.is_empty overlapping
+        massert (¬ b2)
+        let s := alloc.vec.Vec.deref overlapping
+        let iter1 ← core.slice.Slice.iter s
+        let siblings ←
+          merkle.proof.RangePlan.new_loop1 FamilyInst iter1 range.start
+            range.end (alloc.vec.Vec.new (merkle.position.Position F))
+        ok (core.result.Result.Ok
+          { leaves, range, before, overlapping, after, siblings })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (merkle.proof.RangePlan F) (core.convert.FromSame (merkle.Error F))
+          residual
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::verify_element_inclusion]:
+    Source: 'storage/src/merkle/proof.rs', lines 142:4-153:5
+    Visibility: public -/
+def merkle.proof.Proof.verify_element_inclusion
+  {F : Type _} {D : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  (FamilyInst : merkle.Family F Clause0_peaks_ty Clause0_nodes_to_pin_ty
+  Clause0_parent_heights_ty) (commonware_cryptographyDigestInst :
+  commonware_cryptography.Digest D) (hasherHasherInst : merkle.hasher.Hasher H
+  F D Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (self : merkle.proof.Proof F D) (hasher : H)
+  (loc : merkle.location.Location F) (element : Slice Std.U8) (root : D) :
+  RustM Bool
+  := do
+  merkle.proof.Proof.verify_range_inclusion FamilyInst
+    commonware_cryptographyDigestInst hasherHasherInst
+    (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
+    Std.U8)) (Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter (Slice
+    Std.U8) 1#usize)
+    (core.array.iter.IntoIter.Insts.CoreIterTraitsExact_sizeExactSizeIterator
+    (Slice Std.U8) 1#usize) self hasher loc (Array.make 1#usize [ element ])
+    root
+
+/-- [commonware_storage::merkle::formal::environment::model::honest_node]:
+    Source: 'storage/src/merkle/formal/environment/model.rs', lines 112:0-123:1 -/
+def merkle.formal.environment.model.honest_node
+  {D : Type _} (coremarkerCopyInst : core.marker.Copy D)
+  (positions : Slice Std.U64) (digests : Slice D) (position : Std.U64) :
+  RustM (Option D)
+  := do
+  let i := Slice.len positions
+  let o ← merkle.proof.multi.find positions position 0#usize i
+  match o with
+  | none => ok none
+  | some index =>
+    let i1 := Slice.len digests
+    if index < i1
+    then let t ← Slice.index_usize digests index
+         ok (some t)
+    else ok none
+
+/-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call]:
+    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+def
+  merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption.call
+  {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreconvertAsRefESliceU8Inst : core.convert.AsRef E (Slice Std.U8))
+  (c : merkle.formal.claims.range_completeness.closure F H E Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest)
+  (tupled_args : merkle.position.Position F) :
+  RustM (Option Clause1_Digest)
+  := do
+  let (v, v1) := c
+  let s := alloc.vec.Vec.deref v
+  let s1 := alloc.vec.Vec.deref v1
+  let i ←
+    merkle.position.Position.Insts.CoreOpsDerefDerefU64.deref FamilyInst
+      tupled_args
+  merkle.formal.environment.model.honest_node
+    hasherHasherInst.commonware_cryptographyDigestInst.coremarkerCopyInst s s1
+    i
+
+/-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_mut]:
+    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+def
+  merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption.call_mut
+  {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreconvertAsRefESliceU8Inst : core.convert.AsRef E (Slice Std.U8))
+  (state : merkle.formal.claims.range_completeness.closure F H E
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty
+  Clause1_Digest) (args : merkle.position.Position F) :
+  RustM ((Option Clause1_Digest) ×
+    (merkle.formal.claims.range_completeness.closure F H E Clause0_peaks_ty
+    Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest))
+  := do
+  let o ←
+    merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption.call
+      FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst state args
+  ok (o, state)
+
+/-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_once]:
+    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+def
+  merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption.call_once
+  {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreconvertAsRefESliceU8Inst : core.convert.AsRef E (Slice Std.U8))
+  (c : merkle.formal.claims.range_completeness.closure F H E Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty Clause1_Digest)
+  (p : merkle.position.Position F) :
+  RustM (Option Clause1_Digest)
+  := do
+  let (o, _) ←
+    merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption.call_mut
+      FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst c p
+  ok o
+
+/-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
+    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+@[reducible]
+def
+  merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption
+  {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreconvertAsRefESliceU8Inst : core.convert.AsRef E (Slice Std.U8)) :
+  core.ops.function.FnOnce (merkle.formal.claims.range_completeness.closure F H
+  E Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty
+  Clause1_Digest) (merkle.position.Position F) (Option Clause1_Digest) := {
+  call_once :=
+    merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption.call_once
+    FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst
+}
+
+/-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
+    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+@[reducible]
+def
+  merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption
+  {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreconvertAsRefESliceU8Inst : core.convert.AsRef E (Slice Std.U8)) :
+  core.ops.function.FnMut (merkle.formal.claims.range_completeness.closure F H
+  E Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty
+  Clause1_Digest) (merkle.position.Position F) (Option Clause1_Digest) := {
+  FnOnceInst :=
+    merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption
+    FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst
+  call_mut :=
+    merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption.call_mut
+    FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst
+}
+
+/-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
+    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+@[reducible]
+def
+  merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption
+  {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreconvertAsRefESliceU8Inst : core.convert.AsRef E (Slice Std.U8)) :
+  core.ops.function.Fn (merkle.formal.claims.range_completeness.closure F H E
+  Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty
+  Clause1_Digest) (merkle.position.Position F) (Option Clause1_Digest) := {
+  FnMutInst :=
+    merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption
+    FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst
+  call :=
+    merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption.call
+    FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst
+}
+
+/-- [commonware_storage::merkle::formal::claims::range_completeness]:
+    Source: 'storage/src/merkle/formal/claims.rs', lines 332:0-394:1 -/
+def merkle.formal.claims.range_completeness
+  {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
+  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
+  {Clause1_Digest : Type _} (FamilyInst : merkle.Family F Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty) (hasherHasherInst :
+  merkle.hasher.Hasher H F Clause1_Digest Clause0_peaks_ty
+  Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
+  (coreconvertAsRefESliceU8Inst : core.convert.AsRef E (Slice Std.U8))
+  (hasher : H) (input : merkle.formal.claims.inputs.RangeCompleteness E) :
+  RustM Bool
+  := do
+  let elements := alloc.vec.Vec.deref input.elements
+  let i := Slice.len elements
+  let i1 ← core.num.Usize.MAX / 4#usize
+  if i > i1
+  then ok true
+  else
+    let i2 := Slice.len elements
+    let leaves ← lift (UScalar.cast .U64 i2)
+    if input.count = 0#u64
+    then ok true
+    else
+      if input.start >= leaves
+      then ok true
+      else
+        let i3 ← leaves - input.start
+        if input.count > i3
+        then ok true
+        else
+          let «end» ← input.start + input.count
+          let fn ←
+            merkle.proof.FamilyNodes.new FamilyInst hasherHasherInst hasher
+          let s ← lift (Array.to_slice (Std.Array.empty Clause1_Digest))
+          let (r, honest_nodes) ←
+            merkle.proof.range.range_root
+              (merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
+              FamilyInst hasherHasherInst) coreconvertAsRefESliceU8Inst fn
+              leaves input.inactive 0#u64 leaves elements s true
+              (alloc.vec.Vec.new (Std.U64 × Clause1_Digest))
+          match r with
+          | core.result.Result.Ok honest =>
+            let s1 := alloc.vec.Vec.deref honest_nodes
+            let (sorted_positions, sorted_digests) ←
+              merkle.formal.environment.model.sort_nodes
+                hasherHasherInst.commonware_cryptographyDigestInst.coremarkerCopyInst
+                s1 0#usize (alloc.vec.Vec.new Std.U64) (alloc.vec.Vec.new
+                Clause1_Digest)
+            let s2 := alloc.vec.Vec.deref sorted_positions
+            let b ← merkle.formal.claims.terms.descends s2 0#usize
+            if b
+            then ok true
+            else
+              let b1 ←
+                merkle.formal.claims.terms.reflexive
+                  hasherHasherInst.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.SpanInst.corecmpOrdInst.eqInst.partialEqInst
+                  honest
+              if b1
+              then
+                let l ← merkle.location.Location.new FamilyInst leaves
+                let l1 ← merkle.location.Location.new FamilyInst input.start
+                let l2 ← merkle.location.Location.new FamilyInst «end»
+                let r1 ←
+                  merkle.proof.RangePlan.new FamilyInst l
+                    { start := l1, «end» := l2 }
+                match r1 with
+                | core.result.Result.Ok plan =>
+                  let r2 ←
+                    merkle.proof.RangePlan.build FamilyInst hasherHasherInst
+                      (merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption
+                      FamilyInst hasherHasherInst coreconvertAsRefESliceU8Inst)
+                      plan hasher input.inactive (sorted_positions,
+                      sorted_digests)
+                  match r2 with
+                  | core.result.Result.Ok proof =>
+                    let i4 ← lift (UScalar.cast .Usize input.start)
+                    let i5 ← lift (UScalar.cast .Usize «end»)
+                    let range ←
+                      core.slice.index.Slice.index
+                        (core.slice.index.SliceIndexRangeUsizeSlice E) elements
+                        { start := i4, «end» := i5 }
+                    let b2 ←
+                      merkle.proof.Proof.verify_range_inclusion FamilyInst
+                        hasherHasherInst.commonware_cryptographyDigestInst
+                        hasherHasherInst (Shared0T.Insts.CoreConvertAsRef
+                        coreconvertAsRefESliceU8Inst)
+                        (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter
+                        E)
+                        (core.slice.iter.Iter.Insts.CoreIterTraitsExact_sizeExactSizeIteratorSharedT
+                        E) proof hasher l1 range honest
+                    if b2
+                    then
+                      if input.count != 1#u64
+                      then ok true
+                      else
+                        let i6 ← lift (UScalar.cast .Usize input.start)
+                        let t ← Slice.index_usize elements i6
+                        let s3 ← coreconvertAsRefESliceU8Inst.as_ref t
+                        merkle.proof.Proof.verify_element_inclusion FamilyInst
+                          hasherHasherInst.commonware_cryptographyDigestInst
+                          hasherHasherInst proof hasher l1 s3 honest
+                    else ok false
+                  | core.result.Result.Err _ => ok false
+                | core.result.Result.Err _ => ok false
+              else ok true
+          | core.result.Result.Err e =>
+            match e with
+            | merkle.proof.element.Error.Outside => ok false
+            | merkle.proof.element.Error.MissingDigests => ok false
+            | merkle.proof.element.Error.ExtraDigests => ok false
+            | merkle.proof.element.Error.InvalidSize => ok true
+            | merkle.proof.element.Error.InvalidProof => ok true
+            | merkle.proof.element.Error.MissingElements => ok false
 
 /-- [commonware_storage::merkle::hasher::Hasher::node_digest]:
     Source: 'storage/src/merkle/hasher.rs', lines 27:4-34:5
@@ -5392,29 +6580,6 @@ def
   := do
   let (pos, _) := tupled_args
   ok (pos, c)
-
-/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Proof<F, D>}::verify_element_inclusion]:
-    Source: 'storage/src/merkle/proof.rs', lines 142:4-153:5
-    Visibility: public -/
-def merkle.proof.Proof.verify_element_inclusion
-  {F : Type _} {D : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
-  {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
-  (FamilyInst : merkle.Family F Clause0_peaks_ty Clause0_nodes_to_pin_ty
-  Clause0_parent_heights_ty) (commonware_cryptographyDigestInst :
-  commonware_cryptography.Digest D) (hasherHasherInst : merkle.hasher.Hasher H
-  F D Clause0_peaks_ty Clause0_nodes_to_pin_ty Clause0_parent_heights_ty)
-  (self : merkle.proof.Proof F D) (hasher : H)
-  (loc : merkle.location.Location F) (element : Slice Std.U8) (root : D) :
-  RustM Bool
-  := do
-  merkle.proof.Proof.verify_range_inclusion FamilyInst
-    commonware_cryptographyDigestInst hasherHasherInst
-    (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-    Std.U8)) (Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter (Slice
-    Std.U8) 1#usize)
-    (core.array.iter.IntoIter.Insts.CoreIterTraitsExact_sizeExactSizeIterator
-    (Slice Std.U8) 1#usize) self hasher loc (Array.make 1#usize [ element ])
-    root
 
 /-- [commonware_storage::qmdb::formal::claims::terms::part_fits]:
     Source: 'storage/src/qmdb/formal/claims/terms.rs', lines 10:0-12:1 -/

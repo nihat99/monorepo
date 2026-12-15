@@ -395,6 +395,15 @@ structure merkle.formal.claims.inputs.MultiCompleteness (F : Type _) (E :
   elements : alloc.vec.Vec E
   chosen : alloc.vec.Vec ((merkle.location.Location F) × E)
 
+/-- [commonware_storage::merkle::formal::claims::inputs::RangeCompleteness]
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 80:0-89:1
+    Visibility: public -/
+structure merkle.formal.claims.inputs.RangeCompleteness (E : Type _) where
+  inactive : Std.Usize
+  elements : alloc.vec.Vec E
+  start : Std.U64
+  count : Std.U64
+
 /-- [commonware_storage::merkle::position::Position]
     Source: 'storage/src/merkle/position.rs', lines 19:0-19:52
     Visibility: public -/
@@ -666,7 +675,7 @@ structure merkle.formal.environment.extract.single.Layout where
   to_fold : Std.Usize
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions::{closure#1}]
-    Source: 'storage/src/merkle/proof.rs', lines 1215:57-1215:80 -/
+    Source: 'storage/src/merkle/proof.rs', lines 1266:57-1266:80 -/
 @[reducible]
 def merkle.proof.multi_proof_positions.closure_1 (F : Type _) (Clause0_peaks_ty
   : Type _) (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty :
@@ -674,7 +683,7 @@ def merkle.proof.multi_proof_positions.closure_1 (F : Type _) (Clause0_peaks_ty
   merkle.location.Location F
 
 /-- [commonware_storage::merkle::proof::multi_proof_positions::{closure}]
-    Source: 'storage/src/merkle/proof.rs', lines 1178:23-1186:5 -/
+    Source: 'storage/src/merkle/proof.rs', lines 1229:23-1237:5 -/
 @[reducible]
 def merkle.proof.multi_proof_positions.closure (F : Type _) (Clause0_peaks_ty :
   Type _) (Clause0_nodes_to_pin_ty : Type _) (Clause0_parent_heights_ty :
@@ -743,6 +752,44 @@ structure merkle.proof.multi.Multi (E : Type _) (D : Type _) where
   elements : Slice E
   positions : Slice Std.U64
   digests : Slice D
+
+/-- [commonware_storage::merkle::proof::{commonware_storage::merkle::proof::Blueprint<F>}::build_proof::{closure}]
+    Source: 'storage/src/merkle/proof.rs', lines 1110:19-1110:91 -/
+@[reducible]
+def merkle.proof.Blueprint.build_proof.closure (F : Type _) (H : Type _) (T2 :
+  Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
+  (Clause0_parent_heights_ty : Type _) (Clause1_Digest : Type _) :=
+  T2
+
+/-- [commonware_storage::merkle::proof::Blueprint]
+    Source: 'storage/src/merkle/proof.rs', lines 953:0-969:1 -/
+structure merkle.proof.Blueprint (F : Type _) where
+  leaves : merkle.location.Location F
+  range : core.ops.range.Range (merkle.location.Location F)
+  fold_prefix : alloc.vec.Vec (merkle.proof.Subtree F)
+  prefix_active_peaks : alloc.vec.Vec (merkle.proof.Subtree F)
+  after_peaks : alloc.vec.Vec (merkle.position.Position F)
+  suffix_peaks : alloc.vec.Vec (merkle.position.Position F)
+  range_peaks : alloc.vec.Vec (merkle.proof.Subtree F)
+  siblings : alloc.vec.Vec (merkle.position.Position F)
+
+/-- [commonware_storage::merkle::proof::RangePlan]
+    Source: 'storage/src/merkle/proof.rs', lines 790:0-803:1
+    Visibility: public -/
+structure merkle.proof.RangePlan (F : Type _) where
+  leaves : merkle.location.Location F
+  range : core.ops.range.Range (merkle.location.Location F)
+  before : alloc.vec.Vec (merkle.proof.Subtree F)
+  overlapping : alloc.vec.Vec (merkle.proof.Subtree F)
+  after : alloc.vec.Vec (merkle.position.Position F)
+  siblings : alloc.vec.Vec (merkle.position.Position F)
+
+/-- [commonware_storage::merkle::formal::claims::range_completeness::{closure}]
+    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+def merkle.formal.claims.range_completeness.closure (F : Type _) (H : Type _)
+  (E : Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
+  (Clause0_parent_heights_ty : Type _) (Clause1_Digest : Type _) :=
+  alloc.vec.Vec Std.U64 × alloc.vec.Vec Clause1_Digest
 
 /-- [commonware_storage::merkle::Family::nodes_to_pin::{closure#1}]
     Source: 'storage/src/merkle/mod.rs', lines 154:17-154:31 -/
