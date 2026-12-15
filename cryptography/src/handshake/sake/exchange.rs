@@ -17,6 +17,7 @@ impl SharedSecret {
 }
 
 /// An ephemeral X25519 public key used during SAKE.
+#[derive(Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct EphemeralPublicKey {
     inner: x25519_dalek::PublicKey,

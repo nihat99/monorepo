@@ -72,9 +72,9 @@ impl Version {
 /// Contains the dialer's timestamp, ephemeral key, and transcript signature.
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Syn<S: Signature> {
-    time_ms: u64,
-    epk: EphemeralPublicKey,
-    sig: S,
+    pub(super) time_ms: u64,
+    pub(super) epk: EphemeralPublicKey,
+    pub(super) sig: S,
 }
 
 impl<S: Signature> FixedSize for Syn<S> {
@@ -119,10 +119,10 @@ where
 /// Contains the listener's timestamp, ephemeral key, transcript signature, and confirmation tag.
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct SynAck<S: Signature> {
-    time_ms: u64,
-    epk: EphemeralPublicKey,
-    sig: S,
-    confirmation: Summary,
+    pub(super) time_ms: u64,
+    pub(super) epk: EphemeralPublicKey,
+    pub(super) sig: S,
+    pub(super) confirmation: Summary,
 }
 
 impl<S: Signature> FixedSize for SynAck<S> {
