@@ -93,7 +93,7 @@ pub(crate) fn fixed_injective(input: &inputs::FixedInjective) -> bool {
 /// hasher reaches the generic associated type of `commonware_parallel::Strategy`, and the
 /// `bytes` buffers have no Lean model). The claim calls the `verify_range_inclusion` that
 /// `ProofExt::verify` calls, on the bytes `frame.rs` writes for every `Write` of an operation.
-/// Depends 41% on trusted code (statement 11%, assumptions 0%, plumbing 30%) of 1107 lines.
+/// Depends 42% on trusted code (statement 13%, assumptions 0%, plumbing 29%) of 1127 lines.
 pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
     hasher: &H,
     input: &inputs::ValueBinding<F, H::Digest>,
@@ -186,7 +186,7 @@ pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
 /// Public entrypoint: `qmdb::verify::ProofExt::verify` (not called, for the reasons
 /// `value_binding` gives). The claim calls the `verify_range_inclusion` that
 /// `ProofExt::verify` calls, on the bytes `frame.rs` writes for every `Write` of an operation.
-/// Depends 41% on trusted code (statement 12%, assumptions 0%, plumbing 29%) of 1118 lines.
+/// Depends 43% on trusted code (statement 15%, assumptions 0%, plumbing 28%) of 1150 lines.
 pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
     hasher: &H,
     input: &inputs::CommitBinding<F, H::Digest>,

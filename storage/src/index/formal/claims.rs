@@ -55,7 +55,7 @@ pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &input
 /// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
 /// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
 /// type argument, so the claim runs the cursor on the harness's maps.
-/// Depends 37% on trusted code (statement 9%, assumptions 0%, plumbing 28%) of 236 lines.
+/// Depends 38% on trusted code (statement 10%, assumptions 0%, plumbing 28%) of 239 lines.
 pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(
     env: &M,
     input: &inputs::UpdateReplaces,
@@ -85,7 +85,7 @@ pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(
 /// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
 /// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
 /// type argument, so the claim runs the cursor on the harness's maps.
-/// Depends 30% on trusted code (statement 7%, assumptions 0%, plumbing 23%) of 258 lines.
+/// Depends 31% on trusted code (statement 8%, assumptions 0%, plumbing 23%) of 261 lines.
 pub(crate) fn insert_appends<M: Tally + Copy + Send + Sync>(
     env: &M,
     input: &inputs::InsertAppends,

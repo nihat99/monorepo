@@ -253,7 +253,7 @@ pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// every proof production builds fail. The hypotheses hold on production's MMR and MMB, which the
 /// fuzzer asserts with `multi_completeness_applies`, and the claim pins the root to the one
 /// `range_root` gives.
-/// Depends 15% on trusted code (statement 8%, assumptions 7%, plumbing 0%) of 1054 lines.
+/// Depends 14% on trusted code (statement 7%, assumptions 7%, plumbing 0%) of 1048 lines.
 pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::MultiCompleteness<F, E>,
