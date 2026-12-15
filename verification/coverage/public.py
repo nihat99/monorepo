@@ -37,6 +37,8 @@ import re
 import sys
 
 # trusted.py classifies the files of a formal module; python3 -I leaves this directory off the path.
+# Importing it writes no __pycache__ into the repository.
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from trusted import GROUPS, ROOT, is_formal, repo_path, role  # noqa: E402
 
