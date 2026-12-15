@@ -178,7 +178,7 @@ structure rules.Window where
   «end» : Std.U64
 
 /-- [commonware_verification_sake::formal::claims::inputs::Handshake]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 14:0-35:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 21:0-42:1 -/
 structure formal.claims.inputs.Handshake where
   «namespace» : Std.U64
   early : Bool
@@ -192,7 +192,7 @@ structure formal.claims.inputs.Handshake where
   listener_secret : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::HandshakeCompletes]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 40:0-61:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 47:0-68:1 -/
 structure formal.claims.inputs.HandshakeCompletes where
   transcript : formal.environment.model.symbolic.Term
   early : Bool
@@ -206,20 +206,20 @@ structure formal.claims.inputs.HandshakeCompletes where
   listener_secret : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::DialerRejectsOtherVersion]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 65:0-70:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 72:0-77:1 -/
 structure formal.claims.inputs.DialerRejectsOtherVersion where
   handshake : formal.claims.inputs.Handshake
   msg : rules.Syn formal.environment.model.symbolic.Term
     formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenerRejectsReencodedKey]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 74:0-79:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 81:0-86:1 -/
 structure formal.claims.inputs.ListenerRejectsReencodedKey where
   handshake : formal.claims.inputs.Handshake
   epk : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::inputs::HandshakeReachable]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 84:0-105:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 91:0-112:1 -/
 structure formal.claims.inputs.HandshakeReachable where
   «namespace» : Std.U64
   early : Bool
@@ -238,7 +238,7 @@ structure formal.claims.inputs.HandshakeReachable where
 def formal.environment.model.instance.Signer := Std.U64
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenStep]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 109:0-122:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 116:0-129:1 -/
 structure formal.claims.inputs.ListenStep where
   early : Bool
   transcript : formal.environment.model.symbolic.Term
@@ -247,24 +247,8 @@ structure formal.claims.inputs.ListenStep where
   signer : formal.environment.model.instance.Signer
   fresh : Std.Usize
 
-/-- [commonware_verification_sake::formal::claims::inputs::ListenDrawsAfterVerifying]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 126:0-133:1 -/
-structure formal.claims.inputs.ListenDrawsAfterVerifying where
-  listen : formal.claims.inputs.ListenStep
-  peer : formal.environment.model.symbolic.Term
-  msg : rules.Syn formal.environment.model.symbolic.Term
-    formal.environment.model.symbolic.Term
-
-/-- [commonware_verification_sake::formal::claims::inputs::ListenAcceptsOnly]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 137:0-144:1 -/
-structure formal.claims.inputs.ListenAcceptsOnly where
-  listen : formal.claims.inputs.ListenStep
-  dialer : Std.U64
-  msg : rules.Syn formal.environment.model.symbolic.Term
-    formal.environment.model.symbolic.Term
-
 /-- [commonware_verification_sake::formal::claims::inputs::StepsRejectLowOrder]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 149:0-162:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 134:0-147:1 -/
 structure formal.claims.inputs.StepsRejectLowOrder (D : Type _) where
   listen : formal.claims.inputs.ListenStep
   peer : formal.environment.model.symbolic.Term
@@ -275,18 +259,8 @@ structure formal.claims.inputs.StepsRejectLowOrder (D : Type _) where
   syn_ack : rules.SynAck formal.environment.model.symbolic.Term
     formal.environment.model.symbolic.Term D
 
-/-- [commonware_verification_sake::formal::claims::inputs::DialAcceptsOnly]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 166:0-177:1 -/
-structure formal.claims.inputs.DialAcceptsOnly (D : Type _) where
-  secret : Std.Usize
-  transcript : formal.environment.model.symbolic.Term
-  listener : Std.U64
-  window : rules.Window
-  msg : rules.SynAck formal.environment.model.symbolic.Term
-    formal.environment.model.symbolic.Term D
-
 /-- [commonware_verification_sake::formal::claims::inputs::DialerRun]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 181:0-194:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 151:0-164:1 -/
 structure formal.claims.inputs.DialerRun where
   «namespace» : Std.U64
   early : Bool
@@ -296,7 +270,7 @@ structure formal.claims.inputs.DialerRun where
   secret : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenerRun]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 199:0-216:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 169:0-186:1 -/
 structure formal.claims.inputs.ListenerRun where
   «namespace» : Std.U64
   early : Bool
@@ -309,45 +283,45 @@ structure formal.claims.inputs.ListenerRun where
     formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::inputs::DialerSignatureBinds]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 220:0-225:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 190:0-195:1 -/
 structure formal.claims.inputs.DialerSignatureBinds where
   a : formal.claims.inputs.DialerRun
   b : formal.claims.inputs.DialerRun
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenerSignatureBinds]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 229:0-234:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 199:0-204:1 -/
 structure formal.claims.inputs.ListenerSignatureBinds where
   a : formal.claims.inputs.ListenerRun
   b : formal.claims.inputs.ListenerRun
 
 /-- [commonware_verification_sake::formal::claims::inputs::RolesSignDifferentTranscripts]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 238:0-243:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 208:0-213:1 -/
 structure formal.claims.inputs.RolesSignDifferentTranscripts where
   a : formal.claims.inputs.DialerRun
   b : formal.claims.inputs.ListenerRun
 
 /-- [commonware_verification_sake::formal::claims::inputs::AtTime]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 248:0-253:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 218:0-223:1 -/
 structure formal.claims.inputs.AtTime where
   schedule : alloc.vec.Vec formal.attacker.Action
   time : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::Secrecy]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 258:0-265:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 228:0-235:1 -/
 structure formal.claims.inputs.Secrecy where
   schedule : alloc.vec.Vec formal.attacker.Action
   time : Std.Usize
   recipe : formal.attacker.Recipe
 
 /-- [commonware_verification_sake::formal::claims::inputs::InjectiveAgreement]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 269:0-276:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 239:0-246:1 -/
 structure formal.claims.inputs.InjectiveAgreement where
   schedule : alloc.vec.Vec formal.attacker.Action
   first : Std.Usize
   second : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::Erasure]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 281:0-290:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 251:0-260:1 -/
 structure formal.claims.inputs.Erasure where
   schedule : alloc.vec.Vec formal.attacker.Action
   dialed : Std.Usize
@@ -412,40 +386,47 @@ structure formal.environment.model.trace.Trace where
   fresh : Std.Usize
 
 /-- Trait declaration: [commonware_verification_sake::formal::claims::terms::Witness]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 111:0-114:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 102:0-105:1 -/
 structure formal.claims.terms.Witness (Self : Type _) where
   satisfies : Self → formal.environment.model.trace.Event → RustM Bool
 
 /-- [commonware_verification_sake::formal::claims::terms::Answered]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 117:0-121:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 108:0-112:1 -/
 structure formal.claims.terms.Answered where
   listener : Std.U64
   dialer : Std.U64
   transcript : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::terms::Started]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 143:0-147:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 134:0-138:1 -/
 structure formal.claims.terms.Started where
   dialer : Std.U64
   listener : Std.U64
   transcript : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::terms::Finished]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 169:0-173:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 160:0-164:1 -/
 structure formal.claims.terms.Finished where
   dialer : Std.U64
   listener : Std.U64
   transcript : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::terms::KeyLeaked]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 194:0-196:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 185:0-187:1 -/
 structure formal.claims.terms.KeyLeaked where
   participant : Std.U64
 
 /-- [commonware_verification_sake::formal::claims::terms::SessionLeaked]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 208:0-210:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 199:0-201:1 -/
 structure formal.claims.terms.SessionLeaked where
   transcript : formal.environment.model.symbolic.Term
+
+/-- Trait declaration: [commonware_verification_sake::rules::Confirm]
+    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 44:0-53:1 -/
+structure rules.Confirm (Self : Type _) (X : Type _) (Self_Confirmation :
+  Type _) where
+  confirmation : Self → X → Slice Std.U8 → RustM Self_Confirmation
+  same : Self → Self_Confirmation → Self_Confirmation → RustM Bool
 
 /-- [commonware_verification_sake::rules::Rejection]
     Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 143:0-152:1 -/
@@ -456,41 +437,12 @@ inductive rules.Rejection where
 | Ephemeral : rules.Rejection
 | Confirmation : rules.Rejection
 
-/-- [commonware_verification_sake::rules::Context]
-    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 103:0-116:1 -/
-structure rules.Context (X : Type _) (S : Type _) (P : Type _) where
-  early : Bool
-  transcript : X
-  now : Std.U64
-  window : rules.Window
-  signer : S
-  peer : P
-
-/-- Trait declaration: [commonware_verification_sake::rules::Fresh]
-    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 81:0-84:1 -/
-structure rules.Fresh (Self : Type _) (S : Type _) where
-  draw : Self → RustM S
-
 /-- Trait declaration: [commonware_verification_sake::rules::Peer]
     Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 69:0-78:1 -/
 structure rules.Peer (Self : Type _) (X : Type _) (Self_Signature : Type _)
   where
   commit : Self → X → RustM X
   verify : Self → X → Self_Signature → RustM Bool
-
-/-- Trait declaration: [commonware_verification_sake::rules::Identity]
-    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 56:0-65:1 -/
-structure rules.Identity (Self : Type _) (X : Type _) (Self_Signature : Type _)
-  where
-  commit : Self → X → RustM X
-  sign : Self → X → RustM Self_Signature
-
-/-- Trait declaration: [commonware_verification_sake::rules::Confirm]
-    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 44:0-53:1 -/
-structure rules.Confirm (Self : Type _) (X : Type _) (Self_Confirmation :
-  Type _) where
-  confirmation : Self → X → Slice Std.U8 → RustM Self_Confirmation
-  same : Self → Self_Confirmation → Self_Confirmation → RustM Bool
 
 /-- Trait declaration: [commonware_verification_sake::rules::Exchange]
     Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 31:0-41:1 -/
@@ -507,14 +459,36 @@ structure rules.Terms (Self : Type _) (Self_Transcript : Type _)
   ephemeral : Self → Self_Transcript → Self_Ephemeral → RustM
     Self_Transcript
 
+/-- [commonware_verification_sake::rules::Context]
+    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 103:0-116:1 -/
+structure rules.Context (X : Type _) (S : Type _) (P : Type _) where
+  early : Bool
+  transcript : X
+  now : Std.U64
+  window : rules.Window
+  signer : S
+  peer : P
+
+/-- Trait declaration: [commonware_verification_sake::rules::Fresh]
+    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 81:0-84:1 -/
+structure rules.Fresh (Self : Type _) (S : Type _) where
+  draw : Self → RustM S
+
+/-- Trait declaration: [commonware_verification_sake::rules::Identity]
+    Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 56:0-65:1 -/
+structure rules.Identity (Self : Type _) (X : Type _) (Self_Signature : Type _)
+  where
+  commit : Self → X → RustM X
+  sign : Self → X → RustM Self_Signature
+
 /-- [commonware_verification_sake::formal::environment::model::instance::Keyed]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/instance.rs', lines 150:0-155:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/instance.rs', lines 141:0-146:1 -/
 structure formal.environment.model.instance.Keyed (H : Type _) where
   hash : H
   identity : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::environment::model::instance::Hashed]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/instance.rs', lines 129:0-132:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/instance.rs', lines 120:0-123:1 -/
 structure formal.environment.model.instance.Hashed (H : Type _) where
   hash : H
 
@@ -522,11 +496,6 @@ structure formal.environment.model.instance.Hashed (H : Type _) where
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/instance.rs', lines 28:0-28:25 -/
 @[reducible]
 def formal.environment.model.instance.Native := Unit
-
-/-- [commonware_verification_sake::formal::environment::model::instance::Unavailable]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/instance.rs', lines 120:0-120:30 -/
-@[reducible]
-def formal.environment.model.instance.Unavailable := Unit
 
 /-- [commonware_verification_sake::formal::environment::model::instance::Draw]
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/instance.rs', lines 111:0-111:41 -/

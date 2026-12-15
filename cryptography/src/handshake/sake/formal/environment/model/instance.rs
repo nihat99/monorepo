@@ -116,15 +116,6 @@ impl Fresh<usize> for Draw {
     }
 }
 
-/// A fresh value that must not be drawn: drawing it panics.
-pub(crate) struct Unavailable;
-
-impl Fresh<usize> for Unavailable {
-    fn draw(self) -> usize {
-        panic!("drew an unavailable fresh value")
-    }
-}
-
 /// Confirmations as digests under `hash` of the codes of [`Native`].
 pub(crate) struct Hashed<'a, H> {
     /// The hash.

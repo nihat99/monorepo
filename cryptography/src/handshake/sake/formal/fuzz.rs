@@ -10,14 +10,18 @@
 
 use super::{
     super::{
-        Context as Ctx, Error, Version, dial_end, dial_start, listen_end, listen_start,
-        rules::{self, Context, Rejection, Syn, SynAck, Window},
+        Context as Ctx, Error, Version, dial_end, dial_start, listen_end, listen_start, protocol,
+        rules::{self, Context, Rejection, Syn, Window},
     },
     attacker::{Action, Dial, Listen, Recipe, Schedule, SynAckRecipe, SynRecipe},
     claims::{self, inputs},
-    environment::model::{
-        instance::{Draw, Hashed, Keyed, Native, Signer},
-        symbolic::{self, Term},
+    environment::{
+        harness::public_context,
+        model::{
+            instance::{Draw, Hashed, Keyed, Native, Signer},
+            public::Zeros,
+            symbolic::{self, Term},
+        },
     },
 };
 use crate::{Hasher as _, Signer as _, blake3::Blake3, ed25519, formal_hash::Hash};
@@ -110,16 +114,14 @@ impl Hash<Term> for Blake3Rendered {
 /// The input of one or more claims: one variant per input struct.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub enum Claim {
-    /// `listen_draws_after_verifying`.
-    ListenDrawsAfterVerifying(inputs::ListenDrawsAfterVerifying),
+    /// `listen_draws_after_verifying` and `listen_accepts_only`.
+    Listen(inputs::Listen),
     /// `listener_rejects_other_version`.
     Handshake(inputs::Handshake),
     /// `handshake_completes`.
     HandshakeCompletes(inputs::HandshakeCompletes),
     /// `dial_accepts_only`.
-    DialAcceptsOnly(inputs::DialAcceptsOnly<Vec<u8>>),
-    /// `listen_accepts_only`.
-    ListenAcceptsOnly(inputs::ListenAcceptsOnly),
+    Dial(inputs::Dial),
     /// `dialer_signature_binds`.
     DialerSignatureBinds(inputs::DialerSignatureBinds),
     /// `listener_signature_binds`.
@@ -147,13 +149,12 @@ pub enum Claim {
 /// Whether every claim of `claim` returns `true` on `hash`.
 pub fn check<H: Hash<Term, Digest = Vec<u8>>>(hash: &H, claim: &Claim) -> bool {
     match claim {
-        Claim::ListenDrawsAfterVerifying(input) => {
-            claims::listen_draws_after_verifying(hash, &Native, input)
+        Claim::Listen(input) => {
+            claims::listen_draws_after_verifying(input) && claims::listen_accepts_only(input)
         }
         Claim::Handshake(input) => claims::listener_rejects_other_version(hash, &Native, input),
         Claim::HandshakeCompletes(input) => claims::handshake_completes(hash, input),
-        Claim::DialAcceptsOnly(input) => claims::dial_accepts_only(hash, &Native, input),
-        Claim::ListenAcceptsOnly(input) => claims::listen_accepts_only(hash, &Native, input),
+        Claim::Dial(input) => claims::dial_accepts_only(input),
         Claim::DialerSignatureBinds(input) => claims::dialer_signature_binds(hash, &Native, input),
         Claim::ListenerSignatureBinds(input) => {
             claims::listener_signature_binds(hash, &Native, input)
@@ -200,16 +201,6 @@ pub(crate) fn copy_syn(msg: &Syn<Term, Term>) -> Syn<Term, Term> {
         time_ms: msg.time_ms,
         epk: msg.epk.clone(),
         sig: msg.sig.clone(),
-    }
-}
-
-/// A copy of a `SynAck`.
-pub(crate) fn copy_syn_ack<C: Clone>(msg: &SynAck<Term, Term, C>) -> SynAck<Term, Term, C> {
-    SynAck {
-        time_ms: msg.time_ms,
-        epk: msg.epk.clone(),
-        sig: msg.sig.clone(),
-        confirmation: msg.confirmation.clone(),
     }
 }
 
@@ -344,16 +335,6 @@ pub fn honest<H: Hash<Term, Digest = Vec<u8>>>(
     let mut out = vec![
         Claim::Handshake(with_version(handshake, early)),
         Claim::HandshakeCompletes(completes(handshake)),
-        Claim::ListenDrawsAfterVerifying(inputs::ListenDrawsAfterVerifying {
-            listen: listen(),
-            peer: symbolic::identity(handshake.dialer),
-            msg: copy_syn(&syn),
-        }),
-        Claim::ListenAcceptsOnly(inputs::ListenAcceptsOnly {
-            listen: listen(),
-            dialer: handshake.dialer,
-            msg: copy_syn(&syn),
-        }),
         Claim::DialerSignatureBinds(inputs::DialerSignatureBinds {
             a: dialer_run(early),
             b: dialer_run(!early),
@@ -427,13 +408,6 @@ pub fn honest<H: Hash<Term, Digest = Vec<u8>>>(
         Draw(handshake.listener_secret),
         &syn,
     ) {
-        out.push(Claim::DialAcceptsOnly(inputs::DialAcceptsOnly {
-            secret,
-            transcript: kept.clone(),
-            listener: handshake.listener,
-            window: copy_window(&handshake.dialer_window),
-            msg: copy_syn_ack(&syn_ack),
-        }));
         out.push(Claim::StepsRejectLowOrder(inputs::StepsRejectLowOrder {
             listen: listen(),
             peer: symbolic::identity(handshake.dialer),
@@ -443,6 +417,58 @@ pub fn honest<H: Hash<Term, Digest = Vec<u8>>>(
             syn_ack,
         }));
     }
+    out.extend(honest_public(handshake));
+    out
+}
+
+/// The inputs of the claims about production's public steps, built from the honest messages of
+/// `handshake` in production, with the low bytes of the participants as their identities.
+pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
+    let peer = |local: u64, remote: u64, now: u64, window: &Window| inputs::Peer {
+        namespace: handshake.namespace.to_le_bytes().to_vec(),
+        now,
+        start: window.start,
+        end: window.end,
+        version: version(handshake.early),
+        local: local as u8,
+        remote: remote as u8,
+    };
+    let dialer = || {
+        peer(
+            handshake.dialer,
+            handshake.listener,
+            handshake.dialer_now,
+            &handshake.dialer_window,
+        )
+    };
+    let listener = peer(
+        handshake.listener,
+        handshake.dialer,
+        handshake.listener_now,
+        &handshake.listener_window,
+    );
+    let (_, syn) = protocol::dial_start(Zeros, public_context(&dialer()));
+    let syn_fields = inputs::SynFields {
+        time_ms: syn.time_ms,
+        epk: syn.epk.clone(),
+        sig: syn.sig,
+    };
+    let mut out = Vec::new();
+    if let Ok((_, syn_ack)) = protocol::listen_start(Zeros, public_context(&listener), syn) {
+        out.push(Claim::Dial(inputs::Dial {
+            dialer: dialer(),
+            msg: inputs::SynAckFields {
+                time_ms: syn_ack.time_ms,
+                epk: syn_ack.epk,
+                sig: syn_ack.sig,
+                confirmation: syn_ack.confirmation,
+            },
+        }));
+    }
+    out.push(Claim::Listen(inputs::Listen {
+        listener,
+        msg: syn_fields,
+    }));
     out
 }
 

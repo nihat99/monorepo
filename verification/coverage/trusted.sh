@@ -12,7 +12,7 @@ out=${OUT:-$root/target/claim-coverage}
 mkdir -p "$out"
 cd "$root/verification"
 claims=""
-for target in merkle qmdb sake reed_solomon coding; do
+for target in merkle qmdb sake sake_public reed_solomon coding; do
   (cd "$target/lean" && lake build -q CommonwareVerification.Coverage &&
     lake env lean "../../coverage/$target.lean" > "$out/$target.tsv")
   claims="$claims $target=$out/$target.tsv"

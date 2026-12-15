@@ -7,8 +7,9 @@ checks, and in which order, over the traits `Terms`, `Exchange`, `Confirm`, `Ide
 `Fresh`.
 [`protocol.rs`](../../cryptography/src/handshake/sake/protocol.rs) instantiates them with BLAKE3
 transcripts, X25519, the identity signatures of its peers and a random number generator, and keeps
-every public type and signature. The claims run the four steps of `rules.rs` against a Dolev-Yao
-attacker. [`verification/README.md`](../README.md) describes the method.
+every public type and signature. The claims of this target run the four steps of `rules.rs`
+against a Dolev-Yao attacker. Three claims of the same module call production's public steps instead;
+[`verification/sake_public`](../sake_public/README.md) proves them. [`verification/README.md`](../README.md) describes the method.
 
 ## What an auditor reads
 
@@ -70,6 +71,9 @@ compiles it unchanged. The files follow the layout of [`verification/README.md`]
       - A peer's last step takes its session, as production's `dial_end` and `listen_end` take
         `DialState` and `ListenState` by value, so a session finishes at most once and a
         compromise after that finds nothing.
+    - [`public.rs`](../../cryptography/src/handshake/sake/formal/environment/model/public.rs), the
+      signer, keys, signatures and random number generators that the claims of
+      [`verification/sake_public`](../sake_public/README.md) run production's public steps with.
   - [`harness.rs`](../../cryptography/src/handshake/sake/formal/environment/harness.rs), plumbing that packages single steps on the
     hashed instance (the signature a dialer or listener makes, whether a listener rejects a `Syn`,
     the transcript a step checks a signature against) for the claims to compare. It adds no
@@ -89,9 +93,7 @@ compiles it unchanged. The files follow the layout of [`verification/README.md`]
 
 | Property | Claims | Kind |
 | --- | --- | --- |
-| A listener draws its ephemeral secret only after the dialer's signature verifies: a `Syn` rejected for its timestamp or signature is rejected the same way when drawing panics | `listen_draws_after_verifying` | Safety |
 | Honest runs complete: when each timestamp is inside the other's window, the four steps accept and both peers return the same secret transcript, in V0 and V1, from any transcript that both start from | `handshake_completes` | Safety and liveness |
-| A last step accepts only a message whose timestamp is inside its window and that is signed with the expected peer's key; a dialer accepts only the listener's signature of a transcript that extends its own, or that collides with the one it checked | `dial_accepts_only`, `listen_accepts_only` | Safety |
 | A dialer's signature fixes the namespace, the version, its timestamp, both identities and its ephemeral key; a listener's fixes those and its own timestamp and key; no transcript is signed in both roles. Two signatures that a verifier cannot tell apart and that differ in any of these yield a collision | `dialer_signature_binds`, `listener_signature_binds`, `roles_sign_different_transcripts` | Safety |
 | The claims about runs are not empty: the run in which a dialer dials, the listener answers and both finish ends with both finished with one transcript | `handshake_reachable` | Liveness (reachability witness) |
 | Dialer authentication: a dialer that finishes with a listener and a secret transcript finishes one that this listener answered earlier for this dialer with this transcript, unless the listener's identity key leaked earlier | `dialer_authentication` | Safety |
@@ -111,11 +113,10 @@ the hash, not even that it has no collisions. Where a hash with collisions could
 step accept what the claim rules out, the claim instead exhibits a collision, two different terms
 whose digests have the same bytes, and checks it with the shared hash model's `is_collision`. The
 searches in `environment/extract.rs` that find the two terms need no review: a claim returns `true` on a collision
-only if `is_collision` accepts it. `listen_draws_after_verifying` and `handshake_completes` need
+only if `is_collision` accepts it. `handshake_completes` needs
 no collision: a hash is a function, so equal transcripts have equal digests.
 
-The claims about acceptance, signatures and versions (`listen_draws_after_verifying`,
-`dial_accepts_only`, `listen_accepts_only`, `dialer_signature_binds`,
+The claims about signatures and versions (`dialer_signature_binds`,
 `listener_signature_binds`, `roles_sign_different_transcripts`,
 `listener_rejects_other_version`, `dialer_rejects_other_version` and
 `listener_rejects_reencoded_key`) also take the key exchange,
@@ -175,44 +176,42 @@ versions, expected peers and timestamps, and the `sake_formal` fuzz target on ar
 and both check that the two accept and reject the same messages for the same reason. This is a
 test, not a proof.
 
-## Why no claim calls the public functions
+## Why these claims do not call the public functions
 
-Every claim names in its doc comment the public functions it is about, `dial_start`,
-`listen_start`, `dial_end` or `listen_end` of
+Every claim of this target names in its doc comment the public functions it is about,
+`dial_start`, `listen_start`, `dial_end` or `listen_end` of
 [`protocol.rs`](../../cryptography/src/handshake/sake/protocol.rs), and says why it does not call
 them. Their signatures fix the cryptography: `Context`, `DialState` and `ListenState` hold a
 BLAKE3 `Transcript`, `Syn` and `SynAck` an X25519 `EphemeralPublicKey`, and the steps commit
 through the trait implementations of `Scheme`. Only the signer, the peer's key and the random
-number generator are generic. Extracting `commonware-cryptography` itself, with `Transcript`,
-`Summary`, `Secret` and the X25519 functions opaque, translates the four public functions with
-Charon and Aeneas of the release `build-5536084`, but:
+number generator are generic. Through the public functions, so in
+[`verification/sake_public`](../sake_public/README.md), BLAKE3 and X25519 are external functions
+of which a claim assumes only that they return. That suffices for what a step accepts and when it
+draws, which `listen_draws_after_verifying`, `listen_accepts_only` and `dial_accepts_only` state
+there. It does not suffice here:
 
-- A claim through them reaches opaque functions (`Transcript::new`, `fork`, `commit`,
-  `summarize`, `SecretKey::public`, `Scheme`'s `exchange`, `Encode::encode`, among others), and
-  `#check_claims` grants no hypothesis that an opaque function returns, so no such claim can be
-  proved to return `true`. Aeneas's `-abstract-externals`, which would make them arguments with
-  that hypothesis, rejects functions that a trait implementation calls (all of `Scheme`'s) and
-  calls at the caller's type parameters (`Encode::encode` in the `Identity` and `Peer`
-  implementations, at the signer's key type).
-- The claims about runs, binding, versions, keys of small order and completion are stated over
-  transcripts and keys that are terms, which production's opaque BLAKE3 and X25519 values are not,
-  and the public signatures offer no way to substitute terms for them.
-- Extracting the claims about runs from the production crate fails in Aeneas: Charon of the
-  `commonware-hide-traits` branch leaves the derived `Clone` of the recursive `Term` out of the
-  declaration groups, so Aeneas does not find that implementation.
+- The claims about binding, versions and re-encoded keys conclude that two transcripts differ or
+  collide, and `handshake_completes` that both peers compute one transcript: they need
+  transcripts that are terms, or a hash that the claim can call.
+- `steps_reject_low_order` and `handshake_completes` need what X25519 computes.
+- The claims about runs compose the steps over symbolic terms, against an attacker that derives
+  terms. The public signatures offer no way to substitute terms for BLAKE3 and X25519 values.
+  Extracting them from the production crate also fails: Charon of the `commonware-hide-traits`
+  branch leaves the derived `Clone` of the recursive `Term` out of the declaration groups, so
+  Aeneas does not find that implementation.
 
-The claims therefore run the steps of `rules.rs`, which the public functions call with `Scheme`
-(see [Production's public steps](#productions-public-steps)).
+These claims therefore run the steps of `rules.rs`, which the public functions call with
+`Scheme` (see [Production's public steps](#productions-public-steps)).
 
 ## What is not proved
 
 | Gap | Why |
 | --- | --- |
-| The public functions `dial_start`, `listen_start`, `dial_end` and `listen_end`: no claim calls them. | See [Why no claim calls the public functions](#why-no-claim-calls-the-public-functions). Their glue (the version's flag, the window and the errors) is tested against `rules.rs` by `production_and_model_agree` and the `sake_formal` fuzz target. |
+| The public functions `dial_start`, `listen_start`, `dial_end` and `listen_end` in the claims of this target. | See [Why these claims do not call the public functions](#why-these-claims-do-not-call-the-public-functions). Their glue (the version's flag, the window and the errors) is tested against `rules.rs` by `production_and_model_agree` and the `sake_formal` fuzz target. |
 | The production instance: BLAKE3 transcripts and their framing, X25519, the identity signatures, zeroization. | The claims hold for the symbolic and hashed instances; their terms are the assumptions. The hashed instance assumes nothing of the hash, but its digests are of terms, not of BLAKE3's framing of their bytes. |
 | Hash collisions in runs. | The claims about runs run on `Native`, whose transcripts are equal only when they were committed the same way. |
 | X25519's classes as curve points. | The model names a class by a fresh value or by small order, not by a point. The test `x25519_reads_equivalent_keys_as_one_point` checks with x25519-dalek that a set top bit and an unreduced coordinate keep the secret and that the point 0 gives the all-zero one, and `production_and_model_reject_reencoded_key` that production and the model reject a re-encoded key alike. |
-| Time. Timestamps are attacker-chosen numbers; the window appears only in `dial_accepts_only`, `listen_accepts_only`, `handshake_completes` and `handshake_reachable`. | The clock is outside the steps. |
+| Time. Timestamps are attacker-chosen numbers; the window appears only in `handshake_completes`, `handshake_reachable` and the claims of `verification/sake_public`. | The clock is outside the steps. |
 | The codecs, the stream wrapper and the record protocol. | Outside `rules.rs`. |
 
 ## Running it

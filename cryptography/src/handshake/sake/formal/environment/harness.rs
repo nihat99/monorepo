@@ -1,11 +1,11 @@
 //! Plumbing for the claims: single steps of a peer on the hashed instance, packaged so that a
-//! claim can compare what they return, and the transcripts a step checks a signature against. It
-//! adds no assumption of its own.
+//! claim can compare what they return, the transcripts a step checks a signature against, and the
+//! contexts, messages and outcomes of production's public steps. It adds no assumption of its own.
 
 use super::{
     super::{
         super::rules::{self, Context, Exchange, Rejection, Syn, SynAck, Window},
-        claims::inputs::{DialerRun, ListenStep, ListenerRun},
+        claims::inputs::{DialerRun, ListenerRun},
     },
     model::{
         instance::{Draw, Hashed, Keyed, Native, Signer},
@@ -13,6 +13,14 @@ use super::{
     },
 };
 use crate::formal_hash::Hash;
+#[cfg(any(test, feature = "fuzz", formal_production))]
+use super::{
+    super::{
+        super::{Error, protocol},
+        claims::inputs::{Peer, SynAckFields, SynFields},
+    },
+    model::public::{Key, Participant, Sig},
+};
 
 /// The `Syn` of the dialer `run` under the key exchange `kex`.
 pub(crate) fn dialer_syn<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
@@ -83,29 +91,6 @@ pub(crate) const fn accepts<A>(result: &Result<A, Rejection>) -> bool {
     }
 }
 
-/// Whether a listener's first step rejects for the dialer's timestamp or signature.
-pub(crate) const fn rejects_syn<A>(result: &Result<A, Rejection>) -> bool {
-    match result {
-        Err(Rejection::Timestamp) | Err(Rejection::Signature) => true,
-        _ => false,
-    }
-}
-
-/// The context of the listener step `listen`, expecting `peer`.
-pub(crate) fn listen_context<'a, P>(
-    listen: &'a ListenStep,
-    peer: &'a P,
-) -> Context<'a, Term, Signer, P> {
-    Context {
-        early: listen.early,
-        transcript: listen.transcript.clone(),
-        now: listen.now,
-        window: &listen.window,
-        signer: &listen.signer,
-        peer,
-    }
-}
-
 /// The transcript against which a dialer that kept `transcript` checks the signature of a
 /// `SynAck` with `time_ms` and `epk`.
 pub(crate) fn dial_checks(transcript: &Term, time_ms: u64, epk: &Term) -> Term {
@@ -132,4 +117,59 @@ pub(crate) fn listen_checks(
     }
     symbolic::commit(&mut checked, msg.epk.clone());
     checked
+}
+
+/// The context of `peer` for production's public steps.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) fn public_context(peer: &Peer) -> protocol::Context<Participant, Key> {
+    protocol::Context::new(
+        &peer.namespace,
+        peer.now,
+        peer.start..peer.end,
+        Participant(peer.local),
+        Key([peer.remote]),
+        peer.version,
+    )
+}
+
+/// The `Syn` with `fields`.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) fn syn(fields: &SynFields) -> protocol::Syn<Sig> {
+    protocol::Syn {
+        time_ms: fields.time_ms,
+        epk: fields.epk.clone(),
+        sig: fields.sig,
+    }
+}
+
+/// The `SynAck` with `fields`.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) fn syn_ack(fields: &SynAckFields) -> protocol::SynAck<Sig> {
+    protocol::SynAck {
+        time_ms: fields.time_ms,
+        epk: fields.epk.clone(),
+        sig: fields.sig,
+        confirmation: fields.confirmation,
+    }
+}
+
+/// Whether a public step rejects for the peer's timestamp or signature.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) const fn rejects_syn<A>(result: &Result<A, Error>) -> bool {
+    match result {
+        Err(Error::InvalidTimestamp(_, _)) | Err(Error::InvalidSignature) => true,
+        _ => false,
+    }
+}
+
+/// Whether two public steps reject for the same reason.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) const fn rejected_alike<A, B>(a: &Result<A, Error>, b: &Result<B, Error>) -> bool {
+    match (a, b) {
+        (Err(Error::InvalidTimestamp(_, _)), Err(Error::InvalidTimestamp(_, _)))
+        | (Err(Error::InvalidSignature), Err(Error::InvalidSignature))
+        | (Err(Error::InvalidEphemeralKey), Err(Error::InvalidEphemeralKey))
+        | (Err(Error::InvalidConfirmation), Err(Error::InvalidConfirmation)) => true,
+        _ => false,
+    }
 }

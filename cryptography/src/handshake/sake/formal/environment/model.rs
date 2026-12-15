@@ -5,6 +5,8 @@
 //!   steps run on: [`instance::Native`], and [`instance::Hashed`], which compares transcripts and
 //!   confirmations by their digests under any hash. The claims about single steps run on the
 //!   latter.
+//! - [`public`]: the signer, keys, signatures and random number generators that the claims run
+//!   production's public steps with.
 //! - [`trace`]: runs of production's steps, in which the attacker chooses every action and learns
 //!   every message, and the trace that a run records.
 //!
@@ -13,6 +15,11 @@
 
 #[path = "model/instance.rs"]
 pub(crate) mod instance;
+// Compiled only in commonware-cryptography: verification/sake compiles rules.rs without
+// protocol.rs.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+#[path = "model/public.rs"]
+pub(crate) mod public;
 #[path = "model/symbolic.rs"]
 pub(crate) mod symbolic;
 #[path = "model/trace.rs"]

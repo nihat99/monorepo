@@ -10,6 +10,8 @@ use super::super::{
     },
 };
 use crate::formal_hash::{Hash, same};
+#[cfg(any(test, feature = "fuzz", formal_production))]
+use super::super::environment::model::{self, public::Sig};
 
 /// Whether a run of `actions` could teach the attacker more terms than a vector holds: each
 /// action teaches it at most three. Such a list of actions cannot exist in memory; excluding
@@ -28,21 +30,10 @@ pub(crate) const fn within(start: u64, end: u64, time_ms: u64) -> bool {
     start <= time_ms && time_ms < end
 }
 
-/// Whether `signature` was made with the identity key of `participant`.
-pub(crate) fn signed_by(signature: &Term, participant: u64) -> bool {
-    match signature {
-        Term::Signature(key, _) => **key == Term::Key(participant),
-        _ => false,
-    }
-}
-
-/// Whether `signature` was made with the identity key of `participant` over a transcript that
-/// extends `prefix`.
-pub(crate) fn signed_over(signature: &Term, participant: u64, prefix: &Term) -> bool {
-    match signature {
-        Term::Signature(key, signed) => **key == Term::Key(participant) && extends(signed, prefix),
-        _ => false,
-    }
+/// Whether the signature `sig` verifies under the identity key of `participant`.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) fn signs_as(sig: &Sig, participant: u8) -> bool {
+    model::public::participant(&sig.0) == participant
 }
 
 /// Whether `key` is a point of small order, in any encoding.

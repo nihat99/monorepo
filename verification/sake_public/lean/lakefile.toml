@@ -1,0 +1,17 @@
+name = "commonware_sake_public"
+defaultTargets = ["CommonwareSakePublic"]
+
+# Aeneas's Lean library from the commonware-lean-models-merkle branch of the vicsn fork: upstream
+# 8f4466db with models of the std items that production calls and upstream does not model yet.
+[[require]]
+name = "aeneas"
+git = { url = "https://github.com/vicsn/aeneas", subDir = "backends/lean" }
+rev = "37d5f6933cff797a80ebc93235106574d6f0cc77"
+
+# The claim check, the result-monad prelude and shared lemmas (verification/lean).
+[[require]]
+name = "commonware_verification"
+path = "../../lean"
+
+[[lean_lib]]
+name = "CommonwareSakePublic"

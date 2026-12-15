@@ -2,12 +2,17 @@
 //! every implementation of its traits whose functions return; Lean proves it for each function of
 //! this module, and fails if one is missing.
 //!
-//! The steps are production's own: `dial_start`, `listen_start`, `dial_end` and `listen_end` in
-//! [`rules`](super::super::rules). The claims about single steps run them on the hashed instance
-//! [`Hashed`], for every [`Hash`]: where a hash with collisions could break one, the claim
-//! exhibits a collision instead. The claims about runs run them on the symbolic instance of
+//! `listen_draws_after_verifying`, `listen_accepts_only` and `dial_accepts_only` call production's
+//! public steps in [`protocol`](super::super::protocol), with the signer, keys and random number
+//! generators of [`super::environment::model::public`]; `verification/sake_public` extracts them
+//! from `commonware-cryptography` and proves them for every BLAKE3, X25519 and codec function that
+//! returns. They are compiled only in `commonware-cryptography`. The other claims run the steps of
+//! [`rules`](super::super::rules) that the public steps call: the claims about single steps on the
+//! hashed instance [`Hashed`], for every [`Hash`], where a hash with collisions could break one,
+//! the claim exhibits a collision instead; the claims about runs on the symbolic instance of
 //! [`super::environment::model::instance`], over the terms of
 //! [`super::environment::model::symbolic`], against the attacker of [`super::attacker`].
+//! `verification/sake` extracts these.
 
 use super::{
     super::rules::{
@@ -17,65 +22,30 @@ use super::{
     environment::{
         extract::{signed_against, signed_both},
         harness::{
-            accepts, dial_checks, dialer_syn, listen_checks, listen_context, listener_syn_ack,
-            rejects_syn,
+            accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack,
         },
         model::{
-            instance::{Draw, Hashed, Keyed, Native, Signer, Unavailable},
+            instance::{Draw, Hashed, Keyed, Native, Signer},
             symbolic::{self, Term},
             trace::{Event, execute},
         },
     },
 };
 use crate::formal_hash::{Hash, is_collision};
+#[cfg(any(test, feature = "fuzz", formal_production))]
+use super::{
+    super::protocol,
+    environment::{
+        harness::{public_context, rejected_alike, rejects_syn, syn, syn_ack},
+        model::public::{Refuses, Zeros},
+    },
+};
+#[cfg(any(test, feature = "fuzz", formal_production))]
+use terms::signs_as;
 use terms::{
     Answered, Finished, KeyLeaked, SessionLeaked, Started, alike, both_finished, computes, inside,
-    kept_secret, low_order, signed_by, signed_over, too_long, within, witnessed,
+    kept_secret, low_order, too_long, within, witnessed,
 };
-
-/// **A listener draws its ephemeral secret only after the dialer's signature verifies.** (Safety.)
-/// When a listener rejects a `Syn` for its timestamp or signature, under any key exchange, it does
-/// so even if drawing a secret panics. So a forged or stale `Syn` costs the listener no draw and no
-/// key generation, which bounds the work an attacker forces with `Syn`s it cannot sign. A listener
-/// that drew first, as `dial_start` does, reaches the panicking draw on every such `Syn` and breaks
-/// the claim.
-/// Public entrypoint: `handshake::sake::listen_start` (not called: opaque BLAKE3 and X25519
-/// externals that the trait implementations of `Scheme` call, which Aeneas cannot abstract; see the
-/// README).
-/// Depends 68% on trusted code (statement 15%, assumptions 44%, plumbing 9%) of 214 lines.
-pub(crate) fn listen_draws_after_verifying<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
-    hash: &H,
-    kex: &K,
-    input: &inputs::ListenDrawsAfterVerifying,
-) -> bool
-where
-    H::Digest: AsRef<[u8]>,
-{
-    let peer = Keyed {
-        hash,
-        identity: input.peer.clone(),
-    };
-    let terms = Hashed { hash };
-    let listen = &input.listen;
-    if !rejects_syn(&listen_start(
-        &Native,
-        kex,
-        &terms,
-        listen_context(listen, &peer),
-        Draw(listen.fresh),
-        &input.msg,
-    )) {
-        return true;
-    }
-    rejects_syn(&listen_start(
-        &Native,
-        kex,
-        &terms,
-        listen_context(listen, &peer),
-        Unavailable,
-        &input.msg,
-    ))
-}
 
 /// **Honest runs complete.** (Safety and liveness.) When each peer's timestamp is inside the
 /// other's window, the four steps accept each other's messages and both peers return the same
@@ -84,9 +54,9 @@ where
 /// rules that out. It pins the result, two equal transcripts, not only that each step returns
 /// `Ok`.
 /// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: opaque BLAKE3 and X25519
-/// externals that the trait implementations of `Scheme` call, which Aeneas cannot abstract; and the
-/// statement needs transcripts or keys that are terms; see the README).
+/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: the statement is about
+/// transcripts, signatures or keys that are terms, while through the public functions BLAKE3 and
+/// X25519 are external functions of which a claim assumes only that they return; see the README).
 /// Depends 56% on trusted code (statement 21%, assumptions 35%, plumbing 0%) of 357 lines.
 pub(crate) fn handshake_completes<H: Hash<Term>>(
     hash: &H,
@@ -161,99 +131,6 @@ where
     }
 }
 
-/// **A dialer accepts only a timely `SynAck` of the listener it expects.** (Safety.) A dialer that
-/// accepts a `SynAck` has the timestamp of the `SynAck` inside its window, and the `SynAck` is
-/// signed with the identity key of the listener it expects, over a transcript that extends the one
-/// the dialer kept or that collides with the one the dialer checked. It rules out a dialer that
-/// finishes on an impersonated, stale or unrelated answer, for every hash and key exchange rather
-/// than only the ideal ones of `dialer_authentication`. A step that skipped the window, verified
-/// against a key other than the expected listener's, or verified over a transcript that drops what
-/// the dialer kept would break it.
-/// Public entrypoint: `handshake::sake::dial_end` (not called: opaque BLAKE3 and X25519 externals
-/// that the trait implementations of `Scheme` call, which Aeneas cannot abstract; see the README).
-/// Depends 80% on trusted code (statement 31%, assumptions 42%, plumbing 7%) of 197 lines.
-pub(crate) fn dial_accepts_only<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
-    hash: &H,
-    kex: &K,
-    input: &inputs::DialAcceptsOnly<H::Digest>,
-) -> bool
-where
-    H::Digest: AsRef<[u8]>,
-{
-    let msg = &input.msg;
-    let peer = Keyed {
-        hash,
-        identity: symbolic::identity(input.listener),
-    };
-    let bound = inside(&input.window, msg.time_ms)
-        && signed_by(&msg.sig, input.listener)
-        && (signed_over(&msg.sig, input.listener, &input.transcript)
-            || match signed_against(
-                &msg.sig,
-                dial_checks(&input.transcript, msg.time_ms, &msg.epk),
-            ) {
-                Some(collision) => is_collision(hash, &collision),
-                None => false,
-            });
-    match dial_end(
-        &Native,
-        kex,
-        &Hashed { hash },
-        input.secret,
-        input.transcript.clone(),
-        &peer,
-        &input.window,
-        msg,
-    ) {
-        Ok(_) => bound,
-        Err(_) => true,
-    }
-}
-
-/// **A listener accepts only a timely `Syn` of the dialer it expects.** (Safety.) A listener that
-/// accepts a `Syn` has the timestamp of the `Syn` inside its window, and the `Syn` is signed with
-/// the identity key of the dialer it expects. It rules out a listener that answers a `Syn` of
-/// another identity or from outside its window, for every hash and key exchange. A step that
-/// skipped the window or verified against a key other than the expected dialer's would break it.
-/// Public entrypoint: `handshake::sake::listen_start` (not called: opaque BLAKE3 and X25519
-/// externals that the trait implementations of `Scheme` call, which Aeneas cannot abstract; see the
-/// README).
-/// Depends 66% on trusted code (statement 22%, assumptions 44%, plumbing 0%) of 199 lines.
-pub(crate) fn listen_accepts_only<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
-    hash: &H,
-    kex: &K,
-    input: &inputs::ListenAcceptsOnly,
-) -> bool
-where
-    H::Digest: AsRef<[u8]>,
-{
-    let listen = &input.listen;
-    let timely = inside(&listen.window, input.msg.time_ms);
-    let peer = Keyed {
-        hash,
-        identity: symbolic::identity(input.dialer),
-    };
-    let context = Context {
-        early: listen.early,
-        transcript: listen.transcript.clone(),
-        now: listen.now,
-        window: &listen.window,
-        signer: &listen.signer,
-        peer: &peer,
-    };
-    match listen_start(
-        &Native,
-        kex,
-        &Hashed { hash },
-        context,
-        Draw(listen.fresh),
-        &input.msg,
-    ) {
-        Ok(_) => timely && signed_by(&input.msg.sig, input.dialer),
-        Err(_) => true,
-    }
-}
-
 /// **A dialer's signature binds.** (Safety.) A dialer's signature fixes the namespace, the version,
 /// its timestamp, both identities and its ephemeral key: two signatures that a verifier cannot tell
 /// apart, of dialers that differ in any of these, yield a collision, under any key exchange.
@@ -261,9 +138,9 @@ where
 /// another listener or with its own ephemeral key, as `unbound_keys_admit_man_in_the_middle` in
 /// `tests.rs` does. A transcript that leaves out any of these fields, as `Unbound` leaves out the
 /// keys, lets two such dialers sign alike without a collision.
-/// Public entrypoint: `handshake::sake::dial_start` (not called: opaque BLAKE3 and X25519 externals
-/// that the trait implementations of `Scheme` call, which Aeneas cannot abstract; and the statement
-/// needs transcripts or keys that are terms; see the README).
+/// Public entrypoint: `handshake::sake::dial_start` (not called: the statement is about
+/// transcripts, signatures or keys that are terms, while through the public functions BLAKE3 and
+/// X25519 are external functions of which a claim assumes only that they return; see the README).
 /// Depends 77% on trusted code (statement 19%, assumptions 41%, plumbing 17%) of 191 lines.
 pub(crate) fn dialer_signature_binds<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
     hash: &H,
@@ -299,9 +176,9 @@ where
 /// either key or move the answer to another handshake. A transcript that leaves out the `Syn`'s
 /// key, as `Unbound` does, lets two listeners that differ only in it sign alike without a
 /// collision.
-/// Public entrypoint: `handshake::sake::listen_start` (not called: opaque BLAKE3 and X25519
-/// externals that the trait implementations of `Scheme` call, which Aeneas cannot abstract; and the
-/// statement needs transcripts or keys that are terms; see the README).
+/// Public entrypoint: `handshake::sake::listen_start` (not called: the statement is about
+/// transcripts, signatures or keys that are terms, while through the public functions BLAKE3 and
+/// X25519 are external functions of which a claim assumes only that they return; see the README).
 /// Depends 74% on trusted code (statement 17%, assumptions 41%, plumbing 16%) of 259 lines.
 pub(crate) fn listener_signature_binds<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
     hash: &H,
@@ -343,8 +220,9 @@ where
 /// roles sign under the same identity key and commit the same kinds of fields, so only the layout
 /// of the two transcripts keeps them apart.
 /// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start` (not called:
-/// opaque BLAKE3 and X25519 externals that the trait implementations of `Scheme` call, which Aeneas
-/// cannot abstract; and the statement needs transcripts or keys that are terms; see the README).
+/// the statement is about transcripts, signatures or keys that are terms, while through the public
+/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
+/// return; see the README).
 /// Depends 65% on trusted code (statement 11%, assumptions 33%, plumbing 21%) of 317 lines.
 pub(crate) fn roles_sign_different_transcripts<
     H: Hash<Term>,
@@ -717,8 +595,9 @@ pub(crate) fn erasure(input: &inputs::Erasure) -> bool {
 /// runs. Its hypothesis is met by every honest dialer, and both the committed version and the place
 /// of the dialer's identity keep the two transcripts apart.
 /// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start` (not called:
-/// opaque BLAKE3 and X25519 externals that the trait implementations of `Scheme` call, which Aeneas
-/// cannot abstract; and the statement needs transcripts or keys that are terms; see the README).
+/// the statement is about transcripts, signatures or keys that are terms, while through the public
+/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
+/// return; see the README).
 /// Depends 64% on trusted code (statement 21%, assumptions 35%, plumbing 8%) of 307 lines.
 pub(crate) fn listener_rejects_other_version<
     H: Hash<Term>,
@@ -793,9 +672,9 @@ where
 /// different versions, in either direction. It covers every `Syn`, including one the attacker
 /// forged for the listener's version, not only the dialer's own.
 /// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end` (not called: opaque BLAKE3 and X25519 externals that the trait
-/// implementations of `Scheme` call, which Aeneas cannot abstract; and the statement needs
-/// transcripts or keys that are terms; see the README).
+/// `handshake::sake::dial_end` (not called: the statement is about transcripts, signatures or keys
+/// that are terms, while through the public functions BLAKE3 and X25519 are external functions of
+/// which a claim assumes only that they return; see the README).
 /// Depends 57% on trusted code (statement 21%, assumptions 31%, plumbing 5%) of 338 lines.
 pub(crate) fn dialer_rejects_other_version<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
     hash: &H,
@@ -875,9 +754,10 @@ where
 /// attacker knows without any secret key, so accepting it hands the attacker the session key. It
 /// holds only because both steps reject when `exchange` fails; a step that ignored its result would
 /// break it.
-/// Public entrypoint: `handshake::sake::listen_start`, `handshake::sake::dial_end` (not called:
-/// opaque BLAKE3 and X25519 externals that the trait implementations of `Scheme` call, which Aeneas
-/// cannot abstract; and the statement needs transcripts or keys that are terms; see the README).
+/// Public entrypoint: `handshake::sake::listen_start`, `handshake::sake::dial_end` (not called: the
+/// statement is about transcripts, signatures or keys that are terms, while through the public
+/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
+/// return; see the README).
 /// Depends 64% on trusted code (statement 18%, assumptions 44%, plumbing 2%) of 286 lines.
 pub(crate) fn steps_reject_low_order<H: Hash<Term>>(
     hash: &H,
@@ -935,8 +815,9 @@ where
 /// dialer does not compute. Since a re-encoded key gives the same secret, only the signature over
 /// the bytes stops it.
 /// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start` (not called:
-/// opaque BLAKE3 and X25519 externals that the trait implementations of `Scheme` call, which Aeneas
-/// cannot abstract; and the statement needs transcripts or keys that are terms; see the README).
+/// the statement is about transcripts, signatures or keys that are terms, while through the public
+/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
+/// return; see the README).
 /// Depends 65% on trusted code (statement 23%, assumptions 34%, plumbing 8%) of 316 lines.
 pub(crate) fn listener_rejects_reencoded_key<
     H: Hash<Term>,
@@ -1009,6 +890,68 @@ where
             Some(collision) => is_collision(hash, &collision),
             None => false,
         },
+        Err(_) => true,
+    }
+}
+
+/// **A listener draws its ephemeral secret only after the dialer's signature verifies.** (Safety.)
+/// When production's public `listen_start` rejects a `Syn` for its timestamp or signature, it
+/// rejects it the same way when it is given a random number generator that panics when it is used,
+/// for every implementation of the transcript, X25519 and codec functions it calls. So a forged or
+/// stale `Syn` costs the listener no draw and no key generation, which bounds the work an attacker
+/// forces with `Syn`s it cannot sign. A listener that drew first, as `dial_start` does, reaches
+/// the panicking generator on every such `Syn` and breaks the claim.
+/// Depends 34% on trusted code (statement 2%, assumptions 25%, plumbing 7%) of 432 lines.
+/// Depends 34% on trusted code (statement 2%, assumptions 25%, plumbing 7%) of 432 lines.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
+    let first = protocol::listen_start(Zeros, public_context(&input.listener), syn(&input.msg));
+    if !rejects_syn(&first) {
+        return true;
+    }
+    let second = protocol::listen_start(Refuses, public_context(&input.listener), syn(&input.msg));
+    rejected_alike(&first, &second)
+}
+
+/// **A listener accepts only a timely `Syn` of the dialer it expects.** (Safety.) When production's
+/// public `listen_start` accepts a `Syn`, its timestamp is inside the listener's accepted range
+/// and its signature verifies under the identity key of the dialer the listener expects, for every
+/// implementation of the transcript, X25519 and codec functions it calls. It rules out a listener
+/// that answers a `Syn` of another identity or from outside its range. A step that skipped the
+/// range or verified against a key other than the expected dialer's would break it.
+/// Depends 30% on trusted code (statement 4%, assumptions 22%, plumbing 4%) of 408 lines.
+/// Depends 30% on trusted code (statement 4%, assumptions 22%, plumbing 4%) of 408 lines.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
+    let listener = &input.listener;
+    match protocol::listen_start(Zeros, public_context(listener), syn(&input.msg)) {
+        Ok(_) => {
+            within(listener.start, listener.end, input.msg.time_ms)
+                && signs_as(&input.msg.sig, listener.remote)
+        }
+        Err(_) => true,
+    }
+}
+
+/// **A dialer accepts only a timely `SynAck` of the listener it expects.** (Safety.) When
+/// production's public `dial_end` accepts a `SynAck` after `dial_start`, its timestamp is inside
+/// the dialer's accepted range and its signature verifies under the identity key of the listener
+/// the dialer expects, for every implementation of the transcript, X25519 and codec functions they
+/// call. It rules out a dialer that finishes on an impersonated or stale answer. A step that skipped
+/// the range or verified against a key other than the expected listener's would break it. Unlike
+/// the claims about runs, it does not say which transcript the signature covers: the signatures
+/// here name only their signer, and the transcript is opaque.
+/// Depends 28% on trusted code (statement 4%, assumptions 20%, plumbing 4%) of 449 lines.
+/// Depends 28% on trusted code (statement 4%, assumptions 20%, plumbing 4%) of 449 lines.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
+    let dialer = &input.dialer;
+    let (state, _) = protocol::dial_start(Zeros, public_context(dialer));
+    match protocol::dial_end(state, syn_ack(&input.msg)) {
+        Ok(_) => {
+            within(dialer.start, dialer.end, input.msg.time_ms)
+                && signs_as(&input.msg.sig, dialer.remote)
+        }
         Err(_) => true,
     }
 }

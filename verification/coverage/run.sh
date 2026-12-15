@@ -9,7 +9,7 @@
 #
 # Needs cargo-dylint and the Dylint toolchain (just install-dylint-toolchain), the pinned nightly
 # for rustdoc JSON, and the Lean builds of verification/merkle, verification/qmdb,
-# verification/sake, verification/reed_solomon and verification/coding.
+# verification/sake, verification/sake_public, verification/reed_solomon and verification/coding.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${OUT:-$root/target/claim-coverage}
@@ -63,10 +63,12 @@ case "$only" in
     graph commonware-cryptography commonware_cryptography cryptography
     (cd verification/merkle/lean && lake build -q CommonwareVerification.Coverage)
     (cd verification/sake/lean && lake env lean ../../coverage/sake.lean > "$out/sake.tsv")
+    (cd verification/sake_public/lean &&
+      lake env lean ../../coverage/sake_public.lean > "$out/sake_public.tsv")
     (cd verification/reed_solomon/lean &&
       lake env lean ../../coverage/reed_solomon.lean > "$out/reed_solomon.tsv")
     title="commonware-cryptography: SAKE and Reed-Solomon"
-    report commonware_cryptography "$out/sake.tsv" "$out/reed_solomon.tsv"
+    report commonware_cryptography "$out/sake.tsv" "$out/sake_public.tsv" "$out/reed_solomon.tsv"
     ;;
 esac
 

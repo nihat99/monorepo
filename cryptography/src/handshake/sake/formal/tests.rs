@@ -2,20 +2,25 @@
 
 use super::{
     super::{
-        Context as Ctx, dial_start, listen_start,
+        Context as Ctx, dial_start, listen_start, protocol,
         rules::{self, Context, Syn, Terms, Window},
     },
     attacker::{
         Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe, Unbound, derive, man_in_the_middle,
     },
     claims::{self, inputs},
-    environment::model::{
-        instance::{Draw, Hashed, Keyed, Native, Signer},
-        symbolic::{self, Term},
-        trace::{Event, Trace, execute},
+    environment::{
+        harness::{public_context, syn as harness_syn},
+        model::{
+            instance::{Draw, Hashed, Keyed, Native, Signer},
+            public::{Sig, Zeros},
+            symbolic::{self, Term},
+            trace::{Event, Trace, execute},
+        },
     },
     fuzz::{
-        Constant, Outcome, Rendered, Scenario, check_all, copy_syn, copy_syn_ack, honest, key,
+        Claim, Constant, Outcome, Rendered, Scenario, check_all, copy_syn, honest, honest_public,
+        key,
         production, run_production, run_symbolic, symbolic as outcome, version,
     },
 };
@@ -344,7 +349,7 @@ fn step_claims_hold_for<H: Hash<Term, Digest = Vec<u8>>>(hash: &H) {
             },
             Draw(0),
         );
-        let (_, syn_ack) = rules::listen_start(
+        let (_, _) = rules::listen_start(
             &Native,
             &Native,
             &hashed,
@@ -380,32 +385,6 @@ fn step_claims_hold_for<H: Hash<Term, Digest = Vec<u8>>>(hash: &H) {
                 sig: syn.sig,
             },
         ];
-        let syn_acks = [
-            rules::SynAck {
-                time_ms: syn_ack.time_ms,
-                epk: syn_ack.epk.clone(),
-                sig: syn_ack.sig.clone(),
-                confirmation: syn_ack.confirmation.clone(),
-            },
-            rules::SynAck {
-                time_ms: 200,
-                epk: syn_ack.epk.clone(),
-                sig: syn_ack.sig.clone(),
-                confirmation: syn_ack.confirmation.clone(),
-            },
-            rules::SynAck {
-                time_ms: syn_ack.time_ms,
-                epk: Term::Ephemeral(5, 0),
-                sig: syn_ack.sig.clone(),
-                confirmation: syn_ack.confirmation.clone(),
-            },
-            rules::SynAck {
-                time_ms: syn_ack.time_ms,
-                epk: syn_ack.epk.clone(),
-                sig: syn_ack.sig,
-                confirmation: hash.hash(&Term::Time(0)),
-            },
-        ];
         let listen = || inputs::ListenStep {
             early,
             transcript: symbolic::start(7, early),
@@ -435,24 +414,6 @@ fn step_claims_hold_for<H: Hash<Term, Digest = Vec<u8>>>(hash: &H) {
         for msg in &syns {
             for expects in [1, 3] {
                 let peer = symbolic::identity(expects);
-                assert!(claims::listen_draws_after_verifying(
-                    hash,
-                    &Native,
-                    &inputs::ListenDrawsAfterVerifying {
-                        listen: listen(),
-                        peer: peer.clone(),
-                        msg: copy_syn(msg),
-                    }
-                ));
-                assert!(claims::listen_accepts_only(
-                    hash,
-                    &Native,
-                    &inputs::ListenAcceptsOnly {
-                        listen: listen(),
-                        dialer: expects,
-                        msg: copy_syn(msg),
-                    }
-                ));
                 assert!(claims::listener_signature_binds(
                     hash,
                     &Native,
@@ -475,21 +436,6 @@ fn step_claims_hold_for<H: Hash<Term, Digest = Vec<u8>>>(hash: &H) {
                     &inputs::DialerRejectsOtherVersion {
                         handshake: handshake(early),
                         msg: copy_syn(msg),
-                    }
-                ));
-            }
-        }
-        for msg in &syn_acks {
-            for expects in [2, 3] {
-                assert!(claims::dial_accepts_only(
-                    hash,
-                    &Native,
-                    &inputs::DialAcceptsOnly {
-                        secret,
-                        transcript: kept.clone(),
-                        listener: expects,
-                        window: window(),
-                        msg: copy_syn_ack(msg),
                     }
                 ));
             }
@@ -689,9 +635,9 @@ fn production_and_model_reject_reencoded_key() {
 }
 
 /// With a hash where every comparison collides, a dialer accepts a `SynAck` signed over a
-/// transcript unrelated to its own, and the claim reports the collision instead.
+/// transcript unrelated to its own; without collisions it rejects it.
 #[test]
-fn collisions_are_reported() {
+fn collisions_admit_unrelated_signatures() {
     let hash = &Constant;
     let window = Window { start: 0, end: 100 };
     let kept = symbolic::start(7, true);
@@ -715,17 +661,6 @@ fn collisions_are_reported() {
         &forged,
     );
     assert!(accepted.is_ok());
-    assert!(claims::dial_accepts_only(
-        hash,
-        &Native,
-        &inputs::DialAcceptsOnly {
-            secret: 0,
-            transcript: kept.clone(),
-            listener: 2,
-            window: Window { start: 0, end: 100 },
-            msg: copy_syn_ack(&forged),
-        }
-    ));
     // Without collisions, the same `SynAck` is rejected.
     assert!(
         rules::dial_end(
@@ -896,5 +831,82 @@ fn claims_hold_on_honest_inputs() {
         for claim in honest(&Constant, &input) {
             assert!(super::fuzz::check(&Constant, &claim));
         }
+    }
+}
+
+/// The claims about production's public steps hold on the honest messages of a handshake, which
+/// both steps accept, and on copies with a stale timestamp or another signer, which they reject.
+#[test]
+fn public_claims_hold_on_honest_and_rejected_messages() {
+    for early in [false, true] {
+        let handshake = inputs::Handshake {
+            namespace: 7,
+            early,
+            dialer: 1,
+            listener: 2,
+            dialer_now: 10,
+            dialer_window: Window { start: 0, end: 100 },
+            dialer_secret: 0,
+            listener_now: 20,
+            listener_window: Window { start: 0, end: 100 },
+            listener_secret: 1,
+        };
+        let claims = honest_public(&handshake);
+        assert_eq!(claims.len(), 2, "the listener answers the honest Syn");
+        for claim in claims {
+            assert!(check_all(&claim));
+            match claim {
+                Claim::Listen(input) => {
+                    let syn = |time_ms, signer| inputs::SynFields {
+                        time_ms,
+                        epk: input.msg.epk.clone(),
+                        sig: Sig([signer]),
+                    };
+                    for msg in [syn(200, 1), syn(10, 3)] {
+                        let forged = inputs::Listen {
+                            listener: copy_peer(&input.listener),
+                            msg,
+                        };
+                        assert!(
+                            protocol::listen_start(
+                                Zeros,
+                                public_context(&forged.listener),
+                                harness_syn(&forged.msg)
+                            )
+                            .is_err()
+                        );
+                        assert!(check_all(&Claim::Listen(forged)));
+                    }
+                }
+                Claim::Dial(input) => {
+                    let syn_ack = |time_ms, signer| inputs::SynAckFields {
+                        time_ms,
+                        epk: input.msg.epk.clone(),
+                        sig: Sig([signer]),
+                        confirmation: input.msg.confirmation,
+                    };
+                    for msg in [syn_ack(200, 2), syn_ack(20, 3)] {
+                        assert!(check_all(&Claim::Dial(inputs::Dial {
+                            dialer: copy_peer(&input.dialer),
+                            msg,
+                        })));
+                    }
+                }
+                _ => panic!("only claims about the public steps"),
+            }
+        }
+    }
+}
+
+/// A copy of `peer`.
+fn copy_peer(peer: &inputs::Peer) -> inputs::Peer {
+    inputs::Peer {
+        namespace: peer.namespace.clone(),
+        now: peer.now,
+        start: peer.start,
+        end: peer.end,
+        version: peer.version,
+        local: peer.local,
+        remote: peer.remote,
     }
 }

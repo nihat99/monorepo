@@ -17,12 +17,6 @@ def inside (window : rules.Window) (time : Std.U64) : Prop :=
 instance (window : rules.Window) (time : Std.U64) : Decidable (inside window time) := by
   unfold inside; infer_instance
 
-/-- The context of a listener step, which the claims build from their input. -/
-@[simp] theorem listen_context_ok {P : Type _} (listen : formal.claims.inputs.ListenStep) (peer : P) :
-    formal.environment.harness.listen_context listen peer =
-      RustM.ok ⟨listen.early, listen.transcript, listen.now, listen.window, listen.signer, peer⟩ := by
-  simp [formal.environment.harness.listen_context, clone_ok]
-
 theorem contains_ok (window : rules.Window) (time : Std.U64) :
     rules.Window.contains window time = RustM.ok (decide (inside window time)) := by
   unfold rules.Window.contains inside
@@ -133,25 +127,6 @@ theorem listen_start_eq (early : Bool) (transcript : Term) (now : Std.U64)
   by_cases hw : inside window msg.time_ms
   · by_cases hl : lowOrder msg.epk <;>
       cases early <;> simp [hw, hl, listenOpening, listenSigned, listenSecret]
-  · simp [hw]
-
-/-- A listener whose secret must not be drawn fails exactly when it would accept. -/
-theorem listen_start_unavailable (early : Bool) (transcript : Term) (now : Std.U64)
-    (window : rules.Window) (listener : Signer) (dialer : Term) (msg : rules.Syn Term Term) :
-    rules.listen_start NT NE NC
-      Signer.Insts.Commonware_verification_sakeRulesIdentityTermTerm
-      Term.Insts.Commonware_verification_sakeRulesPeerTermTerm
-      Unavailable.Insts.Commonware_verification_sakeRulesFreshUsize () () ()
-      { early, transcript, now, window, signer := listener, peer := dialer } () msg =
-    if inside window msg.time_ms then
-      if verifies dialer (listenOpening early transcript listener dialer msg) msg.sig then
-        RustM.fail .panic
-      else RustM.ok (.Err .Signature)
-    else RustM.ok (.Err .Timestamp) := by
-  simp only [rules.listen_start, contains_ok]
-  by_cases hw : inside window msg.time_ms
-  · cases early <;>
-      simp [hw, listenOpening, Unavailable.Insts.Commonware_verification_sakeRulesFreshUsize.draw]
   · simp [hw]
 
 /-! ## The last steps -/

@@ -11,12 +11,14 @@ from the production crate itself; and Lean proves that every claim returns `true
 | [`merkle/`](merkle/README.md) | Merkle proofs, and the encoding and binding of QMDB keyless operations, which are stated over Merkle proofs. |
 | [`qmdb/`](qmdb/README.md) | QMDB's floor walk, index chains and exclusion proofs. |
 | [`sake/`](sake/README.md) | The SAKE handshake against a Dolev-Yao attacker. |
+| [`sake_public/`](sake_public/README.md) | What SAKE's public steps accept, and when the listener draws its secret, for every BLAKE3 and X25519 that returns. |
 | [`coding/`](coding/README.md) | The commitment and decode guarantees of the Reed-Solomon coding scheme, for every hash, vector commitment and MDS code. |
 | [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): its field arithmetic, transforms, and MDS recovery of both rates on shards of one field element. |
 | [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), and how much of what each claim runs is trusted (`trusted.sh`). |
 
 A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted from the
-production crate (Merkle, QMDB), the file `T/production.args`; the Lean package `T/lean` (library
+production crate (Merkle, QMDB, SAKE's public steps), the file `T/production.args`, and
+optionally `T/release` and `T/aeneas.args`; the Lean package `T/lean` (library
 `CommonwareT`, its extraction in `Gen/`, its proofs, `Holds.lean` with one `<claim>.holds` theorem
 per claim, and a root file whose `#check_claims` lists the claims), and `T/check.sh`, which runs
 the target's Rust checks and then `prove.sh T`.
@@ -41,7 +43,10 @@ The trusted base of every target is Charon, Aeneas and its Lean library, Lean, a
 Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): for a
 target with its own crate, the binary is the release `build-f45e8f5` of its
 `commonware-trusted-reductions` branch; for a target extracted from the production crate, it is
-the release `build-c9b289a` of its `commonware-production-merkle` branch, which bundles the
+the release `build-c9b289a` of its `commonware-production-merkle` branch (`sake_public`: the
+release its file `release` names, `build-20db1d0` of the `commonware-public-api` branch, which
+bundles the Charon of the branch of that name and can also abstract the external functions of
+trait implementations), which bundles the
 Charon of the `commonware-hide-traits` branch of the
 [vicsn fork of Charon](https://github.com/vicsn/charon) (`extract.sh` says how to install both). The Lean library is the `commonware-lean-models-merkle`
 branch of the Aeneas fork at the revision each `lakefile.toml` names. They add to upstream Aeneas

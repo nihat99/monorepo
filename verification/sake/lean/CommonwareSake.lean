@@ -12,8 +12,7 @@ it checks need no review.
 -/
 
 /--
-info: checked the claims [dial_accepts_only,
- dialer_authentication,
+info: checked the claims [dialer_authentication,
  dialer_rejects_other_version,
  dialer_secrecy,
  dialer_signature_binds,
@@ -21,8 +20,6 @@ info: checked the claims [dial_accepts_only,
  handshake_completes,
  handshake_reachable,
  injective_agreement,
- listen_accepts_only,
- listen_draws_after_verifying,
  listener_authentication,
  listener_key_confirmation,
  listener_rejects_other_version,

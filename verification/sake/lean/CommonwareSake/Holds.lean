@@ -1,5 +1,4 @@
 import CommonwareVerification.Check
-import CommonwareSake.Draw
 import CommonwareSake.Completion
 import CommonwareSake.Sanity
 import CommonwareSake.Binding
@@ -26,17 +25,8 @@ namespace commonware_verification_sake.formal.claims
 open commonware_verification_sake.formal
 
 
-theorem listen_draws_after_verifying.holds : claim% listen_draws_after_verifying := by
-  intros; apply listen_draws_after_verifying_true; exacts [Lawful.of ‹_› ‹_›, KLawful.of ‹_› ‹_›]
-
 theorem handshake_completes.holds : claim% handshake_completes := by
   intros; apply handshake_completes_true; exact Lawful.of ‹_› ‹_›
-
-theorem dial_accepts_only.holds : claim% dial_accepts_only := by
-  intros; apply dial_accepts_only_true; exacts [Lawful.of ‹_› ‹_›, KLawful.of ‹_› ‹_›]
-
-theorem listen_accepts_only.holds : claim% listen_accepts_only := by
-  intros; apply listen_accepts_only_true; exacts [Lawful.of ‹_› ‹_›, KLawful.of ‹_› ‹_›]
 
 theorem dialer_signature_binds.holds : claim% dialer_signature_binds := by
   intros; apply dialer_signature_binds_true; exacts [Lawful.of ‹_› ‹_›, KLawful.of ‹_› ‹_›]

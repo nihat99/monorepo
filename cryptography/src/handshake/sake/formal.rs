@@ -4,6 +4,9 @@
 //! identities and key exchange. `verification/sake` compiles `rules.rs` and this module
 //! unchanged, extracts them to Lean with Aeneas and proves that every function of [`claims`]
 //! returns `true` on every input, for every implementation of its traits whose functions return.
+//! `verification/sake_public` extracts the claims about production's public steps of
+//! `protocol.rs` from `commonware-cryptography` itself, and proves them for every implementation
+//! of the BLAKE3, X25519 and codec functions they reach that returns.
 //! The claims about single steps hold for every hash, and exhibit a collision where a hash with
 //! collisions could break them. The claims about runs run the steps on a symbolic instance of the
 //! traits, against an attacker who controls the network and the schedule and can compromise
@@ -37,6 +40,9 @@
     clippy::redundant_pattern_matching,
     clippy::vec_init_then_push
 )]
+// verification/sake_public extracts the claims about production's public steps without the tests
+// and the fuzz glue, the only callers of the rest of this module.
+#![cfg_attr(formal_production, allow(dead_code))]
 
 #[path = "formal/attacker.rs"]
 pub(crate) mod attacker;

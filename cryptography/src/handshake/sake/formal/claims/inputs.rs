@@ -7,6 +7,13 @@ use super::super::{
     attacker::{Recipe, Schedule},
     environment::model::{instance::Signer, symbolic::Term},
 };
+#[cfg(any(test, feature = "fuzz", formal_production))]
+use super::super::{
+    super::{exchange::EphemeralPublicKey, protocol::Version},
+    environment::model::public::Sig,
+};
+#[cfg(any(test, feature = "fuzz", formal_production))]
+use crate::transcript::Summary;
 
 /// An honest dialer and listener in one namespace and version, each with its identity, clock,
 /// window and ephemeral secret: the input of `listener_rejects_other_version`.
@@ -121,28 +128,6 @@ pub(crate) struct ListenStep {
     pub(crate) fresh: usize,
 }
 
-/// The input of `listen_draws_after_verifying`.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub(crate) struct ListenDrawsAfterVerifying {
-    /// The listener.
-    pub(crate) listen: ListenStep,
-    /// The identity that the listener expects of the dialer.
-    pub(crate) peer: Term,
-    /// The `Syn` that the listener reads.
-    pub(crate) msg: Syn<Term, Term>,
-}
-
-/// The input of `listen_accepts_only`.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub(crate) struct ListenAcceptsOnly {
-    /// The listener.
-    pub(crate) listen: ListenStep,
-    /// The participant that the listener expects as the dialer.
-    pub(crate) dialer: u64,
-    /// The `Syn` that the listener reads.
-    pub(crate) msg: Syn<Term, Term>,
-}
-
 /// The input of `steps_reject_low_order`: a listener's first step and a dialer's last, which
 /// expect the same peer and accept the same window.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
@@ -159,21 +144,6 @@ pub(crate) struct StepsRejectLowOrder<D> {
     pub(crate) kept: Term,
     /// The `SynAck` that the dialer reads.
     pub(crate) syn_ack: SynAck<Term, Term, D>,
-}
-
-/// The input of `dial_accepts_only`: a dialer about to run its last step.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub(crate) struct DialAcceptsOnly<D> {
-    /// The dialer's ephemeral secret.
-    pub(crate) secret: usize,
-    /// The transcript that the dialer kept.
-    pub(crate) transcript: Term,
-    /// The participant that the dialer expects as the listener.
-    pub(crate) listener: u64,
-    /// The listener timestamps that the dialer accepts.
-    pub(crate) window: Window,
-    /// The `SynAck` that the dialer reads.
-    pub(crate) msg: SynAck<Term, Term, D>,
 }
 
 /// A dialer that starts from a namespace and signs its `Syn`.
@@ -287,4 +257,73 @@ pub(crate) struct Erasure {
     pub(crate) answered: usize,
     /// How the attacker tries to compute the finished transcript.
     pub(crate) recipe: Recipe,
+}
+
+/// A peer about to run production's public steps: what `Context::new` takes, with participants
+/// for its signer and the identity it expects. Compiled only in commonware-cryptography, like
+/// every input of a claim about the public steps.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct Peer {
+    /// The application namespace.
+    pub(crate) namespace: Vec<u8>,
+    /// The peer's clock.
+    pub(crate) now: u64,
+    /// The first peer timestamp that it accepts.
+    pub(crate) start: u64,
+    /// The first peer timestamp after those that it accepts.
+    pub(crate) end: u64,
+    /// The version.
+    pub(crate) version: Version,
+    /// The participant that signs for the peer.
+    pub(crate) local: u8,
+    /// The participant that the peer expects at the other end.
+    pub(crate) remote: u8,
+}
+
+/// The fields of a `Syn`, as the attacker sends them.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct SynFields {
+    /// The dialer's time in milliseconds.
+    pub(crate) time_ms: u64,
+    /// The dialer's ephemeral public key.
+    pub(crate) epk: EphemeralPublicKey,
+    /// The dialer's signature.
+    pub(crate) sig: Sig,
+}
+
+/// The fields of a `SynAck`, as the attacker sends them.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct SynAckFields {
+    /// The listener's time in milliseconds.
+    pub(crate) time_ms: u64,
+    /// The listener's ephemeral public key.
+    pub(crate) epk: EphemeralPublicKey,
+    /// The listener's signature.
+    pub(crate) sig: Sig,
+    /// The listener's confirmation.
+    pub(crate) confirmation: Summary,
+}
+
+/// The input of `listen_draws_after_verifying` and `listen_accepts_only`: a listener and the
+/// `Syn` it reads.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct Listen {
+    /// The listener.
+    pub(crate) listener: Peer,
+    /// The `Syn` that the listener reads.
+    pub(crate) msg: SynFields,
+}
+
+/// The input of `dial_accepts_only`: a dialer and the `SynAck` it reads after it dialed.
+#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct Dial {
+    /// The dialer.
+    pub(crate) dialer: Peer,
+    /// The `SynAck` that the dialer reads.
+    pub(crate) msg: SynAckFields,
 }

@@ -161,27 +161,6 @@ theorem hlisten_start_eq (law : Lawful HI A h) (early : Bool) (transcript : Term
         hconfirmation_l2d law]
   · simp [hw]
 
-/-- A listener whose secret must not be drawn fails exactly when it would accept. -/
-theorem hlisten_start_unavailable (law : Lawful HI A h) (early : Bool) (transcript : Term)
-    (now : Std.U64) (window : rules.Window) (listener : Signer) (dialer : Term)
-    (msg : rules.Syn Term Term) :
-    rules.listen_start NT NE (HC HI A)
-      Signer.Insts.Commonware_verification_sakeRulesIdentityTermTerm (HP HI A)
-      Unavailable.Insts.Commonware_verification_sakeRulesFreshUsize () () { hash := h }
-      { early, transcript, now, window, signer := listener,
-        peer := { hash := h, identity := dialer } } () msg =
-    if inside window msg.time_ms then
-      if hverifies law dialer (listenOpening early transcript listener dialer msg) msg.sig then
-        RustM.fail .panic
-      else RustM.ok (.Err .Signature)
-    else RustM.ok (.Err .Timestamp) := by
-  simp only [rules.listen_start, contains_ok]
-  by_cases hw : inside window msg.time_ms
-  · cases early <;>
-      simp [hw, listenOpening, keyed_verify_ok law,
-        Unavailable.Insts.Commonware_verification_sakeRulesFreshUsize.draw]
-  · simp [hw]
-
 /-- The transcript under which a dialer verifies the listener's signature. -/
 def hDialSignedBack {C : Type _} (transcript : Term) (msg : rules.SynAck Term Term C) : Term :=
   Term.Commit (Term.Commit transcript (.Time msg.time_ms)) msg.epk
