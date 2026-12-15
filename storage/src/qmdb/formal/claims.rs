@@ -131,8 +131,28 @@ pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
     let l = location.as_u64();
     let mut unused = Vec::new();
     match (
-        range_root(&nodes, na, ia, l, ea.len() as u64, ea, da, false, &mut unused),
-        range_root(&nodes, nb, ib, l, eb.len() as u64, eb, db, false, &mut unused),
+        range_root(
+            &nodes,
+            na,
+            ia,
+            l,
+            ea.len() as u64,
+            ea,
+            da,
+            false,
+            &mut unused,
+        ),
+        range_root(
+            &nodes,
+            nb,
+            ib,
+            l,
+            eb.len() as u64,
+            eb,
+            db,
+            false,
+            &mut unused,
+        ),
     ) {
         (Ok(ra), Ok(rb)) => {
             // Both equal `root` under `D`'s `==`, which need not be byte equality.
@@ -209,8 +229,28 @@ pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
     let nodes = FamilyNodes::new(hasher);
     let mut unused = Vec::new();
     match (
-        range_root(&nodes, na, ia, la.as_u64(), ea.len() as u64, ea, da, false, &mut unused),
-        range_root(&nodes, nb, ib, lb.as_u64(), eb.len() as u64, eb, db, false, &mut unused),
+        range_root(
+            &nodes,
+            na,
+            ia,
+            la.as_u64(),
+            ea.len() as u64,
+            ea,
+            da,
+            false,
+            &mut unused,
+        ),
+        range_root(
+            &nodes,
+            nb,
+            ib,
+            lb.as_u64(),
+            eb.len() as u64,
+            eb,
+            db,
+            false,
+            &mut unused,
+        ),
     ) {
         (Ok(ra), Ok(rb)) => {
             // Both equal `root` under `D`'s `==`, which need not be byte equality.
@@ -220,7 +260,19 @@ pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
             if na == nb && ia == ib && bytes_eq(a, b) {
                 return prefix_conflict(oa, ob);
             }
-            match extract_root(&nodes, la.as_u64(), a, na, ia, da, lb.as_u64(), b, nb, ib, db) {
+            match extract_root(
+                &nodes,
+                la.as_u64(),
+                a,
+                na,
+                ia,
+                da,
+                lb.as_u64(),
+                b,
+                nb,
+                ib,
+                db,
+            ) {
                 None => false,
                 Some(collision) => is_collision(&nodes, a, b, collision),
             }

@@ -20,8 +20,7 @@ use super::{
     },
     fuzz::{
         Claim, Constant, Outcome, Rendered, Scenario, check_all, copy_syn, honest, honest_public,
-        key,
-        production, run_production, run_symbolic, symbolic as outcome, version,
+        key, production, run_production, run_symbolic, symbolic as outcome, version,
     },
 };
 use crate::{Signer as _, ed25519, formal_hash::Hash};

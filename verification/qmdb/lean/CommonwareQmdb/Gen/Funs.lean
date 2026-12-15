@@ -111,7 +111,7 @@ def index.chain.Cursor.finish
         ok ({ self with taken := o1, state := s }, back'a)
 
 /-- [commonware_storage::index::storage::{impl core::ops::drop::Drop for commonware_storage::index::chain::Cursor<'_0, V, E, O, M>}::drop]:
-    Source: 'storage/src/index/storage.rs', lines 144:4-146:5
+    Source: 'storage/src/index/storage.rs', lines 147:4-149:5
     Visibility: public -/
 def index.chain.Cursor.Insts.CoreOpsDropDrop.drop
   {V : Type _} {E : Type _} {O : Type _} {M : Type _} {Clause2_Key : Type _}
@@ -706,7 +706,7 @@ def index.formal.claims.terms.too_long
   ok (i > i1)
 
 /-- [commonware_storage::index::storage::{impl core::iter::traits::iterator::Iterator<&'a V> for commonware_storage::index::chain::Values<'a, K, V, O>}::next]:
-    Source: 'storage/src/index/storage.rs', lines 157:4-159:5
+    Source: 'storage/src/index/storage.rs', lines 160:4-162:5
     Visibility: public -/
 def index.chain.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV.next
   {K : Type _} {V : Type _} {O : Type _} (chainOverflowMapInst :
@@ -808,7 +808,7 @@ def index.formal.environment.harness.values
     { values with key := () }
 
 /-- [commonware_storage::index::storage::{impl commonware_storage::index::Cursor<V> for commonware_storage::index::chain::Cursor<'_0, V, E, O, M>}::next]:
-    Source: 'storage/src/index/storage.rs', lines 120:4-122:5
+    Source: 'storage/src/index/storage.rs', lines 123:4-125:5
     Visibility: public -/
 def index.chain.Cursor.Insts.Commonware_storageIndexCursor.next
   {V : Type _} {E : Type _} {O : Type _} {M : Type _} {Clause2_Key : Type _}
@@ -969,7 +969,7 @@ def index.formal.claims.chain_visits
     else ok false
 
 /-- [commonware_storage::index::storage::{impl commonware_storage::index::Cursor<V> for commonware_storage::index::chain::Cursor<'_0, V, E, O, M>}::update]:
-    Source: 'storage/src/index/storage.rs', lines 125:4-127:5
+    Source: 'storage/src/index/storage.rs', lines 128:4-130:5
     Visibility: public -/
 def index.chain.Cursor.Insts.Commonware_storageIndexCursor.update
   {V : Type _} {E : Type _} {O : Type _} {M : Type _} {Clause2_Key : Type _}
@@ -1092,7 +1092,7 @@ def index.formal.environment.harness.updated
     ok (some entry.value, overflow)
 
 /-- [commonware_storage::index::formal::claims::update_replaces]:
-    Source: 'storage/src/index/formal/claims.rs', lines 59:0-72:1 -/
+    Source: 'storage/src/index/formal/claims.rs', lines 59:0-75:1 -/
 def index.formal.claims.update_replaces
   {M : Type _} (chainTallyInst : index.chain.Tally M) (coremarkerCopyInst :
   core.marker.Copy M) (env : M)
@@ -1133,7 +1133,7 @@ def index.formal.claims.update_replaces
           index.formal.claims.terms.same_values s1 s2
 
 /-- [commonware_storage::index::storage::{impl commonware_storage::index::Cursor<V> for commonware_storage::index::chain::Cursor<'_0, V, E, O, M>}::insert]:
-    Source: 'storage/src/index/storage.rs', lines 130:4-132:5
+    Source: 'storage/src/index/storage.rs', lines 133:4-135:5
     Visibility: public -/
 def index.chain.Cursor.Insts.Commonware_storageIndexCursor.insert
   {V : Type _} {E : Type _} {O : Type _} {M : Type _} {Clause2_Key : Type _}
@@ -1267,7 +1267,7 @@ def index.formal.environment.harness.appended
     ok (some entry.value, overflow)
 
 /-- [commonware_storage::index::formal::claims::insert_appends]:
-    Source: 'storage/src/index/formal/claims.rs', lines 86:0-98:1 -/
+    Source: 'storage/src/index/formal/claims.rs', lines 89:0-104:1 -/
 def index.formal.claims.insert_appends
   {M : Type _} (chainTallyInst : index.chain.Tally M) (coremarkerCopyInst :
   core.marker.Copy M) (env : M)

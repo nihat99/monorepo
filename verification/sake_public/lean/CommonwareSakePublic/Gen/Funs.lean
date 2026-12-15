@@ -1881,7 +1881,7 @@ def handshake.sake.formal.environment.harness.public_context
     (Array.make 1#usize [ peer.remote ] : Array Std.U8 1#usize) peer.version
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::listen_draws_after_verifying]:
-    Source: 'cryptography/src/handshake/sake/formal/claims.rs', lines 907:0-914:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims.rs', lines 905:0-912:1 -/
 def handshake.sake.formal.claims.listen_draws_after_verifying
   (ext : Externals) (input : handshake.sake.formal.claims.inputs.Listen) :
   RustM Bool
@@ -1910,7 +1910,7 @@ def handshake.sake.formal.claims.listen_draws_after_verifying
   else ok true
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::listen_accepts_only]:
-    Source: 'cryptography/src/handshake/sake/formal/claims.rs', lines 925:0-934:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims.rs', lines 923:0-932:1 -/
 def handshake.sake.formal.claims.listen_accepts_only
   (ext : Externals) (input : handshake.sake.formal.claims.inputs.Listen) :
   RustM Bool
@@ -2154,7 +2154,7 @@ def handshake.sake.formal.environment.harness.syn_ack
     }
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::dial_accepts_only]:
-    Source: 'cryptography/src/handshake/sake/formal/claims.rs', lines 947:0-957:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims.rs', lines 945:0-955:1 -/
 def handshake.sake.formal.claims.dial_accepts_only
   (ext : Externals) (input : handshake.sake.formal.claims.inputs.Dial) :
   RustM Bool

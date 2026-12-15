@@ -56,7 +56,10 @@ pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &input
 /// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
 /// type argument, so the claim runs the cursor on the harness's maps.
 /// Depends 37% on trusted code (statement 9%, assumptions 0%, plumbing 28%) of 236 lines.
-pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::UpdateReplaces) -> bool {
+pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(
+    env: &M,
+    input: &inputs::UpdateReplaces,
+) -> bool {
     let head = input.chain.head;
     let steps = input.steps;
     let new = input.new;
@@ -83,7 +86,10 @@ pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(env: &M, input: &in
 /// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
 /// type argument, so the claim runs the cursor on the harness's maps.
 /// Depends 30% on trusted code (statement 7%, assumptions 0%, plumbing 23%) of 258 lines.
-pub(crate) fn insert_appends<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::InsertAppends) -> bool {
+pub(crate) fn insert_appends<M: Tally + Copy + Send + Sync>(
+    env: &M,
+    input: &inputs::InsertAppends,
+) -> bool {
     let head = input.chain.head;
     let new = input.new;
     if too_long(&input.chain.chain) {

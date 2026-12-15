@@ -1397,7 +1397,10 @@ mod tests {
             let hasher = H::new(ForwardFold);
             let nodes = FamilyNodes::<F, H>::new(&hasher);
             let max = *F::MAX_LEAVES;
-            for leaves in (0..300).chain(max - 300..=max).chain([max / 3, max / 2 + 1]) {
+            for leaves in (0..300)
+                .chain(max - 300..=max)
+                .chain([max / 3, max / 2 + 1])
+            {
                 let size = Position::try_from(Location::<F>::new(leaves)).unwrap();
                 let peaks = element::Nodes::peaks(&nodes, leaves).unwrap();
                 assert!(peaks.len() <= MAX_PINNED_NODES);

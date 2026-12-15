@@ -1,6 +1,8 @@
 //! What the claims are stated in: which earlier event a claim asks for, what a signature was made
 //! with, and what the attacker computes.
 
+#[cfg(any(test, feature = "fuzz", formal_production))]
+use super::super::environment::model::{self, public::Sig};
 use super::super::{
     super::rules::Window,
     attacker::{Action, Recipe, derive},
@@ -10,8 +12,6 @@ use super::super::{
     },
 };
 use crate::formal_hash::{Hash, same};
-#[cfg(any(test, feature = "fuzz", formal_production))]
-use super::super::environment::model::{self, public::Sig};
 
 /// Whether a run of `actions` could teach the attacker more terms than a vector holds: each
 /// action teaches it at most three. Such a list of actions cannot exist in memory; excluding

@@ -10,7 +10,9 @@ use commonware_cryptography::Digest;
 #[cfg_attr(
     feature = "arbitrary",
     derive(arbitrary::Arbitrary),
-    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+    arbitrary(
+        bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>"
+    )
 )]
 pub struct RangeInclusion<F: Family, D: Digest, E> {
     /// The proof.
@@ -26,7 +28,9 @@ pub struct RangeInclusion<F: Family, D: Digest, E> {
 #[cfg_attr(
     feature = "arbitrary",
     derive(arbitrary::Arbitrary),
-    arbitrary(bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>")
+    arbitrary(
+        bound = "F: Family, D: Digest + for<'b> arbitrary::Arbitrary<'b>, E: arbitrary::Arbitrary<'arbitrary>"
+    )
 )]
 pub struct MultiInclusion<F: Family, D: Digest, E> {
     /// The proof.

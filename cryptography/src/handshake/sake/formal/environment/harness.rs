@@ -12,7 +12,6 @@ use super::{
         symbolic::{self, Term},
     },
 };
-use crate::formal_hash::Hash;
 #[cfg(any(test, feature = "fuzz", formal_production))]
 use super::{
     super::{
@@ -21,6 +20,7 @@ use super::{
     },
     model::public::{Key, Participant, Sig},
 };
+use crate::formal_hash::Hash;
 
 /// The `Syn` of the dialer `run` under the key exchange `kex`.
 pub(crate) fn dialer_syn<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(

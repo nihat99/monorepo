@@ -35,7 +35,6 @@ pub(super) fn push_displaced<K: Hash + Eq, V, S: BuildHasher>(
     overflow.entry(key).or_default().push(old);
 }
 
-
 impl<K: Hash + Eq, V, S: BuildHasher> OverflowMap<K, V> for Overflow<K, V, S> {
     #[inline]
     fn is_empty(&self) -> bool {
@@ -111,8 +110,12 @@ where
     )
 }
 
-impl<V: Send + Sync, E: IndexEntry<V>, O: OverflowMap<E::Key, V> + Send + Sync, M: Tally + Send + Sync>
-    CursorTrait for chain::Cursor<'_, V, E, O, M>
+impl<
+    V: Send + Sync,
+    E: IndexEntry<V>,
+    O: OverflowMap<E::Key, V> + Send + Sync,
+    M: Tally + Send + Sync,
+> CursorTrait for chain::Cursor<'_, V, E, O, M>
 {
     type Value = V;
 

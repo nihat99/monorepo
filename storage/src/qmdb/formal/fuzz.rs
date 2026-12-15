@@ -26,7 +26,9 @@ use commonware_cryptography::Hasher;
 #[cfg_attr(
     feature = "arbitrary",
     derive(arbitrary::Arbitrary),
-    arbitrary(bound = "F: Family, D: commonware_cryptography::Digest + for<'b> arbitrary::Arbitrary<'b>")
+    arbitrary(
+        bound = "F: Family, D: commonware_cryptography::Digest + for<'b> arbitrary::Arbitrary<'b>"
+    )
 )]
 pub enum Claim<F: Family, D: commonware_cryptography::Digest> {
     /// `claims::variable_injective`.

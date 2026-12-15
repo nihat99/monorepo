@@ -137,7 +137,8 @@ pub fn check_range_verifier<F: Family, H: Hasher<F>>(
     );
     let mut agree = true;
     if let [element] = elements {
-        agree &= accepted == proof.verify_element_inclusion(hasher, Location::new(start), element, root);
+        agree &=
+            accepted == proof.verify_element_inclusion(hasher, Location::new(start), element, root);
     }
     (agree && accepted == reconstructed.is_ok_and(|r| crate::formal_hash::same(&r, root)))
         .then_some(accepted)
@@ -161,12 +162,11 @@ pub fn multi_binding_claims<F: Family, D: Digest>(
 ) -> Option<Vec<Claim<F, D>>> {
     let index = |locations: &[u64]| locations.iter().position(|l| *l == location);
     let (index_a, index_b) = (index(honest_locations)?, index(other_locations)?);
-    let inclusion = |proof: &Proof<F, D>, locations: &[u64], elements: &[Vec<u8>]| {
-        attacker::MultiInclusion {
+    let inclusion =
+        |proof: &Proof<F, D>, locations: &[u64], elements: &[Vec<u8>]| attacker::MultiInclusion {
             proof: proof.clone(),
             elements: pairs(locations, elements),
-        }
-    };
+        };
     let mut claims = Vec::new();
     if honest_locations.len() == honest_elements.len()
         && other_locations.len() == other_elements.len()

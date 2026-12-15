@@ -348,7 +348,7 @@ structure merkle.proof.Proof (F : Type _) (D : Type _) where
   digests : alloc.vec.Vec D
 
 /-- [commonware_storage::merkle::formal::attacker::RangeInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 15:0-22:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 17:0-24:1
     Visibility: public -/
 structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   Type _) where
@@ -357,7 +357,7 @@ structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
   elements : alloc.vec.Vec E
 
 /-- [commonware_storage::merkle::formal::attacker::MultiInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 31:0-36:1
+    Source: 'storage/src/merkle/formal/attacker.rs', lines 35:0-40:1
     Visibility: public -/
 structure merkle.formal.attacker.MultiInclusion (F : Type _) (D : Type _) (E :
   Type _) where
@@ -746,7 +746,7 @@ def merkle.proof.Proof.verify_multi_inclusion.closure (F : Type _) (D : Type _)
   D
 
 /-- [commonware_storage::merkle::proof::multi::Multi]
-    Source: 'storage/src/merkle/proof/multi.rs', lines 25:0-34:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 23:0-32:1 -/
 structure merkle.proof.multi.Multi (E : Type _) (D : Type _) where
   locations : Slice Std.U64
   elements : Slice E
@@ -785,7 +785,7 @@ structure merkle.proof.RangePlan (F : Type _) where
   siblings : alloc.vec.Vec (merkle.position.Position F)
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{closure}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
 def merkle.formal.claims.range_completeness.closure (F : Type _) (H : Type _)
   (E : Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
   (Clause0_parent_heights_ty : Type _) (Clause1_Digest : Type _) :=

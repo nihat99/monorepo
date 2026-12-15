@@ -66,8 +66,9 @@ fn range_completeness_holds<F: Family>() {
                         assert!(range_completeness_applies::<F, _>(
                             &hasher, &elements, inactive, start, count
                         ));
-                        let claim =
-                            range_completeness_claim::<F, Digest>(&elements, inactive, start, count);
+                        let claim = range_completeness_claim::<F, Digest>(
+                            &elements, inactive, start, count,
+                        );
                         assert!(check::<F, _>(&hasher, &claim));
                     }
                 }
@@ -125,7 +126,12 @@ fn verifiers_agree<F: Family>() {
                     assert!(check::<F, _>(&hasher, &claim));
                 }
             }
-            for mut selected in [vec![0], vec![n - 1], vec![0, n - 1], (0..n).collect::<Vec<_>>()] {
+            for mut selected in [
+                vec![0],
+                vec![n - 1],
+                vec![0, n - 1],
+                (0..n).collect::<Vec<_>>(),
+            ] {
                 selected.dedup();
                 let locations: Vec<Location<F>> =
                     selected.iter().map(|l| Location::new(*l)).collect();
@@ -151,7 +157,14 @@ fn verifiers_agree<F: Family>() {
                     &hasher, &selected, &changed, &proof, &root
                 ));
                 for claim in multi_binding_claims(
-                    &root, selected[0], &selected, &chosen, &proof, &selected, &changed, &proof,
+                    &root,
+                    selected[0],
+                    &selected,
+                    &chosen,
+                    &proof,
+                    &selected,
+                    &changed,
+                    &proof,
                 )
                 .unwrap()
                 {

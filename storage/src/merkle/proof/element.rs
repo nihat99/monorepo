@@ -125,4 +125,3 @@ pub(crate) fn fold_peaks<N: Nodes>(
     let bag = bag_back(nodes, peaks, prefix);
     Some(nodes.fold(&acc, &bag))
 }
-

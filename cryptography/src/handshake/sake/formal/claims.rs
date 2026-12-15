@@ -14,24 +14,6 @@
 //! [`super::environment::model::symbolic`], against the attacker of [`super::attacker`].
 //! `verification/sake` extracts these.
 
-use super::{
-    super::rules::{
-        Context, Exchange, Syn, Window, dial_end, dial_start, listen_end, listen_start,
-    },
-    attacker::{Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe},
-    environment::{
-        extract::{signed_against, signed_both},
-        harness::{
-            accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack,
-        },
-        model::{
-            instance::{Draw, Hashed, Keyed, Native, Signer},
-            symbolic::{self, Term},
-            trace::{Event, execute},
-        },
-    },
-};
-use crate::formal_hash::{Hash, is_collision};
 #[cfg(any(test, feature = "fuzz", formal_production))]
 use super::{
     super::protocol,
@@ -40,6 +22,22 @@ use super::{
         model::public::{Refuses, Zeros},
     },
 };
+use super::{
+    super::rules::{
+        Context, Exchange, Syn, Window, dial_end, dial_start, listen_end, listen_start,
+    },
+    attacker::{Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe},
+    environment::{
+        extract::{signed_against, signed_both},
+        harness::{accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack},
+        model::{
+            instance::{Draw, Hashed, Keyed, Native, Signer},
+            symbolic::{self, Term},
+            trace::{Event, execute},
+        },
+    },
+};
+use crate::formal_hash::{Hash, is_collision};
 #[cfg(any(test, feature = "fuzz", formal_production))]
 use terms::signs_as;
 use terms::{

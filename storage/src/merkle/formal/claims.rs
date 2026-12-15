@@ -291,13 +291,7 @@ pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     if descends(&sorted_positions, 0) || !reflexive(&honest) {
         return true;
     }
-    match honest_multi_proof(
-        leaves,
-        inactive,
-        chosen,
-        &sorted_positions,
-        &sorted_digests,
-    ) {
+    match honest_multi_proof(leaves, inactive, chosen, &sorted_positions, &sorted_digests) {
         Some(proof) => proof.verify_multi_inclusion(hasher, chosen, &honest),
         None => false,
     }

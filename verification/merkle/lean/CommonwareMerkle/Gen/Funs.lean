@@ -4042,7 +4042,7 @@ def
 }
 
 /-- [commonware_storage::merkle::proof::multi::ascending]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 226:0-234:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 224:0-232:1 -/
 def merkle.proof.multi.ascending
   (values : Slice Std.U64) (i : Std.Usize) : RustM Bool := do
   let i1 ← i + 1#usize
@@ -4058,7 +4058,7 @@ def merkle.proof.multi.ascending
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::multi::bytes_equal]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 81:0-89:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 79:0-87:1 -/
 def merkle.proof.multi.bytes_equal
   (a : Slice Std.U8) (b : Slice Std.U8) (i : Std.Usize) : RustM Bool := do
   let i1 := Slice.len a
@@ -4074,7 +4074,7 @@ def merkle.proof.multi.bytes_equal
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::multi::digests_equal]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 92:0-96:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 90:0-94:1 -/
 def merkle.proof.multi.digests_equal
   {D : Type _} (coreconvertAsRefDSliceU8Inst : core.convert.AsRef D (Slice
   Std.U8)) (a : D) (b : D) :
@@ -4089,7 +4089,7 @@ def merkle.proof.multi.digests_equal
   else ok false
 
 /-- [commonware_storage::merkle::proof::multi::find]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 51:0-63:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 49:0-61:1 -/
 def merkle.proof.multi.find
   (values : Slice Std.U64) (value : Std.U64) (lo : Std.Usize) (hi : Std.Usize)
   :
@@ -4117,7 +4117,7 @@ def merkle.proof.multi.find
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::multi::witness]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 66:0-77:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 64:0-75:1 -/
 def merkle.proof.multi.witness
   {E : Type _} {D : Type _} (coremarkerCopyInst : core.marker.Copy D)
   (inputs : merkle.proof.multi.Multi E D) (position : Std.U64) :
@@ -4135,7 +4135,7 @@ def merkle.proof.multi.witness
     else ok none
 
 /-- [commonware_storage::merkle::proof::multi::split]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 38:0-48:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 36:0-46:1 -/
 def merkle.proof.multi.split
   (locations : Slice Std.U64) (lo : Std.Usize) (hi : Std.Usize)
   (bound : Std.U64) :
@@ -4162,7 +4162,7 @@ partial_fixpoint
 mutual
 
 /-- [commonware_storage::merkle::proof::multi::child]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 103:0-134:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 101:0-132:1 -/
 def merkle.proof.multi.child
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (elementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -4204,7 +4204,7 @@ def merkle.proof.multi.child
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::multi::rebuild_multi]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 139:0-185:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 137:0-183:1 -/
 def merkle.proof.multi.rebuild_multi
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (elementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -4270,7 +4270,7 @@ partial_fixpoint
 end
 
 /-- [commonware_storage::merkle::proof::multi::multi_peaks]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 190:0-223:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 188:0-221:1 -/
 def merkle.proof.multi.multi_peaks
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (elementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -4307,7 +4307,7 @@ def merkle.proof.multi.multi_peaks
 partial_fixpoint
 
 /-- [commonware_storage::merkle::proof::multi::multi_list]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 238:0-266:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 236:0-264:1 -/
 def merkle.proof.multi.multi_list
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (elementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -4364,7 +4364,7 @@ def merkle.proof.multi.multi_list
         else ok none
 
 /-- [commonware_storage::merkle::proof::multi::multi_root]:
-    Source: 'storage/src/merkle/proof/multi.rs', lines 270:0-288:1 -/
+    Source: 'storage/src/merkle/proof/multi.rs', lines 268:0-286:1 -/
 def merkle.proof.multi.multi_root
   {N : Type _} {E : Type _} {Clause0_Digest : Type _} (elementNodesInst :
   merkle.proof.element.Nodes N Clause0_Digest) (coreconvertAsRefESliceU8Inst :
@@ -5048,7 +5048,7 @@ def merkle.formal.environment.model.sort_nodes
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::claims::multi_completeness]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 257:0-304:1 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 257:0-298:1 -/
 def merkle.formal.claims.multi_completeness
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -6063,7 +6063,7 @@ def merkle.formal.environment.model.honest_node
     else ok none
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption.call
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
@@ -6089,7 +6089,7 @@ def
     i
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_mut]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption.call_mut
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
@@ -6112,7 +6112,7 @@ def
   ok (o, state)
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_once]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption.call_once
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
@@ -6133,7 +6133,7 @@ def
   ok o
 
 /-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
 @[reducible]
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption
@@ -6153,7 +6153,7 @@ def
 }
 
 /-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
 @[reducible]
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption
@@ -6176,7 +6176,7 @@ def
 }
 
 /-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 377:51-379:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
 @[reducible]
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption
@@ -6199,7 +6199,7 @@ def
 }
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 332:0-394:1 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 326:0-388:1 -/
 def merkle.formal.claims.range_completeness
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -7049,7 +7049,7 @@ def qmdb.formal.claims.fixed_injective
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::value_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 97:0-152:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 97:0-172:1 -/
 def qmdb.formal.claims.value_binding
   {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -7192,7 +7192,7 @@ def qmdb.formal.claims.value_binding
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::commit_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 170:0-230:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 190:0-282:1 -/
 def qmdb.formal.claims.commit_binding
   {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}

@@ -29,9 +29,9 @@ use super::super::{
     },
     claims::terms::Collision,
 };
-use single::{root_digest, root_folded};
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
+use single::{root_digest, root_folded};
 
 /// Whether two node inputs `(la, ra)` and `(lb, rb)` differ while their digests `da` and `db`
 /// agree, all compared by bytes.

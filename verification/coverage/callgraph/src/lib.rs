@@ -26,11 +26,11 @@ use rustc_hir::{
 };
 use rustc_lint::{LateContext, LateLintPass};
 use rustc_middle::{
-    mir::{visit::Visitor, AggregateKind, ConstOperand, Location, Rvalue},
+    mir::{AggregateKind, ConstOperand, Location, Rvalue, visit::Visitor},
     ty::{self, GenericArgsRef, Instance, InstanceKind, TyCtxt},
 };
 use rustc_span::{FileName, Span};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 dylint_linting::declare_late_lint! {

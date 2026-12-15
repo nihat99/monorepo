@@ -10,14 +10,12 @@
 //! it to Lean with Aeneas.
 
 // Explicit matches keep the code in the subset Aeneas translates.
-#![allow(
-    clippy::option_if_let_else,
-    clippy::question_mark,
-    clippy::len_zero
-)]
+#![allow(clippy::option_if_let_else, clippy::question_mark, clippy::len_zero)]
 
-use super::element::{Nodes, Peak, fold_peaks};
-use super::range::valid_peaks;
+use super::{
+    element::{Nodes, Peak, fold_peaks},
+    range::valid_peaks,
+};
 use alloc::vec::Vec;
 
 /// The inputs of a multi-proof: the selected `elements` at strictly ascending `locations`, and
