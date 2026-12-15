@@ -1,10 +1,11 @@
 //! The terms the claims of [`super`] are stated in: strict order, the hypotheses of
-//! [`super::verify_range_binding`], what a collision is and which leaves a claim selects. Byte
+//! [`super::verify_range_binding`], what a collision is, which leaves a claim selects and whether
+//! `==` accepts a digest as equal to itself. Byte
 //! equality comes from the shared hash model, [`crate::formal_hash`]. Lean checks every function
 //! of [`super`] as a claim, so these live in a module of their own.
 
 use super::{
-    super::super::Family,
+    super::super::{Family, Location},
     Nodes, inputs,
 };
 use crate::formal_hash::{bytes_eq, same};
@@ -100,26 +101,31 @@ where
     }
 }
 
-/// Whether, from index `k` on, each `chosen[k]` holds the bytes of the element of `elements` at
-/// `locations[k]`, a location inside `elements`. A `chosen` shorter than `locations` fails.
-pub(crate) fn selects<E: AsRef<[u8]>>(
-    chosen: &[E],
-    locations: &[u64],
+/// Whether, from index `k` on, each entry of `chosen` is at a location inside `elements`, above
+/// the location of the entry before it, and holds the bytes of the element of `elements` there.
+pub(crate) fn selects<F: Family, E: AsRef<[u8]>>(
+    chosen: &[(Location<F>, E)],
     elements: &[E],
     k: usize,
 ) -> bool {
-    if k >= locations.len() {
+    if k >= chosen.len() {
         return true;
     }
-    if k >= chosen.len() {
-        return false;
-    }
-    let location = locations[k];
+    let location = chosen[k].0.as_u64();
     if location >= elements.len() as u64 {
         return false;
     }
-    if !bytes_eq(chosen[k].as_ref(), elements[location as usize].as_ref()) {
+    if k > 0 && chosen[k - 1].0.as_u64() >= location {
         return false;
     }
-    selects(chosen, locations, elements, k + 1)
+    if !bytes_eq(chosen[k].1.as_ref(), elements[location as usize].as_ref()) {
+        return false;
+    }
+    selects(chosen, elements, k + 1)
+}
+
+/// Whether `D`'s `==` accepts `d` as equal to itself, which the claims do not assume.
+#[allow(clippy::eq_op)]
+pub(crate) fn reflexive<D: PartialEq>(d: &D) -> bool {
+    d == d
 }

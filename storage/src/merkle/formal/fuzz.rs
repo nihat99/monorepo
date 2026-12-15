@@ -30,21 +30,19 @@ use commonware_cryptography::Digest;
 )]
 pub enum Claim<F: Family, D: Digest> {
     /// `claims::multi_completeness`.
-    MultiCompleteness(inputs::MultiCompleteness<Vec<u8>>),
+    MultiCompleteness(inputs::MultiCompleteness<F, Vec<u8>>),
     /// `claims::verify_range_binding`.
     VerifyRangeBinding(inputs::VerifyRangeBinding<F, D, Vec<u8>>),
     /// `claims::verify_multi_binding`.
     VerifyMultiBinding(inputs::VerifyMultiBinding<F, D, Vec<u8>>),
 }
 
-/// Whether `claim` holds on production's nodes of family `F` under `hasher`, or on production's
-/// verifiers with `hasher`. Lean proves every claim true: with SHA-256, a binding claim that
+/// Whether `claim` holds on production's verifiers of family `F` with `hasher`. Lean proves every claim true: with SHA-256, a binding claim that
 /// fails would show a hash collision, and a completeness claim that fails would mean the extracted
 /// code is not the code that runs.
 pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<F, H::Digest>) -> bool {
-    let nodes = FamilyNodes::<F, H>::new(hasher);
     match claim {
-        Claim::MultiCompleteness(input) => claims::multi_completeness(&nodes, input),
+        Claim::MultiCompleteness(input) => claims::multi_completeness(hasher, input),
         Claim::VerifyRangeBinding(input) => claims::verify_range_binding(hasher, input),
         Claim::VerifyMultiBinding(input) => claims::verify_multi_binding(hasher, input),
     }
@@ -240,51 +238,51 @@ pub fn check_multi_verifier<F: Family, H: Hasher<F>>(
 }
 
 /// The multi-proof completeness claim on the structure whose leaf at each location `i` holds
-/// `elements[i]`, with no inactive peaks, for `locations` and the elements there. The claim
-/// runs on no digest of the input, so it fits a `Claim` of any digest type.
+/// `elements[i]`, with `inactive` inactive peaks, for `locations` and the elements there. The
+/// claim runs on no digest of the input, so it fits a `Claim` of any digest type.
 pub fn multi_completeness_claim<F: Family, D: Digest>(
     elements: &[Vec<u8>],
+    inactive: usize,
     locations: &[u64],
 ) -> Claim<F, D> {
     Claim::MultiCompleteness(inputs::MultiCompleteness {
-        inactive: 0,
+        inactive,
         elements: elements.to_vec(),
-        locations: locations.to_vec(),
         chosen: locations
             .iter()
-            .filter_map(|l| elements.get(*l as usize).cloned())
+            .filter_map(|l| Some((Location::new(*l), elements.get(*l as usize)?.clone())))
             .collect(),
     })
 }
 
 /// Whether `claims::multi_completeness` says something about the structure of family `F` whose
-/// leaf at each location `i` holds `elements[i]`: production's `range_root` gives the honest root
-/// from all the leaves, and the nodes it collects, sorted by position, have distinct positions.
-/// The claim returns `true` without a check otherwise, so the fuzzer asserts this to keep it
-/// from passing vacuously.
+/// leaf at each location `i` holds `elements[i]`, with `inactive` inactive peaks: production's
+/// `range_root` gives the honest root from all the leaves, `==` accepts it as equal to itself,
+/// and the nodes it collects, sorted by position, have distinct positions. The claim returns
+/// `true` without a check otherwise, so the fuzzer asserts this to keep it from passing
+/// vacuously.
 pub fn multi_completeness_applies<F: Family, H: Hasher<F>>(
     hasher: &H,
     elements: &[Vec<u8>],
+    inactive: usize,
 ) -> bool {
     let nodes = FamilyNodes::<F, H>::new(hasher);
     let leaves = elements.len() as u64;
     let mut honest_nodes = Vec::new();
-    if range_root(
+    let Ok(honest) = range_root(
         &nodes,
         leaves,
-        0,
+        inactive,
         0,
         leaves,
         elements,
         &[],
         true,
         &mut honest_nodes,
-    )
-    .is_err()
-    {
+    ) else {
         return false;
-    }
+    };
     let (mut sorted_positions, mut sorted_digests) = (Vec::new(), Vec::new());
     model::sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
-    !claims::terms::descends(&sorted_positions, 0)
+    claims::terms::reflexive(&honest) && !claims::terms::descends(&sorted_positions, 0)
 }

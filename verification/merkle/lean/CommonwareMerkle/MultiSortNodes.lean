@@ -5,7 +5,8 @@ public import CommonwareMerkle.MultiSort
 /-! # `sort_nodes`
 
 The extracted `sort_nodes` in `storage/src/merkle/formal/environment/model.rs` places each pair of a list of nodes
-into a list of positions and a list of digests. Whatever place it picks, no pair is lost and the pairs stay together; the
+into a list of positions and a list of digests. Whatever place it picks, the pairs it returns are a permutation of those it
+was given, and the pairs stay together; the
 claim checks at run time that the result ascends. Checked; nothing here is trusted.
 -/
 
@@ -67,13 +68,16 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
     formal.environment.model.sort_nodes C nodes i out_positions out_digests ⦃ r =>
       r.1.length = r.2.length ∧
       (∀ e ∈ out_positions.val.zip out_digests.val, e ∈ r.1.val.zip r.2.val) ∧
-      (∀ e ∈ nodes.val.drop i.val, e ∈ r.1.val.zip r.2.val) ⦄ := by
+      (∀ e ∈ nodes.val.drop i.val, e ∈ r.1.val.zip r.2.val) ∧
+      (r.1.val.zip r.2.val).Perm (out_positions.val.zip out_digests.val ++ nodes.val.drop i.val) ⦄ := by
   unfold formal.environment.model.sort_nodes
   step*
-  · refine ⟨hlen, fun e he => he, ?_⟩
-    intro e he
-    rw [List.drop_of_length_le (l := nodes.val) (by scalar_tac)] at he
-    simp at he
+  · refine ⟨hlen, fun e he => he, ?_, ?_⟩
+    · intro e he
+      rw [List.drop_of_length_le (l := nodes.val) (by scalar_tac)] at he
+      simp at he
+    · rw [List.drop_of_length_le (l := nodes.val) (by scalar_tac)]
+      simp
   have hl : out_positions.val.length = out_digests.val.length := hlen
   have room' : out_positions.val.length + (nodes.val.length - i.val) ≤ Usize.max := room
   have hiN : i.val < nodes.val.length := by scalar_tac
@@ -83,6 +87,8 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
     intro e he
     rw [List.drop_eq_getElem_cons hiN, List.mem_cons, ← p_post] at he
     exact he
+  have hdrop : nodes.val.drop i.val = (position, digest) :: nodes.val.drop (i.val + 1) := by
+    rw [List.drop_eq_getElem_cons hiN, ← p_post]
   step*
   by_cases h1 : «at» ≥ out_positions.len
   · rw [if_pos h1]
@@ -93,7 +99,7 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
     · rw [vec_length, hxp, i4_post]
       simp only [List.length_append, List.length_singleton, Slice.length]
       omega
-    · refine ⟨r_post, ?_, ?_⟩
+    · refine ⟨r_post, ?_, ?_, ?_⟩
       · intro e he
         apply r_post1
         rw [hxp, x_post]
@@ -106,6 +112,9 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
         · apply r_post2
           rw [i4_post]
           exact h
+      · refine r_post3.trans ?_
+        rw [hxp, x_post, zip_push_eq _ _ _ _ hl, i4_post, hdrop]
+        simp
   · rw [if_neg h1]
     have h2 : ¬ «at» ≥ out_digests.len := by
       simp [alloc.vec.Vec.len, alloc.vec.Vec.length] at h1 ⊢
@@ -122,7 +131,7 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
     · rw [vec_length, hxp, i4_post, List.length_insertIdx_of_le_length (by omega)]
       simp only [Slice.length]
       omega
-    · refine ⟨r_post, ?_, ?_⟩
+    · refine ⟨r_post, ?_, ?_, ?_⟩
       · intro e he
         apply r_post1
         rw [hxp, x_post]
@@ -135,6 +144,10 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
         · apply r_post2
           rw [i4_post]
           exact h
+      · refine r_post3.trans ?_
+        rw [hxp, x_post, zip_insertIdx_eq _ _ _ _ hl _ hk', i4_post, hdrop]
+        refine ((List.perm_insertIdx _ _ (by simp [List.length_zip]; omega)).append_right _).trans ?_
+        exact List.perm_middle.symm
 termination_by nodes.length - i.val
 decreasing_by all_goals scalar_decr_tac
 
@@ -146,7 +159,8 @@ decreasing_by all_goals scalar_decr_tac
     formal.environment.model.sort_nodes C nodes i out_positions out_digests ⦃ r =>
       r.1.length = r.2.length ∧
       (∀ e ∈ out_positions.val.zip out_digests.val, e ∈ r.1.val.zip r.2.val) ∧
-      (∀ e ∈ nodes.val.drop i.val, e ∈ r.1.val.zip r.2.val) ⦄ :=
+      (∀ e ∈ nodes.val.drop i.val, e ∈ r.1.val.zip r.2.val) ∧
+      (r.1.val.zip r.2.val).Perm (out_positions.val.zip out_digests.val ++ nodes.val.drop i.val) ⦄ :=
   sort_nodes.aux C nodes i out_positions out_digests hlen (by omega)
 
 end commonware_storage.merkle.formal

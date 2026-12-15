@@ -256,15 +256,23 @@ fn fuzz_multi_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
         .collect();
     let proof = prove(&selected);
 
-    // The formally verified completeness claim: the proof that lists every node is accepted with
-    // the honest root. The claim says nothing for a geometry whose postorder does not ascend, so
-    // the fuzzer checks that it applies to production's.
+    // The formally verified completeness claim: production's verifier accepts the honest
+    // multi-proof with the honest root, under every bagging and inactive-peak count. The claim says
+    // nothing for a geometry whose nodes do not have distinct positions, so the fuzzer checks that
+    // it applies to production's.
     let leaf_bytes: Vec<Vec<u8>> = digests.iter().map(|d| d.as_ref().to_vec()).collect();
-    assert!(multi_completeness_applies::<F, _>(&hasher, &leaf_bytes));
-    assert!(check::<F, _>(
-        &hasher,
-        &multi_completeness_claim::<F, Digest>(&leaf_bytes, &selected)
-    ));
+    for (bagging, inactive_peaks) in supported_root_specs(&merkle) {
+        let bagged = Standard::<Sha256>::new(bagging);
+        assert!(multi_completeness_applies::<F, _>(
+            &bagged,
+            &leaf_bytes,
+            inactive_peaks
+        ));
+        assert!(check::<F, _>(
+            &bagged,
+            &multi_completeness_claim::<F, Digest>(&leaf_bytes, inactive_peaks, &selected)
+        ));
+    }
 
     // Completeness: the honest multi-proof is accepted, as the proved reconstruction reads it.
     let root = merkle.root(&hasher, 0).unwrap();

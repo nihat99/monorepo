@@ -1,8 +1,7 @@
 //! The claims about Merkle verification. Every function here returns `true` on every input, for
 //! every implementation of its traits whose functions return; Lean proves it for each function of
-//! this module, and fails if one is missing. Each claim takes its environment (a [`Hasher`], or
-//! the [`Nodes`] of the reconstruction it checks) and one input of [`inputs`], which holds
-//! everything else it quantifies over.
+//! this module, and fails if one is missing. Each claim takes its environment (a [`Hasher`]) and
+//! one input of [`inputs`], which holds everything else it quantifies over.
 
 #[path = "claims/inputs.rs"]
 pub(crate) mod inputs;
@@ -22,12 +21,12 @@ use super::{
     },
     environment::{
         extract::{extract_multi, extract_range},
-        model::sort_nodes,
+        model::{honest_multi_proof, sort_nodes},
     },
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
-use terms::{descends, is_collision, merkle_preconditions, selects};
+use terms::{descends, is_collision, merkle_preconditions, reflexive, selects};
 
 /// **Production's range verifier binds every location it opens, or collides.** (Safety.) Two range
 /// proofs `input.a` and `input.b` whose ranges both hold `input.location`, that give different
@@ -223,63 +222,56 @@ pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     }
 }
 
-/// **An honest multi-proof is accepted with the honest root.** (Safety and liveness.) For a
-/// structure whose leaf at each location `i` holds `input.elements[i]`, every set of locations
-/// `input.locations` that `input.chosen` holds the elements of, strictly ascending, is accepted by
-/// production's `multi_root` with the honest root for `input.inactive` inactive peaks, when the
-/// proof lists every node of the structure with its honest digest, by position, in ascending
-/// order.
+/// **Production's multi-proof verifier accepts every honest multi-proof.** (Safety and liveness.)
+/// For a structure whose leaf at each location `i` holds `input.elements[i]`, production's public
+/// `Proof::verify_multi_inclusion` with the hasher `hasher` accepts, against the honest root for
+/// `input.inactive` inactive peaks, the honest multi-proof of the strictly ascending selected
+/// locations `input.chosen` with the elements there: the proof of `model::honest_multi_proof`,
+/// whose digests are those of the honest nodes at the positions production's
+/// `multi_proof_positions` selects.
 ///
 /// The honest root and nodes are those that production's `range_root` of `range.rs` gives from
 /// all the leaves and no digest: the root it returns for the range of every location, and the
-/// nodes it collects on the way, which are every node of every peak. So the claim says that
-/// `multi_root` agrees with `range_root` on honest data.
+/// nodes it collects on the way, which are every node of every peak. So the claim says that the
+/// witnesses `multi_proof_positions` selects are all that `multi_root` reads, that the verifier
+/// passes the proof to `multi_root` intact, and that `multi_root` agrees with `range_root` on
+/// honest data.
 ///
-/// The claim holds for every geometry, but speaks only of those whose nodes have distinct
-/// positions: it sorts the honest nodes by position with `sort_nodes` and returns `true` without a
-/// check if they do not ascend strictly then, or if `range_root` reports `InvalidSize` or
-/// `InvalidProof`: the structure has no peaks for this size, more than 64 peaks or peaks that do
-/// not tile the leaves, or there is no fold for `input.inactive`. Any other error of `range_root`
-/// fails the claim, so the claim also says that `range_root` reports no other on all the leaves.
-/// Listing every node, not only the witnesses that `multi_proof_positions` selects, shows that
-/// `multi.rs` rejects no honest proof; that those witnesses suffice is not proved, and the fuzzer
-/// checks it. The claim excludes structures of more than `usize::MAX / 4` leaves, which cannot
-/// exist in memory.
+/// The claim holds for every family and hasher whose functions return, but speaks only of those
+/// whose nodes have distinct positions: it sorts the honest nodes by position with `sort_nodes`
+/// and returns `true` without a check if they do not ascend strictly then, or if `range_root`
+/// reports `InvalidSize` or `InvalidProof`: the structure has no peaks for this size, more than
+/// 64 peaks or peaks that do not tile the leaves, or there is no fold for `input.inactive`. It
+/// also returns `true` if `D`'s `==` does not accept the honest root as equal to itself. Any
+/// other error of `range_root` fails the claim, and so does a position that
+/// `multi_proof_positions` selects but that is not an honest node's. The claim excludes
+/// structures of more than `usize::MAX / 4` leaves and selections of `usize::MAX / 64`
+/// locations or more, which cannot exist in memory.
 ///
-/// Without it, a `multi_root` that rejects every proof would satisfy `verify_multi_binding`. The
-/// hypotheses hold on production's MMR and MMB, which the fuzzer asserts with
-/// `multi_completeness_applies`, and the claim pins the root to the one `range_root` gives.
-///
-/// Public entrypoint: `Proof::verify_multi_inclusion` (not called: it takes only the digests at
-/// the positions `multi_proof_positions` selects, and that those witnesses are all that
-/// `multi_root` reads is not proved; the proof the claim builds lists every node, which the
-/// public verifier rejects for not holding one digest per position).
-/// Depends 15% on trusted code (statement 12%, assumptions 3%, plumbing 0%) of 714 lines.
-pub(crate) fn multi_completeness<N: Nodes, E: AsRef<[u8]>>(
-    nodes: &N,
-    input: &inputs::MultiCompleteness<E>,
-) -> bool
-where
-    N::Digest: AsRef<[u8]>,
-{
+/// Without it, a verifier that rejects every proof would satisfy `verify_multi_binding`, and so
+/// would a `multi_proof_positions` that left out a witness `multi_root` needs, which would make
+/// every proof production builds fail. The hypotheses hold on production's MMR and MMB, which the
+/// fuzzer asserts with `multi_completeness_applies`, and the claim pins the root to the one
+/// `range_root` gives.
+/// Depends 15% on trusted code (statement 8%, assumptions 7%, plumbing 0%) of 1054 lines.
+pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
+    hasher: &H,
+    input: &inputs::MultiCompleteness<F, E>,
+) -> bool {
     let inactive = input.inactive;
     let elements: &[E] = &input.elements;
-    let locations: &[u64] = &input.locations;
-    let chosen: &[E] = &input.chosen;
-    if elements.len() > usize::MAX / 4 {
+    let chosen: &[(Location<F>, E)] = &input.chosen;
+    if elements.len() > usize::MAX / 4 || chosen.len() >= usize::MAX / 64 {
         return true;
     }
     let leaves = elements.len() as u64;
-    if locations.len() == 0
-        || chosen.len() != locations.len()
-        || descends(locations, 0)
-        || !selects(chosen, locations, elements, 0)
-    {
+    if chosen.len() == 0 || !selects(chosen, elements, 0) {
         return true;
     }
+    let nodes = FamilyNodes::new(hasher);
     let mut honest_nodes = Vec::new();
     let honest = match range_root(
-        nodes,
+        &nodes,
         leaves,
         inactive,
         0,
@@ -296,17 +288,17 @@ where
     let mut sorted_positions = Vec::new();
     let mut sorted_digests = Vec::new();
     sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
-    if descends(&sorted_positions, 0) {
+    if descends(&sorted_positions, 0) || !reflexive(&honest) {
         return true;
     }
-    let inputs = Multi {
-        locations,
-        elements: chosen,
-        positions: &sorted_positions,
-        digests: &sorted_digests,
-    };
-    match multi_root(nodes, leaves, inactive, &inputs) {
+    match honest_multi_proof(
+        leaves,
+        inactive,
+        chosen,
+        &sorted_positions,
+        &sorted_digests,
+    ) {
+        Some(proof) => proof.verify_multi_inclusion(hasher, chosen, &honest),
         None => false,
-        Some(root) => same(&root, &honest),
     }
 }

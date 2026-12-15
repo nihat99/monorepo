@@ -6,7 +6,7 @@
 //! [`attacker`]: super::super::attacker
 
 use super::super::{
-    super::Family,
+    super::{Family, Location},
     attacker::{MultiInclusion, RangeInclusion},
 };
 use alloc::vec::Vec;
@@ -57,16 +57,18 @@ pub struct VerifyMultiBinding<F: Family, D: Digest, E> {
 }
 
 /// The input of [`super::multi_completeness`]: the structure whose leaf at each location `i` holds
-/// `elements[i]`, its number of inactive peaks, and the locations a multi-proof selects with the
-/// elements it gives for them.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct MultiCompleteness<E> {
+/// `elements[i]`, its number of inactive peaks, and the selected locations, each with its element,
+/// as production's verifier takes them.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "F: Family, E: arbitrary::Arbitrary<'arbitrary>")
+)]
+pub struct MultiCompleteness<F: Family, E> {
     /// The number of inactive peaks of the honest root.
     pub inactive: usize,
     /// The leaves of the structure, indexed by location.
     pub elements: Vec<E>,
-    /// The selected locations.
-    pub locations: Vec<u64>,
-    /// The elements given for the selected locations.
-    pub chosen: Vec<E>,
+    /// The selected locations, each with its element.
+    pub chosen: Vec<(Location<F>, E)>,
 }

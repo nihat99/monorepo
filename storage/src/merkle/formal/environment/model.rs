@@ -1,11 +1,20 @@
-//! The honest structure: the nodes a structure whose leaf at each location holds a given element
-//! has. Production's `range_root` over every location computes the root and, collecting, every
-//! node from all the leaves and no digest. The model only orders them: [`sort_nodes`] sorts the
-//! nodes by position. `multi_completeness` in [`super::super::claims`] says that the multi-proof
-//! code accepts them, so this definition is part of what the claim means and needs review.
+//! The honest structure and its multi-proofs. Production's `range_root` over every location
+//! computes the root and, collecting, every node from all the leaves and no digest. The model
+//! orders them ([`sort_nodes`] sorts the nodes by position) and builds the honest multi-proof from
+//! them ([`honest_multi_proof`]): the digests at the positions production's `multi_proof_positions`
+//! selects. `multi_completeness` in [`super::super::claims`] says that production's verifier
+//! accepts that proof, so this definition is part of what the claim means and needs review.
 
-use super::super::super::proof::multi::split;
+use super::super::super::{
+    Family, Location, Position,
+    proof::{
+        Proof,
+        multi::{find, split},
+        multi_proof_positions,
+    },
+};
 use alloc::vec::Vec;
+use commonware_cryptography::Digest;
 
 /// Appends to `out_positions` and `out_digests` the position and digest of each of `nodes[i..]`,
 /// placed before the first position in `out_positions` that is not below it. If the positions are
@@ -30,4 +39,68 @@ pub(crate) fn sort_nodes<D: Copy>(
         out_digests.insert(at, digest);
     }
     sort_nodes(nodes, i + 1, out_positions, out_digests);
+}
+
+/// The honest multi-proof of the locations of `chosen` in a structure of `leaves` leaves that
+/// commits `inactive` peaks as inactive: in order, the digest of the honest node at each position
+/// that production's `multi_proof_positions` selects for those locations, found among the honest
+/// nodes at the strictly ascending `positions`, with digests `digests`. `None` if
+/// `multi_proof_positions` rejects the locations or a position it selects is not an honest node's.
+pub(crate) fn honest_multi_proof<F: Family, D: Digest, E>(
+    leaves: u64,
+    inactive: usize,
+    chosen: &[(Location<F>, E)],
+    positions: &[u64],
+    digests: &[D],
+) -> Option<Proof<F, D>> {
+    let mut locations = Vec::new();
+    locations_of(chosen, 0, &mut locations);
+    let leaves = Location::new(leaves);
+    let selected = match multi_proof_positions(leaves, &locations) {
+        Ok(selected) => selected,
+        Err(_) => return None,
+    };
+    let mut proof_digests = Vec::new();
+    if !honest_digests(&selected, positions, digests, 0, &mut proof_digests) {
+        return None;
+    }
+    Some(Proof {
+        leaves,
+        inactive_peaks: inactive,
+        digests: proof_digests,
+    })
+}
+
+/// Appends the location of each of `chosen[i..]` to `out`.
+fn locations_of<F: Family, E>(chosen: &[(Location<F>, E)], i: usize, out: &mut Vec<Location<F>>) {
+    if i >= chosen.len() {
+        return;
+    }
+    out.push(chosen[i].0);
+    locations_of(chosen, i + 1, out);
+}
+
+/// Appends to `out` the digest of the honest node at each of `selected[i..]`, found among the
+/// nodes at the ascending `positions` with digests `digests`. Returns whether every position is
+/// among them.
+fn honest_digests<F: Family, D: Copy>(
+    selected: &[Position<F>],
+    positions: &[u64],
+    digests: &[D],
+    i: usize,
+    out: &mut Vec<D>,
+) -> bool {
+    if i >= selected.len() {
+        return true;
+    }
+    match find(positions, *selected[i], 0, positions.len()) {
+        Some(index) => {
+            if index >= digests.len() {
+                return false;
+            }
+            out.push(digests[index]);
+        }
+        None => return false,
+    }
+    honest_digests(selected, positions, digests, i + 1, out)
 }

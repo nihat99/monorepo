@@ -387,13 +387,13 @@ structure merkle.formal.claims.inputs.VerifyMultiBinding (F : Type _) (D :
   index_b : Std.Usize
 
 /-- [commonware_storage::merkle::formal::claims::inputs::MultiCompleteness]
-    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 63:0-72:1
+    Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 67:0-74:1
     Visibility: public -/
-structure merkle.formal.claims.inputs.MultiCompleteness (E : Type _) where
+structure merkle.formal.claims.inputs.MultiCompleteness (F : Type _) (E :
+  Type _) where
   inactive : Std.Usize
   elements : alloc.vec.Vec E
-  locations : alloc.vec.Vec Std.U64
-  chosen : alloc.vec.Vec E
+  chosen : alloc.vec.Vec ((merkle.location.Location F) × E)
 
 /-- [commonware_storage::merkle::position::Position]
     Source: 'storage/src/merkle/position.rs', lines 19:0-19:52
@@ -443,7 +443,7 @@ structure merkle.Family (Self : Type _) (Self_peaks_ty : Type _)
   birth_offset : Std.U32 → RustM Std.U64
 
 /-- [commonware_storage::merkle::formal::claims::terms::Collision]
-    Source: 'storage/src/merkle/formal/claims/terms.rs', lines 61:0-73:1 -/
+    Source: 'storage/src/merkle/formal/claims/terms.rs', lines 62:0-74:1 -/
 @[discriminant isize]
 inductive merkle.formal.claims.terms.Collision (D : Type _) where
 | Leaf : Std.U64 → merkle.formal.claims.terms.Collision D
