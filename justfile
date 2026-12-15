@@ -200,6 +200,10 @@ check-publish-order:
 check-formal-layout:
     python3 .github/scripts/check_formal_layout.py
 
+# Check that every formal claim calls a public library function of production (verification/README.md); needs the Lean builds of every target
+check-public-entrypoints:
+    sh verification/coverage/public.sh
+
 # Check that locked dependencies are at least 7 days old
 cooldown:
     ./.github/scripts/check_dependency_cooldown.sh

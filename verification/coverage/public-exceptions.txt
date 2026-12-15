@@ -1,0 +1,42 @@
+# Claims that call no public library function of production (verification/README.md, "Claims"),
+# as lines `target claim reason`. The reason starts the text that the claim's doc comment gives
+# after `Public entrypoint: ... (not called`. verification/coverage/public.sh fails if a claim
+# that calls no public library function is missing here, or if a listed claim calls one, no
+# longer exists, or has no such doc comment.
+
+# value_binding and commit_binding are not listed: their entrypoint `ProofExt::verify` is not
+# called, but they call `Proof::verify_range_inclusion`, which it calls.
+merkle fixed_injective for the reasons `variable_injective` gives
+merkle variable_injective it writes to a `bytes` buffer, which has no Lean model, and maps the parts with the constructor `Encoded`, which Aeneas does not translate
+
+qmdb exclusion_complete Charon cannot extract it, because the operation proof it opens holds the generic associated type `Graftable::PendingChunk<D>`
+qmdb exclusion_sound Charon cannot extract it, because the operation proof it opens holds the generic associated type `Graftable::PendingChunk<D>`
+qmdb walk_keeps_floor they are async and read the log and the activity bitmap from storage
+
+sake dialer_authentication a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake dialer_rejects_other_version the statement is about transcripts, signatures or keys that are terms
+sake dialer_secrecy a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake dialer_signature_binds the statement is about transcripts, signatures or keys that are terms
+sake erasure a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake handshake_completes the statement is about transcripts, signatures or keys that are terms
+sake handshake_reachable a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake injective_agreement a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake listener_authentication a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake listener_key_confirmation a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake listener_rejects_other_version the statement is about transcripts, signatures or keys that are terms
+sake listener_rejects_reencoded_key the statement is about transcripts, signatures or keys that are terms
+sake listener_secrecy a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
+sake listener_signature_binds the statement is about transcripts, signatures or keys that are terms
+sake roles_sign_different_transcripts the statement is about transcripts, signatures or keys that are terms
+sake steps_reject_low_order the statement is about transcripts, signatures or keys that are terms
+
+coding check_binds this target extracts `rules.rs` in its own crate, and the release that `extract.sh` pins rejects `Strategy`
+coding decode_commits_canonically `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decode_ignores_order `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decode_rejects_duplicates `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decode_rejects_other_commitments `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decodes_agree `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decoding_is_all_or_nothing `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding encoded_shards_check `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding encoded_shards_decode `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding forged_codeword_fails `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment

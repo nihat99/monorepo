@@ -14,7 +14,7 @@ from the production crate itself; and Lean proves that every claim returns `true
 | [`sake_public/`](sake_public/README.md) | What SAKE's public steps accept, and when the listener draws its secret, for every BLAKE3 and X25519 that returns. |
 | [`coding/`](coding/README.md) | The commitment and decode guarantees of the Reed-Solomon coding scheme, for every hash, vector commitment and MDS code. |
 | [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, the `Scalar` engine's chunk primitives, and MDS recovery of both rates on shards of one field element. |
-| [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), and how much of what each claim runs is trusted (`trusted.sh`). |
+| [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), how much of what each claim runs is trusted (`trusted.sh`), and which public library functions each claim calls (`public.sh`). |
 
 A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted from the
 production crate (Merkle, QMDB, SAKE's public steps), the file `T/production.args`, and
@@ -126,6 +126,24 @@ rule that a tool checks says so; the rest are for review.
    `decode_rejects_duplicates`), not a number or a technique.
 8. Every claim runs on production in a test (`formal/tests.rs`) or a fuzz target
    (`formal/fuzz.rs`), so a claim that is false on production fails a test before it fails a proof.
+9. Every claim calls a public library function of production, so that it is about code that
+   production's users run. A claim's *production frontier* is what its call graph reaches first
+   outside the formal modules: the walk starts at the claim, goes through every function of
+   `formal.rs` and `formal/` (claims, terms, inputs, attacker, model, harness, extract) and stops
+   at the first function defined anywhere else. Passing a trait implementation to a function does
+   not call its methods. A *public library function* is a function, method or trait method that
+   the users of its crate can call: one that the crate's rustdoc JSON (the pinned nightly, default
+   features) documents, so reachable through public paths from the crate root, re-exports
+   included and `#[doc(hidden)]` items excluded. A method of a trait implementation also counts
+   when rustdoc documents its type and its trait (or the trait is of another crate), because
+   rustdoc leaves out the implementations of a type that only a public type alias names.
+   `Drop::drop` never counts. A claim that calls none names the entrypoint it stands for in its doc
+   comment (below) and is listed, with that reason, in
+   [`coverage/public-exceptions.txt`](coverage/public-exceptions.txt).
+   `verification/coverage/public.sh` (also run by `trusted.sh --check` and
+   `just check-public-entrypoints`) prints the public functions each claim calls, and fails on an
+   unlisted claim that calls none, and on a listed claim that calls one, no longer exists, or
+   whose doc comment gives another reason.
 
 ### Doc comments of claims
 
@@ -164,6 +182,10 @@ A claim's doc comment has the form
   implementations a claim is given are not reached. `verification/coverage/trusted.sh --write`
   writes this line and `--check` fails if it is stale. In this line only, *trusted* means the
   formal modules, not the trusted base above.
+- A claim that calls no public library function (rule 9 of Claims) says, before that line,
+  which public entrypoint it stands for and why it does not call it:
+  ``Public entrypoint: `path` (not called: reason)``. Its line in
+  `coverage/public-exceptions.txt` gives the start of that reason.
 
 ### Lean
 
