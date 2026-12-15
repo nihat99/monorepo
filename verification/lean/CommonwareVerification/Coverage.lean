@@ -5,7 +5,10 @@ import Lean
 `#claim_coverage ns` prints, for every claim of the Rust module `ns` (each definition directly in
 the namespace), the claim itself and every extracted function (or constant) that the claim calls,
 directly or through other extracted functions, one per line as tab-separated fields: the claim, the Lean name, the Rust
-path and the source file and lines that Aeneas records in the function's doc comment.
+path and the source file and lines that Aeneas records in the function's doc comment, and the
+Lean names of the printed constants that its body uses directly, space-separated. A constant that
+is not printed (such as the auxiliary definition of a block of mutually recursive definitions) is
+looked through, to the printed constants it uses.
 
 It follows the bodies of definitions, not proofs, and from a block of mutually recursive
 definitions to every definition of the block, and only constants under the root namespace of
@@ -60,6 +63,22 @@ partial def reach (env : Environment) (blocks : NameMap (Array Name)) (root clai
         out := out.push d
   return out
 
+/-- The constants of `located` that `c` uses directly, looking through the constants under `root`
+that are not in `located`. -/
+partial def direct (env : Environment) (root : Name) (located : NameSet) (c : Name) :
+    Array Name := Id.run do
+  let mut seen : NameSet := NameSet.empty.insert c
+  let mut stack := #[c]
+  let mut out := #[]
+  while h : stack.size > 0 do
+    let d := stack[stack.size - 1]
+    stack := stack.pop
+    for e in uses env d do
+      if root.isPrefixOf e && !seen.contains e then
+        seen := seen.insert e
+        if located.contains e then out := out.push e else stack := stack.push e
+  return out.qsort (·.toString < ·.toString)
+
 /-- The Rust path, source file and lines of a doc comment Aeneas wrote, as tab-separated fields:
 `[path]:` or `[path]` on the first line and `Source: 'file', lines a:b-c:d` after it. -/
 def location (doc : String) : Option String := do
@@ -86,11 +105,17 @@ elab "#claim_coverage " ns:ident : command => do
   let claims := claims.qsort (·.toString < ·.toString)
   let blocks := projections env root
   for claim in claims do
+    let mut rows := #[]
+    let mut located := NameSet.empty
     for c in #[claim] ++ (reach env blocks root claim).qsort (·.toString < ·.toString) do
       let some (.defnInfo _) := env.find? c | continue
       let some doc ← findDocString? env c | continue
       let some loc := location doc | continue
-      IO.println s!"{claim.getString!}\t{c}\t{loc}"
+      rows := rows.push (c, loc)
+      located := located.insert c
+    for (c, loc) in rows do
+      let calls := " ".intercalate ((direct env root located c).map toString).toList
+      IO.println s!"{claim.getString!}\t{c}\t{loc}\t{calls}"
   logInfo m!"{claims.size} claims of {ns}"
 
 end ClaimCoverage

@@ -82,9 +82,9 @@ def lines_by_claim(pairs):
         key = None
         for row in open(tsv):
             fields = row.rstrip("\n").split("\t")
-            if len(fields) != 6:
+            if len(fields) != 7:
                 continue
-            claim, _, rust, file, lo, hi = fields
+            claim, _, rust, file, lo, hi, _ = fields
             path = repo_path(target, file)
             # #claim_coverage prints each claim before what it reaches.
             if rust.endswith(f"::claims::{claim}") and path and is_formal(path):

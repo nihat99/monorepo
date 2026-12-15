@@ -144,9 +144,9 @@ def main():
     for tsv in args.claims:
         for line in open(tsv):
             fields = line.rstrip("\n").split("\t")
-            if len(fields) != 6:
+            if len(fields) != 7:
                 continue
-            claim, _, rust, file, lo, hi = fields
+            claim, _, rust, file, lo, hi, _ = fields
             file = norm(file)
             if is_formal(file):
                 continue
