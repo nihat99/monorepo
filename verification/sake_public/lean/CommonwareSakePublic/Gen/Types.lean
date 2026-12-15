@@ -250,7 +250,7 @@ inductive handshake.sake.protocol.Version where
 | V1 : handshake.sake.protocol.Version
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::inputs::Peer]
-    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 267:0-282:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 269:0-284:1 -/
 structure handshake.sake.formal.claims.inputs.Peer where
   «namespace» : alloc.vec.Vec Std.U8
   now : Std.U64
@@ -266,14 +266,14 @@ structure handshake.sake.formal.claims.inputs.Peer where
 def handshake.sake.formal.environment.model.public.Sig := Array Std.U8 1#usize
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::inputs::SynFields]
-    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 287:0-294:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 289:0-296:1 -/
 structure handshake.sake.formal.claims.inputs.SynFields where
   time_ms : Std.U64
   epk : handshake.sake.exchange.EphemeralPublicKey
   sig : handshake.sake.formal.environment.model.public.Sig
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::inputs::SynAckFields]
-    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 299:0-308:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 301:0-310:1 -/
 structure handshake.sake.formal.claims.inputs.SynAckFields where
   time_ms : Std.U64
   epk : handshake.sake.exchange.EphemeralPublicKey
@@ -281,13 +281,13 @@ structure handshake.sake.formal.claims.inputs.SynAckFields where
   confirmation : transcript.Summary
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::inputs::Listen]
-    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 314:0-319:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 316:0-321:1 -/
 structure handshake.sake.formal.claims.inputs.Listen where
   listener : handshake.sake.formal.claims.inputs.Peer
   msg : handshake.sake.formal.claims.inputs.SynFields
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::inputs::Dial]
-    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 324:0-329:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 326:0-331:1 -/
 structure handshake.sake.formal.claims.inputs.Dial where
   dialer : handshake.sake.formal.claims.inputs.Peer
   msg : handshake.sake.formal.claims.inputs.SynAckFields

@@ -11,7 +11,7 @@
 //!   every message, and the trace that a run records.
 //!
 //! The claims in [`super::super::claims`] are stated over all of them, with the attacker of
-//! [`super::super::attacker`], so an auditor reads all of them.
+//! [`super::super::claims::attacker`], so an auditor reads all of them.
 
 #[path = "model/instance.rs"]
 pub(crate) mod instance;

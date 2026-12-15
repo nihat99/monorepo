@@ -71,7 +71,7 @@ the same rules, which `just check-formal-layout` checks:
    | `claims.rs` (required) | The claims, and nothing else: each is `fn claim(env: &E, input: &inputs::Claim) -> bool`, or `fn claim(input: &inputs::Claim) -> bool` when it runs on no trait. | All of it. |
    | `claims/inputs.rs` | One struct per claim, named for it, holding everything the claim quantifies over except its environment. Fields are owned, and the struct derives `Arbitrary` under `cfg_attr(feature = "arbitrary", ...)`, so the fuzzer drives the claim through the same entry point. | All of it. |
    | `claims/terms.rs` | What the claims are stated in, such as what a collision is. | All of it. |
-   | `attacker.rs` | What the adversary controls: forged proofs and messages, what it derives, how it schedules. | All of it: it bounds what is quantified over. |
+   | `claims/attacker.rs` | What the adversary controls: forged proofs and messages, what it derives, how it schedules. | All of it: it bounds what is quantified over. |
    | `environment.rs` | Declares `environment/`: what the claims run on. | |
    | `environment/model.rs` | What the claims run on or compare with that production does not compute: symbolic instances, honest structures, reference definitions. | All of it: these are the assumptions. |
    | `environment/harness.rs` | Plumbing that runs production's code for the claims, adding no assumption. | Little. |
@@ -133,10 +133,11 @@ rule that a tool checks says so; the rest are for review.
    (`claims.rs`, `claims/`: claims, terms, inputs) and the plumbing (`environment/harness`,
    `environment/extract` and any other formal file), and stops at the first function defined
    anywhere else. It neither enters nor counts a function of the assumptions, the attacker
-   (`attacker.rs`, `attacker/`) and the model (`environment/model` and the shared hash model
-   `formal/environment.rs`), the same roles as in the doc comments' last line (below): a public
-   function that only the model calls is part of what the model assumes, not of what the claim
-   runs on production. Passing a trait implementation to a function does not call its methods. A
+   (`claims/attacker.rs`, `claims/attacker/`) and the model (`environment/model` and the
+   shared hash model `formal/environment.rs`), the same roles as in the doc comments' last line
+   (below): a public function that only the model calls is part of what the model assumes, not
+   of what the claim runs on production. Passing a trait implementation to a function does not
+   call its methods. A
    *public library function* is a function, method or trait method that
    the users of its crate can call: one that the crate's rustdoc JSON (the pinned nightly, default
    features) documents, so reachable through public paths from the crate root, re-exports
@@ -182,12 +183,12 @@ A claim's doc comment has the form
   proves about production: of the source lines of the claim and of every extracted function it
   reaches, the share in formal modules (`formal.rs` and `formal/`), against production elsewhere
   in the repository. It splits that share by the role of each file in the layout above:
-  the statement (`claims.rs` and `claims/`), the assumptions (`attacker.rs`, `environment/model`
-  and the shared hash model) and plumbing (`environment/harness` and `environment/extract`),
-  each a share of all `N` lines. Lines of Rust's core library count as neither, and the trait
-  implementations a claim is given are not reached. `verification/coverage/trusted.sh --write`
-  writes this line and `--check` fails if it is stale. In this line only, *trusted* means the
-  formal modules, not the trusted base above.
+  the statement (`claims.rs` and the rest of `claims/`), the assumptions
+  (`claims/attacker.rs`, `environment/model` and the shared hash model) and plumbing
+  (`environment/harness` and `environment/extract`), each a share of all `N` lines. Lines of
+  Rust's core library count as neither, and the trait implementations a claim is given are not
+  reached. `verification/coverage/trusted.sh --write` writes this line and `--check` fails if
+  it is stale. In this line only, *trusted* means the formal modules, not the trusted base above.
 - A claim that calls no public library function (rule 9 of Claims) says, before that line,
   which public entrypoint it stands for and why it does not call it:
   ``Public entrypoint: `path` (not called: reason)``. Its line in

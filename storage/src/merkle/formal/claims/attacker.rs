@@ -1,7 +1,8 @@
-//! What the adversary controls in the claims of [`super::claims`]: the proofs it sends. Every field of these types is the adversary's choice, so they bound what the claims
+//! What the adversary controls in the claims of [`claims`](super): the proofs it sends. Every
+//! field of these types is the adversary's choice, so they bound what the claims
 //! quantify over and need review. Elements are bytes, or any type the claim reads as bytes (`E`).
 
-use super::super::{Family, Location, proof::Proof as Verified};
+use super::super::super::{Family, Location, proof::Proof as Verified};
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;
 

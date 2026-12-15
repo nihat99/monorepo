@@ -240,26 +240,26 @@ def formal.environment.model.symbolic.shared
   | formal.environment.model.symbolic.Term.Code _ _ =>
     ok (some (formal.environment.model.symbolic.Term.Exchange secret t))
 
-/-- [commonware_verification_sake::formal::attacker::derive]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 68:0-121:1 -/
-def formal.attacker.derive
+/-- [commonware_verification_sake::formal::claims::attacker::derive]:
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 68:0-121:1 -/
+def formal.claims.attacker.derive
   (known : Slice formal.environment.model.symbolic.Term)
-  (recipe : formal.attacker.Recipe) :
+  (recipe : formal.claims.attacker.Recipe) :
   RustM (Option formal.environment.model.symbolic.Term)
   := do
   match recipe with
-  | formal.attacker.Recipe.Name n =>
+  | formal.claims.attacker.Recipe.Name n =>
     ok (some (formal.environment.model.symbolic.Term.Name n))
-  | formal.attacker.Recipe.Version v =>
+  | formal.claims.attacker.Recipe.Version v =>
     ok (some (formal.environment.model.symbolic.Term.Version v))
-  | formal.attacker.Recipe.Label l =>
+  | formal.claims.attacker.Recipe.Label l =>
     ok (some (formal.environment.model.symbolic.Term.Label l))
-  | formal.attacker.Recipe.Time t =>
+  | formal.claims.attacker.Recipe.Time t =>
     ok (some (formal.environment.model.symbolic.Term.Time t))
-  | formal.attacker.Recipe.Identity p =>
+  | formal.claims.attacker.Recipe.Identity p =>
     let t ← formal.environment.model.symbolic.identity p
     ok (some t)
-  | formal.attacker.Recipe.Known n =>
+  | formal.claims.attacker.Recipe.Known n =>
     let i := Slice.len known
     if n < i
     then
@@ -268,8 +268,8 @@ def formal.attacker.derive
         formal.environment.model.symbolic.Term.Insts.CoreCloneClone.clone t
       ok (some t1)
     else ok none
-  | formal.attacker.Recipe.Signed r =>
-    let o ← formal.attacker.derive known r
+  | formal.claims.attacker.Recipe.Signed r =>
+    let o ← formal.claims.attacker.derive known r
     match o with
     | none => ok none
     | some t =>
@@ -289,15 +289,15 @@ def formal.attacker.derive
       | formal.environment.model.symbolic.Term.Exchange _ _ => ok none
       | formal.environment.model.symbolic.Term.Commit _ _ => ok none
       | formal.environment.model.symbolic.Term.Code _ _ => ok none
-  | formal.attacker.Recipe.IdentityOf r =>
-    let o ← formal.attacker.derive known r
+  | formal.claims.attacker.Recipe.IdentityOf r =>
+    let o ← formal.claims.attacker.derive known r
     match o with
     | none => ok none
     | some key =>
       ok (some (formal.environment.model.symbolic.Term.Identity key))
-  | formal.attacker.Recipe.Sign k m =>
-    let o ← formal.attacker.derive known k
-    let o1 ← formal.attacker.derive known m
+  | formal.claims.attacker.Recipe.Sign k m =>
+    let o ← formal.claims.attacker.derive known k
+    let o1 ← formal.claims.attacker.derive known m
     match o with
     | none => ok none
     | some key =>
@@ -306,8 +306,8 @@ def formal.attacker.derive
       | some message =>
         ok (some (formal.environment.model.symbolic.Term.Signature key
           message))
-  | formal.attacker.Recipe.Ephemeral r =>
-    let o ← formal.attacker.derive known r
+  | formal.claims.attacker.Recipe.Ephemeral r =>
+    let o ← formal.claims.attacker.derive known r
     match o with
     | none => ok none
     | some t =>
@@ -327,10 +327,10 @@ def formal.attacker.derive
       | formal.environment.model.symbolic.Term.Exchange _ _ => ok none
       | formal.environment.model.symbolic.Term.Commit _ _ => ok none
       | formal.environment.model.symbolic.Term.Code _ _ => ok none
-  | formal.attacker.Recipe.LowOrder raw =>
+  | formal.claims.attacker.Recipe.LowOrder raw =>
     ok (some (formal.environment.model.symbolic.Term.LowOrder raw))
-  | formal.attacker.Recipe.Encode r raw =>
-    let o ← formal.attacker.derive known r
+  | formal.claims.attacker.Recipe.Encode r raw =>
+    let o ← formal.claims.attacker.derive known r
     match o with
     | none => ok none
     | some t =>
@@ -351,9 +351,9 @@ def formal.attacker.derive
       | formal.environment.model.symbolic.Term.Exchange _ _ => ok none
       | formal.environment.model.symbolic.Term.Commit _ _ => ok none
       | formal.environment.model.symbolic.Term.Code _ _ => ok none
-  | formal.attacker.Recipe.Shared s p =>
-    let o ← formal.attacker.derive known s
-    let o1 ← formal.attacker.derive known p
+  | formal.claims.attacker.Recipe.Shared s p =>
+    let o ← formal.claims.attacker.derive known s
+    let o1 ← formal.claims.attacker.derive known p
     match o with
     | none => ok none
     | some t =>
@@ -376,9 +376,9 @@ def formal.attacker.derive
         | formal.environment.model.symbolic.Term.Exchange _ _ => ok none
         | formal.environment.model.symbolic.Term.Commit _ _ => ok none
         | formal.environment.model.symbolic.Term.Code _ _ => ok none
-  | formal.attacker.Recipe.Commit t p =>
-    let o ← formal.attacker.derive known t
-    let o1 ← formal.attacker.derive known p
+  | formal.claims.attacker.Recipe.Commit t p =>
+    let o ← formal.claims.attacker.derive known t
+    let o1 ← formal.claims.attacker.derive known p
     match o with
     | none => ok none
     | some transcript =>
@@ -387,9 +387,9 @@ def formal.attacker.derive
       | some packet =>
         ok (some (formal.environment.model.symbolic.Term.Commit transcript
           packet))
-  | formal.attacker.Recipe.Code t l =>
-    let o ← formal.attacker.derive known t
-    let o1 ← formal.attacker.derive known l
+  | formal.claims.attacker.Recipe.Code t l =>
+    let o ← formal.claims.attacker.derive known t
+    let o1 ← formal.claims.attacker.derive known l
     match o with
     | none => ok none
     | some transcript =>
@@ -400,16 +400,16 @@ def formal.attacker.derive
           label))
 partial_fixpoint
 
-/-- [commonware_verification_sake::formal::attacker::derive_syn]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 143:0-152:1 -/
-def formal.attacker.derive_syn
+/-- [commonware_verification_sake::formal::claims::attacker::derive_syn]:
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 143:0-152:1 -/
+def formal.claims.attacker.derive_syn
   (known : Slice formal.environment.model.symbolic.Term)
-  (recipe : formal.attacker.SynRecipe) :
+  (recipe : formal.claims.attacker.SynRecipe) :
   RustM (Option (rules.Syn formal.environment.model.symbolic.Term
     formal.environment.model.symbolic.Term))
   := do
-  let o ← formal.attacker.derive known recipe.epk
-  let o1 ← formal.attacker.derive known recipe.sig
+  let o ← formal.claims.attacker.derive known recipe.epk
+  let o1 ← formal.claims.attacker.derive known recipe.sig
   match o with
   | none => ok none
   | some epk =>
@@ -417,18 +417,18 @@ def formal.attacker.derive_syn
     | none => ok none
     | some sig => ok (some { time_ms := recipe.time_ms, epk, sig })
 
-/-- [commonware_verification_sake::formal::attacker::derive_syn_ack]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 155:0-172:1 -/
-def formal.attacker.derive_syn_ack
+/-- [commonware_verification_sake::formal::claims::attacker::derive_syn_ack]:
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 155:0-172:1 -/
+def formal.claims.attacker.derive_syn_ack
   (known : Slice formal.environment.model.symbolic.Term)
-  (recipe : formal.attacker.SynAckRecipe) :
+  (recipe : formal.claims.attacker.SynAckRecipe) :
   RustM (Option (rules.SynAck formal.environment.model.symbolic.Term
     formal.environment.model.symbolic.Term
     formal.environment.model.symbolic.Term))
   := do
-  let o ← formal.attacker.derive known recipe.epk
-  let o1 ← formal.attacker.derive known recipe.sig
-  let o2 ← formal.attacker.derive known recipe.confirmation
+  let o ← formal.claims.attacker.derive known recipe.epk
+  let o1 ← formal.claims.attacker.derive known recipe.sig
+  let o2 ← formal.claims.attacker.derive known recipe.confirmation
   match o with
   | none => ok none
   | some epk =>
@@ -441,15 +441,15 @@ def formal.attacker.derive_syn_ack
         ok (some { time_ms := recipe.time_ms, epk, sig, confirmation })
 
 /-- [commonware_verification_sake::formal::claims::terms::too_long]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 19:0-21:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 21:0-23:1 -/
 def formal.claims.terms.too_long
-  (actions : Slice formal.attacker.Action) : RustM Bool := do
+  (actions : Slice formal.claims.attacker.Action) : RustM Bool := do
   let i := Slice.len actions
   let i1 ← core.num.Usize.MAX / 3#usize
   ok (i > i1)
 
 /-- [commonware_verification_sake::formal::claims::terms::inside]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 24:0-26:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 26:0-28:1 -/
 def formal.claims.terms.inside
   (window : rules.Window) (time_ms : Std.U64) : RustM Bool := do
   if window.start <= time_ms
@@ -457,7 +457,7 @@ def formal.claims.terms.inside
   else ok false
 
 /-- [commonware_verification_sake::formal::claims::terms::within]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 29:0-31:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 31:0-33:1 -/
 def formal.claims.terms.within
   (start : Std.U64) («end» : Std.U64) (time_ms : Std.U64) : RustM Bool := do
   if start <= time_ms
@@ -465,7 +465,7 @@ def formal.claims.terms.within
   else ok false
 
 /-- [commonware_verification_sake::formal::claims::terms::low_order]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 40:0-45:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 42:0-47:1 -/
 def formal.claims.terms.low_order
   (key : formal.environment.model.symbolic.Term) : RustM Bool := do
   match key with
@@ -772,7 +772,7 @@ def formal.environment.model.symbolic.Term.Insts.CoreCmpPartialEqTerm.eq
 partial_fixpoint
 
 /-- [commonware_verification_sake::formal::claims::terms::alike]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 49:0-59:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 51:0-61:1 -/
 def formal.claims.terms.alike
   {H : Type _} {Clause0_Digest : Type _}
   (formal_hashHashHTermClause0_DigestInst : formal_hash.Hash H
@@ -850,7 +850,7 @@ def formal.claims.terms.alike
     formal.environment.model.symbolic.Term.Insts.CoreCmpPartialEqTerm.eq a b
 
 /-- [commonware_verification_sake::formal::claims::terms::extends]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 62:0-70:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 64:0-72:1 -/
 def formal.claims.terms.extends
   (transcript : formal.environment.model.symbolic.Term)
   («prefix» : formal.environment.model.symbolic.Term) :
@@ -881,7 +881,7 @@ def formal.claims.terms.extends
 partial_fixpoint
 
 /-- [commonware_verification_sake::formal::claims::terms::both_finished]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 74:0-99:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 76:0-101:1 -/
 def formal.claims.terms.both_finished
   (trace : formal.environment.model.trace.Trace) (dialer : Std.U64)
   (listener : Std.U64) :
@@ -927,7 +927,7 @@ def formal.claims.terms.both_finished
     | formal.environment.model.trace.Event.SessionCompromised _ _ => ok false
 
 /-- [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::Answered}::satisfies]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 115:4-129:5 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 117:4-131:5 -/
 def
   formal.claims.terms.Answered.Insts.Commonware_verification_sakeFormalClaimsTermsWitness.satisfies
   (self : formal.claims.terms.Answered)
@@ -953,7 +953,7 @@ def
   | formal.environment.model.trace.Event.SessionCompromised _ _ => ok false
 
 /-- Trait implementation: [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::Answered}]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 114:0-130:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 116:0-132:1 -/
 @[reducible]
 def
   formal.claims.terms.Answered.Insts.Commonware_verification_sakeFormalClaimsTermsWitness
@@ -963,7 +963,7 @@ def
 }
 
 /-- [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::Started}::satisfies]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 141:4-155:5 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 143:4-157:5 -/
 def
   formal.claims.terms.Started.Insts.Commonware_verification_sakeFormalClaimsTermsWitness.satisfies
   (self : formal.claims.terms.Started)
@@ -986,7 +986,7 @@ def
   | formal.environment.model.trace.Event.SessionCompromised _ _ => ok false
 
 /-- Trait implementation: [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::Started}]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 140:0-156:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 142:0-158:1 -/
 @[reducible]
 def
   formal.claims.terms.Started.Insts.Commonware_verification_sakeFormalClaimsTermsWitness
@@ -996,7 +996,7 @@ def
 }
 
 /-- [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::Finished}::satisfies]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 167:4-181:5 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 169:4-183:5 -/
 def
   formal.claims.terms.Finished.Insts.Commonware_verification_sakeFormalClaimsTermsWitness.satisfies
   (self : formal.claims.terms.Finished)
@@ -1022,7 +1022,7 @@ def
   | formal.environment.model.trace.Event.SessionCompromised _ _ => ok false
 
 /-- Trait implementation: [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::Finished}]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 166:0-182:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 168:0-184:1 -/
 @[reducible]
 def
   formal.claims.terms.Finished.Insts.Commonware_verification_sakeFormalClaimsTermsWitness
@@ -1032,7 +1032,7 @@ def
 }
 
 /-- [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::KeyLeaked}::satisfies]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 190:4-195:5 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 192:4-197:5 -/
 def
   formal.claims.terms.KeyLeaked.Insts.Commonware_verification_sakeFormalClaimsTermsWitness.satisfies
   (self : formal.claims.terms.KeyLeaked)
@@ -1049,7 +1049,7 @@ def
   | formal.environment.model.trace.Event.SessionCompromised _ _ => ok false
 
 /-- Trait implementation: [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::KeyLeaked}]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 189:0-196:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 191:0-198:1 -/
 @[reducible]
 def
   formal.claims.terms.KeyLeaked.Insts.Commonware_verification_sakeFormalClaimsTermsWitness
@@ -1059,7 +1059,7 @@ def
 }
 
 /-- [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::SessionLeaked}::satisfies]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 204:4-211:5 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 206:4-213:5 -/
 def
   formal.claims.terms.SessionLeaked.Insts.Commonware_verification_sakeFormalClaimsTermsWitness.satisfies
   (self : formal.claims.terms.SessionLeaked)
@@ -1076,7 +1076,7 @@ def
     formal.claims.terms.extends self.transcript kept
 
 /-- Trait implementation: [commonware_verification_sake::formal::claims::terms::{impl commonware_verification_sake::formal::claims::terms::Witness for commonware_verification_sake::formal::claims::terms::SessionLeaked}]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 203:0-212:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 205:0-214:1 -/
 @[reducible]
 def
   formal.claims.terms.SessionLeaked.Insts.Commonware_verification_sakeFormalClaimsTermsWitness
@@ -1086,7 +1086,7 @@ def
 }
 
 /-- [commonware_verification_sake::formal::claims::terms::witnessed]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 215:0-228:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 217:0-230:1 -/
 def formal.claims.terms.witnessed
   {W : Type _} (WitnessInst : formal.claims.terms.Witness W)
   (events : Slice formal.environment.model.trace.Event) («from» : Std.Usize)
@@ -1110,14 +1110,14 @@ def formal.claims.terms.witnessed
 partial_fixpoint
 
 /-- [commonware_verification_sake::formal::claims::terms::computes]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 231:0-236:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 233:0-238:1 -/
 def formal.claims.terms.computes
   (known : Slice formal.environment.model.symbolic.Term)
-  (recipe : formal.attacker.Recipe)
+  (recipe : formal.claims.attacker.Recipe)
   (transcript : formal.environment.model.symbolic.Term) :
   RustM Bool
   := do
-  let o ← formal.attacker.derive known recipe
+  let o ← formal.claims.attacker.derive known recipe
   match o with
   | none => ok false
   | some t =>
@@ -1125,11 +1125,11 @@ def formal.claims.terms.computes
       transcript
 
 /-- [commonware_verification_sake::formal::claims::terms::kept_secret]:
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 241:0-258:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 243:0-260:1 -/
 def formal.claims.terms.kept_secret
   (trace : formal.environment.model.trace.Trace) (time : Std.Usize)
   (peer : Std.U64) (transcript : formal.environment.model.symbolic.Term)
-  (recipe : formal.attacker.Recipe) :
+  (recipe : formal.claims.attacker.Recipe) :
   RustM Bool
   := do
   let s := alloc.vec.Vec.deref trace.events
@@ -2256,7 +2256,7 @@ def
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 266:0-290:1 -/
 def formal.environment.model.trace.finish_listen
   (trace : formal.environment.model.trace.Trace) (session : Std.Usize)
-  (ack : formal.attacker.Recipe) :
+  (ack : formal.claims.attacker.Recipe) :
   RustM formal.environment.model.trace.Trace
   := do
   let i := alloc.vec.Vec.len trace.sessions
@@ -2269,7 +2269,7 @@ def formal.environment.model.trace.finish_listen
     then ok trace
     else
       let s1 := alloc.vec.Vec.deref trace.known
-      let o ← formal.attacker.derive s1 ack
+      let o ← formal.claims.attacker.derive s1 ack
       match o with
       | none => ok trace
       | some confirmation =>
@@ -2410,7 +2410,7 @@ def
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 223:0-262:1 -/
 def formal.environment.model.trace.finish_dial
   (trace : formal.environment.model.trace.Trace) (session : Std.Usize)
-  (syn_ack : formal.attacker.SynAckRecipe) :
+  (syn_ack : formal.claims.attacker.SynAckRecipe) :
   RustM formal.environment.model.trace.Trace
   := do
   let i := alloc.vec.Vec.len trace.sessions
@@ -2423,7 +2423,7 @@ def formal.environment.model.trace.finish_dial
     then ok trace
     else
       let s1 := alloc.vec.Vec.deref trace.known
-      let o ← formal.attacker.derive_syn_ack s1 syn_ack
+      let o ← formal.claims.attacker.derive_syn_ack s1 syn_ack
       match o with
       | none => ok trace
       | some msg =>
@@ -2471,11 +2471,11 @@ def formal.environment.model.trace.draw
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 174:0-208:1 -/
 def formal.environment.model.trace.listen
   (trace : formal.environment.model.trace.Trace)
-  (action : formal.attacker.Listen) :
+  (action : formal.claims.attacker.Listen) :
   RustM formal.environment.model.trace.Trace
   := do
   let s := alloc.vec.Vec.deref trace.known
-  let o ← formal.attacker.derive_syn s action.syn
+  let o ← formal.claims.attacker.derive_syn s action.syn
   match o with
   | none => ok trace
   | some msg =>
@@ -2523,7 +2523,7 @@ def formal.environment.model.trace.listen
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 140:0-170:1 -/
 def formal.environment.model.trace.dial
   (trace : formal.environment.model.trace.Trace)
-  (action : formal.attacker.Dial) :
+  (action : formal.claims.attacker.Dial) :
   RustM formal.environment.model.trace.Trace
   := do
   let peer ← formal.environment.model.symbolic.identity action.listener
@@ -2565,17 +2565,17 @@ def formal.environment.model.trace.dial
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 317:0-333:1 -/
 def formal.environment.model.trace.step
   (trace : formal.environment.model.trace.Trace)
-  (action : formal.attacker.Action) :
+  (action : formal.claims.attacker.Action) :
   RustM formal.environment.model.trace.Trace
   := do
   match action with
-  | formal.attacker.Action.Fresh =>
+  | formal.claims.attacker.Action.Fresh =>
     let (n, trace1) ← formal.environment.model.trace.draw trace
     let v ←
       alloc.vec.Vec.push trace1.known
         (formal.environment.model.symbolic.Term.Fresh n)
     ok { trace1 with known := v }
-  | formal.attacker.Action.CompromiseKey p =>
+  | formal.claims.attacker.Action.CompromiseKey p =>
     let v ←
       alloc.vec.Vec.push trace.events
         (formal.environment.model.trace.Event.KeyCompromised p)
@@ -2583,22 +2583,22 @@ def formal.environment.model.trace.step
       alloc.vec.Vec.push trace.known
         (formal.environment.model.symbolic.Term.Key p)
     ok { trace with known := v1, events := v }
-  | formal.attacker.Action.CompromiseSession s =>
+  | formal.claims.attacker.Action.CompromiseSession s =>
     formal.environment.model.trace.compromise_session trace s
-  | formal.attacker.Action.Dial action1 =>
+  | formal.claims.attacker.Action.Dial action1 =>
     formal.environment.model.trace.dial trace action1
-  | formal.attacker.Action.Listen action1 =>
+  | formal.claims.attacker.Action.Listen action1 =>
     formal.environment.model.trace.listen trace action1
-  | formal.attacker.Action.FinishDial session syn_ack =>
+  | formal.claims.attacker.Action.FinishDial session syn_ack =>
     formal.environment.model.trace.finish_dial trace session syn_ack
-  | formal.attacker.Action.FinishListen session ack =>
+  | formal.claims.attacker.Action.FinishListen session ack =>
     formal.environment.model.trace.finish_listen trace session ack
 
 /-- [commonware_verification_sake::formal::environment::model::trace::execute]: loop 0:
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 345:4-348:5 -/
 @[rust_loop]
 def formal.environment.model.trace.execute_loop
-  (actions : Slice formal.attacker.Action)
+  (actions : Slice formal.claims.attacker.Action)
   (trace : formal.environment.model.trace.Trace) (i : Std.Usize) :
   RustM formal.environment.model.trace.Trace
   := do
@@ -2616,7 +2616,7 @@ partial_fixpoint
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 336:0-350:1 -/
 @[reducible]
 def formal.environment.model.trace.execute
-  (actions : Slice formal.attacker.Action) :
+  (actions : Slice formal.claims.attacker.Action) :
   RustM formal.environment.model.trace.Trace
   := do
   formal.environment.model.trace.execute_loop actions
@@ -2645,7 +2645,7 @@ def formal.claims.handshake_reachable
       let s ←
         lift (Array.to_slice
           (Array.make 4#usize [
-            formal.attacker.Action.Dial
+            formal.claims.attacker.Action.Dial
             {
               dialer := input.dialer,
               listener := input.listener,
@@ -2654,7 +2654,7 @@ def formal.claims.handshake_reachable
               now := input.dialer_now,
               start := input.dialer_start,
               «end» := input.dialer_end
-            }, formal.attacker.Action.Listen
+            }, formal.claims.attacker.Action.Listen
             {
               listener := input.listener,
               dialer := input.dialer,
@@ -2666,17 +2666,17 @@ def formal.claims.handshake_reachable
               syn :=
                 {
                   time_ms := input.dialer_now,
-                  epk := (formal.attacker.Recipe.Known 0#usize),
-                  sig := (formal.attacker.Recipe.Known 1#usize)
+                  epk := (formal.claims.attacker.Recipe.Known 0#usize),
+                  sig := (formal.claims.attacker.Recipe.Known 1#usize)
                 }
-            }, formal.attacker.Action.FinishDial 0#usize
+            }, formal.claims.attacker.Action.FinishDial 0#usize
             {
               time_ms := input.listener_now,
-              epk := (formal.attacker.Recipe.Known 2#usize),
-              sig := (formal.attacker.Recipe.Known 3#usize),
-              confirmation := (formal.attacker.Recipe.Known 4#usize)
-            }, formal.attacker.Action.FinishListen 1#usize
-            (formal.attacker.Recipe.Known 5#usize)
+              epk := (formal.claims.attacker.Recipe.Known 2#usize),
+              sig := (formal.claims.attacker.Recipe.Known 3#usize),
+              confirmation := (formal.claims.attacker.Recipe.Known 4#usize)
+            }, formal.claims.attacker.Action.FinishListen 1#usize
+            (formal.claims.attacker.Recipe.Known 5#usize)
             ]))
       let t ← formal.environment.model.trace.execute s
       formal.claims.terms.both_finished t input.dialer input.listener

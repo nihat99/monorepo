@@ -5,8 +5,7 @@
 //! bytes the claims render. This glue is not extracted or proved.
 
 use super::{
-    attacker,
-    claims::{self, inputs},
+    claims::{self, attacker, inputs},
     environment::harness::{fixed, variable},
 };
 use crate::{

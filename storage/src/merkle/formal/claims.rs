@@ -3,6 +3,8 @@
 //! this module, and fails if one is missing. Each claim takes its environment (a [`Hasher`]) and
 //! one input of [`inputs`], which holds everything else it quantifies over.
 
+#[path = "claims/attacker.rs"]
+pub(crate) mod attacker;
 #[path = "claims/inputs.rs"]
 pub(crate) mod inputs;
 #[path = "claims/terms.rs"]

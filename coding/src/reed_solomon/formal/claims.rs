@@ -420,6 +420,8 @@ pub(crate) fn decode_rejects_duplicates<B: Backend<Shard = Vec<u8>, Digest = Dig
     }
 }
 
+#[path = "claims/attacker.rs"]
+pub(crate) mod attacker;
 #[path = "claims/inputs.rs"]
 pub(crate) mod inputs;
 #[path = "claims/terms.rs"]

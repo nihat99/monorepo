@@ -11,7 +11,7 @@
 //! - [`claims`]: the claims, each taking the model (or any `Backend`, for the claims that hold
 //!   on every one) and its input from [`claims::inputs`], and in [`claims::terms`] what they are
 //!   stated in, such as what a collision is. An auditor reads all of it.
-//! - [`attacker`]: what the adversary controls, the shards it hands out and the values it
+//! - [`claims::attacker`]: what the adversary controls, the shards it hands out and the values it
 //!   commits to. An auditor reads all of it.
 //! - [`environment::model`]: the instance of production's `Backend` the claims run on: any hash
 //!   of the shared hash model, any vector commitment, and an erasure code given as a table of
@@ -34,8 +34,6 @@
     clippy::ptr_arg
 )]
 
-#[path = "formal/attacker.rs"]
-pub(crate) mod attacker;
 #[path = "formal/claims.rs"]
 pub(crate) mod claims;
 #[path = "formal/environment.rs"]

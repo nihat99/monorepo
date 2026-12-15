@@ -8,8 +8,8 @@ Inputs:
 A claim runs the source lines of every function it reaches. A line is trusted if it lies in a
 formal module (formal.rs or formal/), which an auditor reads rather than Lean proves about, and
 production otherwise. Trusted lines are split by the role of their file (verification/README.md):
-  statement   claims.rs and claims/ (inputs, terms): what the claim says
-  attacker    attacker.rs: what the adversary controls
+  statement   claims.rs and the rest of claims/ (inputs, terms): what the claim says
+  attacker    claims/attacker.rs: what the adversary controls
   model       environment/model and the shared hash model: what production does not compute
   harness     environment/harness: plumbing that runs production
   extract     environment/extract: searches whose result the claim checks
@@ -47,10 +47,11 @@ def is_formal(path):
 def role(path):
     """The role of a file of a formal module, from its path below formal/."""
     rest = path.split("/formal/", 1)[1] if "/formal/" in path else ""
+    # The attacker lives in claims/ but is an assumption, not the statement.
+    if rest == "claims/attacker.rs" or rest.startswith("claims/attacker/"):
+        return "attacker"
     if rest == "claims.rs" or rest.startswith("claims/"):
         return "statement"
-    if rest == "attacker.rs" or rest.startswith("attacker/"):
-        return "attacker"
     # The hash model that every target shares is cryptography/src/formal/environment.rs.
     if rest == "environment.rs" or rest.startswith("environment/model"):
         return "model"

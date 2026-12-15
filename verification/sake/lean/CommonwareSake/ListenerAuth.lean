@@ -10,7 +10,7 @@ nothing here is trusted. -/
 
 namespace commonware_verification_sake.formal
 open Aeneas Aeneas.Std
-open formal.environment.model.symbolic formal.attacker formal.environment.model.instance formal.environment.model.trace formal.environment.harness formal.environment.extract formal.claims formal.claims.terms
+open formal.environment.model.symbolic formal.claims.attacker formal.environment.model.instance formal.environment.model.trace formal.environment.harness formal.environment.extract formal.claims formal.claims.terms
 @[expose] public section
 
 /-- What a listener's session rests on: its dialer started with it and kept a transcript that

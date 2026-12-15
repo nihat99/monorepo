@@ -2,10 +2,12 @@
 //! compare two decodes), holding everything the claim quantifies over except the model it runs
 //! on.
 
-use super::super::{
-    super::rules::Chunk,
+use super::{
+    super::{
+        super::rules::Chunk,
+        environment::{harness::CheckedShard, model::Digest},
+    },
     attacker::{Codeword, Shards},
-    environment::{harness::CheckedShard, model::Digest},
 };
 
 /// A configuration: `total` shards, of which any `min` suffice.

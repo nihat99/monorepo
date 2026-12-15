@@ -11,7 +11,7 @@
 //! hashed instance [`Hashed`], for every [`Hash`], where a hash with collisions could break one,
 //! the claim exhibits a collision instead; the claims about runs on the symbolic instance of
 //! [`super::environment::model::instance`], over the terms of
-//! [`super::environment::model::symbolic`], against the attacker of [`super::attacker`].
+//! [`super::environment::model::symbolic`], against the attacker of [`attacker`].
 //! `verification/sake` extracts these.
 
 #[cfg(any(test, feature = "fuzz", formal_production))]
@@ -26,7 +26,6 @@ use super::{
     super::rules::{
         Context, Exchange, Syn, Window, dial_end, dial_start, listen_end, listen_start,
     },
-    attacker::{Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe},
     environment::{
         extract::{signed_against, signed_both},
         harness::{accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack},
@@ -38,6 +37,7 @@ use super::{
     },
 };
 use crate::formal_hash::{Hash, is_collision};
+use attacker::{Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe};
 #[cfg(any(test, feature = "fuzz", formal_production))]
 use terms::signs_as;
 use terms::{
@@ -954,6 +954,8 @@ pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
     }
 }
 
+#[path = "claims/attacker.rs"]
+pub(crate) mod attacker;
 #[path = "claims/inputs.rs"]
 pub(crate) mod inputs;
 #[path = "claims/terms.rs"]

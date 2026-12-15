@@ -2962,7 +2962,7 @@ def merkle.formal.environment.extract.extract_range
         location b nb ib s1
 
 /-- [commonware_storage::merkle::formal::claims::verify_range_binding]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 45:0-124:1 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 47:0-126:1 -/
 def merkle.formal.claims.verify_range_binding
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -4710,7 +4710,7 @@ def merkle.formal.environment.extract.extract_multi
         location eb nb ib s1
 
 /-- [commonware_storage::merkle::formal::claims::verify_multi_binding]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 144:0-223:1 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 146:0-225:1 -/
 def merkle.formal.claims.verify_multi_binding
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -5048,7 +5048,7 @@ def merkle.formal.environment.model.sort_nodes
 partial_fixpoint
 
 /-- [commonware_storage::merkle::formal::claims::multi_completeness]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 257:0-298:1 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 259:0-300:1 -/
 def merkle.formal.claims.multi_completeness
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -6063,7 +6063,7 @@ def merkle.formal.environment.model.honest_node
     else ok none
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 373:51-375:5 -/
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption.call
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
@@ -6089,7 +6089,7 @@ def
     i
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_mut]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 373:51-375:5 -/
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption.call_mut
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
@@ -6112,7 +6112,7 @@ def
   ok (o, state)
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}::call_once]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 373:51-375:5 -/
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption.call_once
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
@@ -6133,7 +6133,7 @@ def
   ok o
 
 /-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnOnce<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 373:51-375:5 -/
 @[reducible]
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnOnceTuplePositionOption
@@ -6153,7 +6153,7 @@ def
 }
 
 /-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::FnMut<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 373:51-375:5 -/
 @[reducible]
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnMutTuplePositionOption
@@ -6176,7 +6176,7 @@ def
 }
 
 /-- Trait implementation: [commonware_storage::merkle::formal::claims::range_completeness::{impl core::ops::function::Fn<(commonware_storage::merkle::position::Position<F>,), core::option::Option<Clause1_Digest>> for commonware_storage::merkle::formal::claims::range_completeness::{closure}<'_0, '_1, F, H, E, Clause0_peaks_ty, Clause0_nodes_to_pin_ty, Clause0_parent_heights_ty, Clause1_Digest>}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 373:51-375:5 -/
 @[reducible]
 def
   merkle.formal.claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption
@@ -6199,7 +6199,7 @@ def
 }
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness]:
-    Source: 'storage/src/merkle/formal/claims.rs', lines 326:0-388:1 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 328:0-390:1 -/
 def merkle.formal.claims.range_completeness
   {F : Type _} {H : Type _} {E : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -6903,7 +6903,7 @@ def qmdb.formal.environment.harness.variable
   ok sink.bytes
 
 /-- [commonware_storage::qmdb::formal::claims::variable_injective]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 38:0-51:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 40:0-53:1 -/
 def qmdb.formal.claims.variable_injective
   (input : qmdb.formal.claims.inputs.VariableInjective) : RustM Bool := do
   let b ← qmdb.formal.claims.terms.fits input.a
@@ -7015,7 +7015,7 @@ def qmdb.formal.environment.harness.fixed
   ok sink.bytes
 
 /-- [commonware_storage::qmdb::formal::claims::fixed_injective]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 64:0-75:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 66:0-77:1 -/
 def qmdb.formal.claims.fixed_injective
   (input : qmdb.formal.claims.inputs.FixedInjective) : RustM Bool := do
   let b ← qmdb.formal.claims.terms.fits input.a
@@ -7049,7 +7049,7 @@ def qmdb.formal.claims.fixed_injective
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::value_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 97:0-172:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 99:0-174:1 -/
 def qmdb.formal.claims.value_binding
   {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}
@@ -7192,7 +7192,7 @@ def qmdb.formal.claims.value_binding
   else ok true
 
 /-- [commonware_storage::qmdb::formal::claims::commit_binding]:
-    Source: 'storage/src/qmdb/formal/claims.rs', lines 190:0-282:1 -/
+    Source: 'storage/src/qmdb/formal/claims.rs', lines 192:0-284:1 -/
 def qmdb.formal.claims.commit_binding
   {F : Type _} {H : Type _} {Clause0_peaks_ty : Type _}
   {Clause0_nodes_to_pin_ty : Type _} {Clause0_parent_heights_ty : Type _}

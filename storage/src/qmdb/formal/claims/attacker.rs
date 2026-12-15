@@ -1,8 +1,8 @@
-//! What the adversary controls in the claims of [`super::claims`]: the proofs of operations it
+//! What the adversary controls in the claims of [`claims`](super): the proofs of operations it
 //! sends. Every field is the adversary's choice, so these types bound what the claims quantify over
 //! and need review.
 
-use super::claims::inputs::Operation;
+use super::inputs::Operation;
 use crate::merkle::{Family, Location, Proof};
 use commonware_cryptography::Digest;
 

@@ -35,37 +35,40 @@ structure formal_hash.Collision (I : Type _) where
   a : I
   b : I
 
-/-- [commonware_verification_sake::formal::attacker::Recipe]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 34:0-65:1 -/
+/-- [commonware_verification_sake::formal::claims::attacker::Recipe]
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 34:0-65:1 -/
 @[discriminant isize]
-inductive formal.attacker.Recipe where
-| Name : Std.U64 → formal.attacker.Recipe
-| Version : Bool → formal.attacker.Recipe
-| Label : Std.U8 → formal.attacker.Recipe
-| Time : Std.U64 → formal.attacker.Recipe
-| Identity : Std.U64 → formal.attacker.Recipe
-| Known : Std.Usize → formal.attacker.Recipe
-| Signed : formal.attacker.Recipe → formal.attacker.Recipe
-| IdentityOf : formal.attacker.Recipe → formal.attacker.Recipe
+inductive formal.claims.attacker.Recipe where
+| Name : Std.U64 → formal.claims.attacker.Recipe
+| Version : Bool → formal.claims.attacker.Recipe
+| Label : Std.U8 → formal.claims.attacker.Recipe
+| Time : Std.U64 → formal.claims.attacker.Recipe
+| Identity : Std.U64 → formal.claims.attacker.Recipe
+| Known : Std.Usize → formal.claims.attacker.Recipe
+| Signed : formal.claims.attacker.Recipe → formal.claims.attacker.Recipe
+| IdentityOf : formal.claims.attacker.Recipe → formal.claims.attacker.Recipe
 | Sign :
-  formal.attacker.Recipe →
-  formal.attacker.Recipe →
-  formal.attacker.Recipe
-| Ephemeral : formal.attacker.Recipe → formal.attacker.Recipe
-| LowOrder : Std.U64 → formal.attacker.Recipe
-| Encode : formal.attacker.Recipe → Std.U64 → formal.attacker.Recipe
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe
+| Ephemeral : formal.claims.attacker.Recipe → formal.claims.attacker.Recipe
+| LowOrder : Std.U64 → formal.claims.attacker.Recipe
+| Encode :
+  formal.claims.attacker.Recipe →
+  Std.U64 →
+  formal.claims.attacker.Recipe
 | Shared :
-  formal.attacker.Recipe →
-  formal.attacker.Recipe →
-  formal.attacker.Recipe
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe
 | Commit :
-  formal.attacker.Recipe →
-  formal.attacker.Recipe →
-  formal.attacker.Recipe
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe
 | Code :
-  formal.attacker.Recipe →
-  formal.attacker.Recipe →
-  formal.attacker.Recipe
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Recipe
 
 /-- [commonware_verification_sake::formal::environment::model::symbolic::Term]
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/symbolic.rs', lines 37:0-66:1 -/
@@ -100,20 +103,20 @@ inductive formal.environment.model.symbolic.Term where
   formal.environment.model.symbolic.Term →
   formal.environment.model.symbolic.Term
 
-/-- [commonware_verification_sake::formal::attacker::SynRecipe]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 126:0-130:1 -/
-structure formal.attacker.SynRecipe where
+/-- [commonware_verification_sake::formal::claims::attacker::SynRecipe]
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 126:0-130:1 -/
+structure formal.claims.attacker.SynRecipe where
   time_ms : Std.U64
-  epk : formal.attacker.Recipe
-  sig : formal.attacker.Recipe
+  epk : formal.claims.attacker.Recipe
+  sig : formal.claims.attacker.Recipe
 
-/-- [commonware_verification_sake::formal::attacker::SynAckRecipe]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 135:0-140:1 -/
-structure formal.attacker.SynAckRecipe where
+/-- [commonware_verification_sake::formal::claims::attacker::SynAckRecipe]
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 135:0-140:1 -/
+structure formal.claims.attacker.SynAckRecipe where
   time_ms : Std.U64
-  epk : formal.attacker.Recipe
-  sig : formal.attacker.Recipe
-  confirmation : formal.attacker.Recipe
+  epk : formal.claims.attacker.Recipe
+  sig : formal.claims.attacker.Recipe
+  confirmation : formal.claims.attacker.Recipe
 
 /-- [commonware_verification_sake::rules::Syn]
     Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 120:0-127:1 -/
@@ -130,9 +133,9 @@ structure rules.SynAck (E : Type _) (G : Type _) (C : Type _) where
   sig : G
   confirmation : C
 
-/-- [commonware_verification_sake::formal::attacker::Listen]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 217:0-226:1 -/
-structure formal.attacker.Listen where
+/-- [commonware_verification_sake::formal::claims::attacker::Listen]
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 217:0-226:1 -/
+structure formal.claims.attacker.Listen where
   listener : Std.U64
   dialer : Std.U64
   «namespace» : Std.U64
@@ -140,11 +143,11 @@ structure formal.attacker.Listen where
   now : Std.U64
   start : Std.U64
   «end» : Std.U64
-  syn : formal.attacker.SynRecipe
+  syn : formal.claims.attacker.SynRecipe
 
-/-- [commonware_verification_sake::formal::attacker::Dial]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 203:0-211:1 -/
-structure formal.attacker.Dial where
+/-- [commonware_verification_sake::formal::claims::attacker::Dial]
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 203:0-211:1 -/
+structure formal.claims.attacker.Dial where
   dialer : Std.U64
   listener : Std.U64
   «namespace» : Std.U64
@@ -153,23 +156,23 @@ structure formal.attacker.Dial where
   start : Std.U64
   «end» : Std.U64
 
-/-- [commonware_verification_sake::formal::attacker::Action]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/attacker.rs', lines 179:0-198:1 -/
+/-- [commonware_verification_sake::formal::claims::attacker::Action]
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/attacker.rs', lines 179:0-198:1 -/
 @[discriminant isize]
-inductive formal.attacker.Action where
-| Fresh : formal.attacker.Action
-| CompromiseKey : Std.U64 → formal.attacker.Action
-| CompromiseSession : Std.Usize → formal.attacker.Action
-| Dial : formal.attacker.Dial → formal.attacker.Action
-| Listen : formal.attacker.Listen → formal.attacker.Action
+inductive formal.claims.attacker.Action where
+| Fresh : formal.claims.attacker.Action
+| CompromiseKey : Std.U64 → formal.claims.attacker.Action
+| CompromiseSession : Std.Usize → formal.claims.attacker.Action
+| Dial : formal.claims.attacker.Dial → formal.claims.attacker.Action
+| Listen : formal.claims.attacker.Listen → formal.claims.attacker.Action
 | FinishDial :
   Std.Usize →
-  formal.attacker.SynAckRecipe →
-  formal.attacker.Action
+  formal.claims.attacker.SynAckRecipe →
+  formal.claims.attacker.Action
 | FinishListen :
   Std.Usize →
-  formal.attacker.Recipe →
-  formal.attacker.Action
+  formal.claims.attacker.Recipe →
+  formal.claims.attacker.Action
 
 /-- [commonware_verification_sake::rules::Window]
     Source: 'src/../../../cryptography/src/handshake/sake/rules.rs', lines 88:0-93:1 -/
@@ -178,7 +181,7 @@ structure rules.Window where
   «end» : Std.U64
 
 /-- [commonware_verification_sake::formal::claims::inputs::Handshake]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 21:0-42:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 23:0-44:1 -/
 structure formal.claims.inputs.Handshake where
   «namespace» : Std.U64
   early : Bool
@@ -192,7 +195,7 @@ structure formal.claims.inputs.Handshake where
   listener_secret : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::HandshakeCompletes]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 47:0-68:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 49:0-70:1 -/
 structure formal.claims.inputs.HandshakeCompletes where
   transcript : formal.environment.model.symbolic.Term
   early : Bool
@@ -206,20 +209,20 @@ structure formal.claims.inputs.HandshakeCompletes where
   listener_secret : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::DialerRejectsOtherVersion]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 72:0-77:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 74:0-79:1 -/
 structure formal.claims.inputs.DialerRejectsOtherVersion where
   handshake : formal.claims.inputs.Handshake
   msg : rules.Syn formal.environment.model.symbolic.Term
     formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenerRejectsReencodedKey]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 81:0-86:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 83:0-88:1 -/
 structure formal.claims.inputs.ListenerRejectsReencodedKey where
   handshake : formal.claims.inputs.Handshake
   epk : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::inputs::HandshakeReachable]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 91:0-112:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 93:0-114:1 -/
 structure formal.claims.inputs.HandshakeReachable where
   «namespace» : Std.U64
   early : Bool
@@ -238,7 +241,7 @@ structure formal.claims.inputs.HandshakeReachable where
 def formal.environment.model.instance.Signer := Std.U64
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenStep]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 116:0-129:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 118:0-131:1 -/
 structure formal.claims.inputs.ListenStep where
   early : Bool
   transcript : formal.environment.model.symbolic.Term
@@ -248,7 +251,7 @@ structure formal.claims.inputs.ListenStep where
   fresh : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::StepsRejectLowOrder]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 134:0-147:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 136:0-149:1 -/
 structure formal.claims.inputs.StepsRejectLowOrder (D : Type _) where
   listen : formal.claims.inputs.ListenStep
   peer : formal.environment.model.symbolic.Term
@@ -260,7 +263,7 @@ structure formal.claims.inputs.StepsRejectLowOrder (D : Type _) where
     formal.environment.model.symbolic.Term D
 
 /-- [commonware_verification_sake::formal::claims::inputs::DialerRun]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 151:0-164:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 153:0-166:1 -/
 structure formal.claims.inputs.DialerRun where
   «namespace» : Std.U64
   early : Bool
@@ -270,7 +273,7 @@ structure formal.claims.inputs.DialerRun where
   secret : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenerRun]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 169:0-186:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 171:0-188:1 -/
 structure formal.claims.inputs.ListenerRun where
   «namespace» : Std.U64
   early : Bool
@@ -283,50 +286,50 @@ structure formal.claims.inputs.ListenerRun where
     formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::inputs::DialerSignatureBinds]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 190:0-195:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 192:0-197:1 -/
 structure formal.claims.inputs.DialerSignatureBinds where
   a : formal.claims.inputs.DialerRun
   b : formal.claims.inputs.DialerRun
 
 /-- [commonware_verification_sake::formal::claims::inputs::ListenerSignatureBinds]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 199:0-204:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 201:0-206:1 -/
 structure formal.claims.inputs.ListenerSignatureBinds where
   a : formal.claims.inputs.ListenerRun
   b : formal.claims.inputs.ListenerRun
 
 /-- [commonware_verification_sake::formal::claims::inputs::RolesSignDifferentTranscripts]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 208:0-213:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 210:0-215:1 -/
 structure formal.claims.inputs.RolesSignDifferentTranscripts where
   a : formal.claims.inputs.DialerRun
   b : formal.claims.inputs.ListenerRun
 
 /-- [commonware_verification_sake::formal::claims::inputs::AtTime]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 218:0-223:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 220:0-225:1 -/
 structure formal.claims.inputs.AtTime where
-  schedule : alloc.vec.Vec formal.attacker.Action
+  schedule : alloc.vec.Vec formal.claims.attacker.Action
   time : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::Secrecy]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 228:0-235:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 230:0-237:1 -/
 structure formal.claims.inputs.Secrecy where
-  schedule : alloc.vec.Vec formal.attacker.Action
+  schedule : alloc.vec.Vec formal.claims.attacker.Action
   time : Std.Usize
-  recipe : formal.attacker.Recipe
+  recipe : formal.claims.attacker.Recipe
 
 /-- [commonware_verification_sake::formal::claims::inputs::InjectiveAgreement]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 239:0-246:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 241:0-248:1 -/
 structure formal.claims.inputs.InjectiveAgreement where
-  schedule : alloc.vec.Vec formal.attacker.Action
+  schedule : alloc.vec.Vec formal.claims.attacker.Action
   first : Std.Usize
   second : Std.Usize
 
 /-- [commonware_verification_sake::formal::claims::inputs::Erasure]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 251:0-260:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/inputs.rs', lines 253:0-262:1 -/
 structure formal.claims.inputs.Erasure where
-  schedule : alloc.vec.Vec formal.attacker.Action
+  schedule : alloc.vec.Vec formal.claims.attacker.Action
   dialed : Std.Usize
   answered : Std.Usize
-  recipe : formal.attacker.Recipe
+  recipe : formal.claims.attacker.Recipe
 
 /-- [commonware_verification_sake::formal::environment::model::trace::Session]
     Source: 'src/../../../cryptography/src/handshake/sake/formal/environment/model/trace.rs', lines 84:0-100:1 -/
@@ -386,38 +389,38 @@ structure formal.environment.model.trace.Trace where
   fresh : Std.Usize
 
 /-- Trait declaration: [commonware_verification_sake::formal::claims::terms::Witness]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 102:0-105:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 104:0-107:1 -/
 structure formal.claims.terms.Witness (Self : Type _) where
   satisfies : Self → formal.environment.model.trace.Event → RustM Bool
 
 /-- [commonware_verification_sake::formal::claims::terms::Answered]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 108:0-112:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 110:0-114:1 -/
 structure formal.claims.terms.Answered where
   listener : Std.U64
   dialer : Std.U64
   transcript : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::terms::Started]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 134:0-138:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 136:0-140:1 -/
 structure formal.claims.terms.Started where
   dialer : Std.U64
   listener : Std.U64
   transcript : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::terms::Finished]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 160:0-164:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 162:0-166:1 -/
 structure formal.claims.terms.Finished where
   dialer : Std.U64
   listener : Std.U64
   transcript : formal.environment.model.symbolic.Term
 
 /-- [commonware_verification_sake::formal::claims::terms::KeyLeaked]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 185:0-187:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 187:0-189:1 -/
 structure formal.claims.terms.KeyLeaked where
   participant : Std.U64
 
 /-- [commonware_verification_sake::formal::claims::terms::SessionLeaked]
-    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 199:0-201:1 -/
+    Source: 'src/../../../cryptography/src/handshake/sake/formal/claims/terms.rs', lines 201:0-203:1 -/
 structure formal.claims.terms.SessionLeaked where
   transcript : formal.environment.model.symbolic.Term
 

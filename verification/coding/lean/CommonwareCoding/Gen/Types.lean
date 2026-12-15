@@ -29,26 +29,26 @@ structure rules.Chunk (S : Type _) (P : Type _) where
   proof : P
 
 /-- [commonware_verification_coding::formal::claims::inputs::Params]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 13:0-18:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 15:0-20:1 -/
 structure formal.claims.inputs.Params where
   total : Std.U16
   min : Std.U16
 
 /-- [commonware_verification_coding::formal::claims::inputs::EncodedShardsCheck]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 22:0-27:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 24:0-29:1 -/
 structure formal.claims.inputs.EncodedShardsCheck where
   params : formal.claims.inputs.Params
   data : alloc.vec.Vec Std.U8
 
 /-- [commonware_verification_coding::formal::claims::inputs::EncodedShardsDecode]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 31:0-38:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 33:0-40:1 -/
 structure formal.claims.inputs.EncodedShardsDecode where
   params : formal.claims.inputs.Params
   data : alloc.vec.Vec Std.U8
   indices : alloc.vec.Vec Std.U16
 
 /-- [commonware_verification_coding::formal::claims::inputs::TwoDecodes]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 44:0-53:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 46:0-55:1 -/
 structure formal.claims.inputs.TwoDecodes (P : Type _) where
   params : formal.claims.inputs.Params
   root : Array Std.U8 32#usize
@@ -56,14 +56,14 @@ structure formal.claims.inputs.TwoDecodes (P : Type _) where
   b : alloc.vec.Vec (rules.Chunk (alloc.vec.Vec Std.U8) P)
 
 /-- [commonware_verification_coding::formal::claims::inputs::DecodeCommitsCanonically]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 57:0-64:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 59:0-66:1 -/
 structure formal.claims.inputs.DecodeCommitsCanonically (P : Type _) where
   params : formal.claims.inputs.Params
   root : Array Std.U8 32#usize
   chunks : alloc.vec.Vec (rules.Chunk (alloc.vec.Vec Std.U8) P)
 
 /-- [commonware_verification_coding::formal::claims::inputs::ForgedCodewordFails]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 68:0-75:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 70:0-77:1 -/
 structure formal.claims.inputs.ForgedCodewordFails where
   params : formal.claims.inputs.Params
   values : alloc.vec.Vec (alloc.vec.Vec Std.U8)
@@ -78,7 +78,7 @@ structure rules.Checked (D : Type _) (S : Type _) where
   digest : D
 
 /-- [commonware_verification_coding::formal::claims::inputs::DecodeRejectsOtherCommitments]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 79:0-86:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 81:0-88:1 -/
 structure formal.claims.inputs.DecodeRejectsOtherCommitments where
   params : formal.claims.inputs.Params
   root : Array Std.U8 32#usize
@@ -86,7 +86,7 @@ structure formal.claims.inputs.DecodeRejectsOtherCommitments where
     Std.U8))
 
 /-- [commonware_verification_coding::formal::claims::inputs::CheckBinds]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 90:0-101:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 92:0-103:1 -/
 structure formal.claims.inputs.CheckBinds (P : Type _) where
   total : Std.U16
   root : Array Std.U8 32#usize
@@ -95,7 +95,7 @@ structure formal.claims.inputs.CheckBinds (P : Type _) where
   b : rules.Chunk (alloc.vec.Vec Std.U8) P
 
 /-- [commonware_verification_coding::formal::claims::inputs::DecodeIgnoresOrder]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 105:0-116:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 107:0-118:1 -/
 structure formal.claims.inputs.DecodeIgnoresOrder where
   params : formal.claims.inputs.Params
   root : Array Std.U8 32#usize
@@ -105,7 +105,7 @@ structure formal.claims.inputs.DecodeIgnoresOrder where
   j : Std.Usize
 
 /-- [commonware_verification_coding::formal::claims::inputs::DecodeRejectsDuplicates]
-    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 120:0-131:1 -/
+    Source: 'src/../../../coding/src/reed_solomon/formal/claims/inputs.rs', lines 122:0-133:1 -/
 structure formal.claims.inputs.DecodeRejectsDuplicates where
   params : formal.claims.inputs.Params
   root : Array Std.U8 32#usize

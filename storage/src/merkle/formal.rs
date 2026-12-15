@@ -15,8 +15,8 @@
 //!
 //! - `claims`: the claims, their inputs in `claims::inputs`, and in `claims::terms` what they
 //!   are stated in, such as what a collision is. An auditor reads all of it.
-//! - `attacker`: the openings and proofs the adversary sends, which bound what the binding claims
-//!   quantify over. An auditor reads all of it.
+//! - `claims::attacker`: the openings and proofs the adversary sends, which bound what the
+//!   binding claims quantify over. An auditor reads all of it.
 //! - `environment`: what the claims run on. Its `environment::model` is the honest structure,
 //!   which production computes in code that is not extracted, and the trusted shape of a peak;
 //!   the completeness claims are stated over it, so an auditor reads it too. Its
@@ -34,8 +34,6 @@
     clippy::len_zero
 )]
 
-#[path = "formal/attacker.rs"]
-pub(crate) mod attacker;
 #[path = "formal/claims.rs"]
 pub(crate) mod claims;
 #[path = "formal/environment.rs"]

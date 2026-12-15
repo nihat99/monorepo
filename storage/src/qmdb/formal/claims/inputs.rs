@@ -2,9 +2,9 @@
 //! the claim quantifies over except the hasher it runs with, and [`Operation`], an operation given
 //! by the encodings of its parts. What the adversary sends is in [`attacker`].
 //!
-//! [`attacker`]: super::super::attacker
+//! [`attacker`]: super::attacker
 
-use super::super::attacker::{LocatedProof, OperationProof};
+use super::attacker::{LocatedProof, OperationProof};
 use crate::{
     merkle::{Family, Location},
     qmdb::operation::frame::Keyless,

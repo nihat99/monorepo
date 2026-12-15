@@ -5,8 +5,7 @@
 //! about. This glue is not extracted or proved.
 
 use super::{
-    attacker,
-    claims::{self, inputs},
+    claims::{self, attacker, inputs},
     environment::model,
 };
 use crate::merkle::{

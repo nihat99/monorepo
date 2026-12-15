@@ -26,7 +26,7 @@ compiles it unchanged. The files follow the layout of [`verification/README.md`]
     `Secrecy`), and `ListenStep`, `DialerRun` and `ListenerRun` are parts that several share.
   - [`claims/terms.rs`](../../cryptography/src/handshake/sake/formal/claims/terms.rs), what the claims are stated in: which earlier event
     a claim asks for, what a transcript extends, what a signature was made with.
-- [`formal/attacker.rs`](../../cryptography/src/handshake/sake/formal/attacker.rs): what the attacker controls, which bounds what the
+- [`formal/claims/attacker.rs`](../../cryptography/src/handshake/sake/formal/claims/attacker.rs): what the attacker controls, which bounds what the
   claims about runs quantify over, so an auditor reads all of it. `Recipe` and `derive`: a
   Dolev-Yao attacker. It knows a list of terms, and `derive` computes a term from it by a recipe:
   it reads every known term and every public value, builds terms with every constructor whose
@@ -148,7 +148,7 @@ transcripts do not commit ephemeral keys, and says nothing about production. It 
 Yao's lesson about a public-key protocol that encrypts a message and its sender's name separately,
 so that an attacker recombines them: here each ephemeral key travels beside the transcript its
 owner signs, not inside it. `man_in_the_middle` in
-[`formal/attacker.rs`](../../cryptography/src/handshake/sake/formal/attacker.rs), compiled only for
+[`formal/claims/attacker.rs`](../../cryptography/src/handshake/sake/formal/claims/attacker.rs), compiled only for
 tests, is the attack, using only what the
 attacker draws and reads off the wire and the rules of `derive`:
 

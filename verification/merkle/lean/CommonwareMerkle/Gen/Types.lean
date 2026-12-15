@@ -347,20 +347,20 @@ structure merkle.proof.Proof (F : Type _) (D : Type _) where
   inactive_peaks : Std.Usize
   digests : alloc.vec.Vec D
 
-/-- [commonware_storage::merkle::formal::attacker::RangeInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 17:0-24:1
+/-- [commonware_storage::merkle::formal::claims::attacker::RangeInclusion]
+    Source: 'storage/src/merkle/formal/claims/attacker.rs', lines 18:0-25:1
     Visibility: public -/
-structure merkle.formal.attacker.RangeInclusion (F : Type _) (D : Type _) (E :
-  Type _) where
+structure merkle.formal.claims.attacker.RangeInclusion (F : Type _) (D :
+  Type _) (E : Type _) where
   proof : merkle.proof.Proof F D
   start : merkle.location.Location F
   elements : alloc.vec.Vec E
 
-/-- [commonware_storage::merkle::formal::attacker::MultiInclusion]
-    Source: 'storage/src/merkle/formal/attacker.rs', lines 35:0-40:1
+/-- [commonware_storage::merkle::formal::claims::attacker::MultiInclusion]
+    Source: 'storage/src/merkle/formal/claims/attacker.rs', lines 36:0-41:1
     Visibility: public -/
-structure merkle.formal.attacker.MultiInclusion (F : Type _) (D : Type _) (E :
-  Type _) where
+structure merkle.formal.claims.attacker.MultiInclusion (F : Type _) (D :
+  Type _) (E : Type _) where
   proof : merkle.proof.Proof F D
   elements : alloc.vec.Vec ((merkle.location.Location F) × E)
 
@@ -371,8 +371,8 @@ structure merkle.formal.claims.inputs.VerifyRangeBinding (F : Type _) (D :
   Type _) (E : Type _) where
   root : D
   location : Std.U64
-  a : merkle.formal.attacker.RangeInclusion F D E
-  b : merkle.formal.attacker.RangeInclusion F D E
+  a : merkle.formal.claims.attacker.RangeInclusion F D E
+  b : merkle.formal.claims.attacker.RangeInclusion F D E
 
 /-- [commonware_storage::merkle::formal::claims::inputs::VerifyMultiBinding]
     Source: 'storage/src/merkle/formal/claims/inputs.rs', lines 44:0-57:1
@@ -381,9 +381,9 @@ structure merkle.formal.claims.inputs.VerifyMultiBinding (F : Type _) (D :
   Type _) (E : Type _) where
   root : D
   location : Std.U64
-  a : merkle.formal.attacker.MultiInclusion F D E
+  a : merkle.formal.claims.attacker.MultiInclusion F D E
   index_a : Std.Usize
-  b : merkle.formal.attacker.MultiInclusion F D E
+  b : merkle.formal.claims.attacker.MultiInclusion F D E
   index_b : Std.Usize
 
 /-- [commonware_storage::merkle::formal::claims::inputs::MultiCompleteness]
@@ -785,7 +785,7 @@ structure merkle.proof.RangePlan (F : Type _) where
   siblings : alloc.vec.Vec (merkle.position.Position F)
 
 /-- [commonware_storage::merkle::formal::claims::range_completeness::{closure}]
-    Source: 'storage/src/merkle/formal/claims.rs', lines 371:51-373:5 -/
+    Source: 'storage/src/merkle/formal/claims.rs', lines 373:51-375:5 -/
 def merkle.formal.claims.range_completeness.closure (F : Type _) (H : Type _)
   (E : Type _) (Clause0_peaks_ty : Type _) (Clause0_nodes_to_pin_ty : Type _)
   (Clause0_parent_heights_ty : Type _) (Clause1_Digest : Type _) :=
@@ -815,18 +815,20 @@ inductive qmdb.operation.frame.Keyless (V : Type _) (L : Type _) where
 | Append : V → qmdb.operation.frame.Keyless V L
 | Commit : Option V → L → qmdb.operation.frame.Keyless V L
 
-/-- [commonware_storage::qmdb::formal::attacker::OperationProof]
-    Source: 'storage/src/qmdb/formal/attacker.rs', lines 16:0-21:1
+/-- [commonware_storage::qmdb::formal::claims::attacker::OperationProof]
+    Source: 'storage/src/qmdb/formal/claims/attacker.rs', lines 16:0-21:1
     Visibility: public -/
-structure qmdb.formal.attacker.OperationProof (F : Type _) (D : Type _) where
+structure qmdb.formal.claims.attacker.OperationProof (F : Type _) (D : Type _)
+  where
   operation : qmdb.operation.frame.Keyless (alloc.vec.Vec Std.U8)
     (alloc.vec.Vec Std.U8)
   proof : merkle.proof.Proof F D
 
-/-- [commonware_storage::qmdb::formal::attacker::LocatedProof]
-    Source: 'storage/src/qmdb/formal/attacker.rs', lines 30:0-37:1
+/-- [commonware_storage::qmdb::formal::claims::attacker::LocatedProof]
+    Source: 'storage/src/qmdb/formal/claims/attacker.rs', lines 30:0-37:1
     Visibility: public -/
-structure qmdb.formal.attacker.LocatedProof (F : Type _) (D : Type _) where
+structure qmdb.formal.claims.attacker.LocatedProof (F : Type _) (D : Type _)
+  where
   location : merkle.location.Location F
   operation : qmdb.operation.frame.Keyless (alloc.vec.Vec Std.U8)
     (alloc.vec.Vec Std.U8)
@@ -858,8 +860,8 @@ structure qmdb.formal.claims.inputs.ValueBinding (F : Type _) (D : Type _)
   where
   root : D
   location : merkle.location.Location F
-  a : qmdb.formal.attacker.OperationProof F D
-  b : qmdb.formal.attacker.OperationProof F D
+  a : qmdb.formal.claims.attacker.OperationProof F D
+  b : qmdb.formal.claims.attacker.OperationProof F D
 
 /-- [commonware_storage::qmdb::formal::claims::inputs::CommitBinding]
     Source: 'storage/src/qmdb/formal/claims/inputs.rs', lines 62:0-69:1
@@ -867,8 +869,8 @@ structure qmdb.formal.claims.inputs.ValueBinding (F : Type _) (D : Type _)
 structure qmdb.formal.claims.inputs.CommitBinding (F : Type _) (D : Type _)
   where
   root : D
-  a : qmdb.formal.attacker.LocatedProof F D
-  b : qmdb.formal.attacker.LocatedProof F D
+  a : qmdb.formal.claims.attacker.LocatedProof F D
+  b : qmdb.formal.claims.attacker.LocatedProof F D
 
 /-- Trait declaration: [commonware_storage::qmdb::operation::frame::Sink]
     Source: 'storage/src/qmdb/operation/frame.rs', lines 36:0-42:1 -/

@@ -3,10 +3,10 @@
 //! [`attacker`]; what is trusted is named here.
 //!
 //! [`Nodes`]: super::super::super::proof::element::Nodes
-//! [`attacker`]: super::super::attacker
+//! [`attacker`]: super::attacker
 
-use super::super::{
-    super::{Family, Location},
+use super::{
+    super::super::{Family, Location},
     attacker::{MultiInclusion, RangeInclusion},
 };
 use alloc::vec::Vec;

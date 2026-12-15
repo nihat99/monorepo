@@ -17,13 +17,13 @@
 //!
 //! It also knows every point of small order, in every encoding. Opening a signature is the only way
 //! it takes a term apart: it inverts no hash, code or key exchange. The attacker knows nothing of a
-//! run but the list: the runs of [`super::environment::model::trace`] append to it every field of
-//! every message sent and every value that leaks.
+//! run but the list: the runs of [`super::super::environment::model::trace`] append to it every
+//! field of every message sent and every value that leaks.
 //!
 //! A run executes a [`Schedule`]: every [`Action`], from who dials whom to what the attacker sends
 //! and what leaks when, is the attacker's choice.
 
-use super::{
+use super::super::{
     super::rules::{Syn, SynAck},
     environment::model::symbolic::{Term, identity, shared},
 };
@@ -229,7 +229,7 @@ pub(crate) struct Listen {
 pub(crate) type Schedule = Vec<Action>;
 
 #[cfg(test)]
-use super::{
+use super::super::{
     super::rules::{self, Context, Terms, Window},
     environment::model::{
         instance::{Draw, Native, Signer},

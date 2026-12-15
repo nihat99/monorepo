@@ -25,7 +25,7 @@ itself, from the arguments in [`production.args`](production.args):
   `excludes` and `next_index`.
 
 Three formal modules state the claims, each with the files below. None has an adversary
-(`attacker.rs`), a model (`environment/model.rs`) or a search (`environment/extract.rs`): the
+(`claims/attacker.rs`), a model (`environment/model.rs`) or a search (`environment/extract.rs`): the
 claims compare production with production or with terms stated in `claims/terms.rs`.
 
 - [`floor/formal.rs`](../../storage/src/qmdb/floor/formal.rs) lists the rules a driver of the walk

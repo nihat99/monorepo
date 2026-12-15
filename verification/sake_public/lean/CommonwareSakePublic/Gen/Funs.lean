@@ -358,7 +358,7 @@ def handshake.sake.exchange.SecretKey.new
   ok { inner := s }
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::terms::within]:
-    Source: 'cryptography/src/handshake/sake/formal/claims/terms.rs', lines 29:0-31:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims/terms.rs', lines 31:0-33:1 -/
 def handshake.sake.formal.claims.terms.within
   (start : Std.U64) («end» : Std.U64) (time_ms : Std.U64) : RustM Bool := do
   if start <= time_ms
@@ -373,7 +373,7 @@ def handshake.sake.formal.environment.model.public.participant
   Slice.index_usize bytes2 0#usize
 
 /-- [commonware_cryptography::handshake::sake::formal::claims::terms::signs_as]:
-    Source: 'cryptography/src/handshake/sake/formal/claims/terms.rs', lines 35:0-37:1 -/
+    Source: 'cryptography/src/handshake/sake/formal/claims/terms.rs', lines 37:0-39:1 -/
 def handshake.sake.formal.claims.terms.signs_as
   (sig : handshake.sake.formal.environment.model.public.Sig)
   (participant : Std.U8) :

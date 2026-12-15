@@ -13,8 +13,11 @@ use super::{
         Context as Ctx, Error, Version, dial_end, dial_start, listen_end, listen_start, protocol,
         rules::{self, Context, Rejection, Syn, Window},
     },
-    attacker::{Action, Dial, Listen, Recipe, Schedule, SynAckRecipe, SynRecipe},
-    claims::{self, inputs},
+    claims::{
+        self,
+        attacker::{Action, Dial, Listen, Recipe, Schedule, SynAckRecipe, SynRecipe},
+        inputs,
+    },
     environment::{
         harness::public_context,
         model::{

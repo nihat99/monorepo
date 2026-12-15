@@ -2,15 +2,17 @@
 //! the scenario that claims with the same inputs share. Fields are owned, so that a fuzzer builds
 //! a claim's input through the same entry point that Lean quantifies over.
 
-use super::super::{
-    super::rules::{Syn, SynAck, Window},
-    attacker::{Recipe, Schedule},
-    environment::model::{instance::Signer, symbolic::Term},
-};
 #[cfg(any(test, feature = "fuzz", formal_production))]
 use super::super::{
     super::{exchange::EphemeralPublicKey, protocol::Version},
     environment::model::public::Sig,
+};
+use super::{
+    super::{
+        super::rules::{Syn, SynAck, Window},
+        environment::model::{instance::Signer, symbolic::Term},
+    },
+    attacker::{Recipe, Schedule},
 };
 #[cfg(any(test, feature = "fuzz", formal_production))]
 use crate::transcript::Summary;

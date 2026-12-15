@@ -3,13 +3,15 @@
 
 #[cfg(any(test, feature = "fuzz", formal_production))]
 use super::super::environment::model::{self, public::Sig};
-use super::super::{
-    super::rules::Window,
-    attacker::{Action, Recipe, derive},
-    environment::model::{
-        symbolic::Term,
-        trace::{Event, Trace},
+use super::{
+    super::{
+        super::rules::Window,
+        environment::model::{
+            symbolic::Term,
+            trace::{Event, Trace},
+        },
     },
+    attacker::{Action, Recipe, derive},
 };
 use crate::formal_hash::{Hash, same};
 

@@ -5,10 +5,14 @@ use super::{
         Context as Ctx, dial_start, listen_start, protocol,
         rules::{self, Context, Syn, Terms, Window},
     },
-    attacker::{
-        Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe, Unbound, derive, man_in_the_middle,
+    claims::{
+        self,
+        attacker::{
+            Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe, Unbound, derive,
+            man_in_the_middle,
+        },
+        inputs,
     },
-    claims::{self, inputs},
     environment::{
         harness::{public_context, syn as harness_syn},
         model::{

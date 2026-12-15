@@ -23,7 +23,7 @@ the `fuzzing` feature. Its files follow the [layout](../README.md#layout-of-a-fo
   `decode_rejects_duplicates`), and one struct of [`claims/inputs.rs`](../../coding/src/reed_solomon/formal/claims/inputs.rs), also read in full;
   [`claims/terms.rs`](../../coding/src/reed_solomon/formal/claims/terms.rs) says what a hash or commitment collision is and what
   breaking the binding of a commitment is.
-- [`formal/attacker.rs`](../../coding/src/reed_solomon/formal/attacker.rs): read all of it. The shards an adversary hands out
+- [`formal/claims/attacker.rs`](../../coding/src/reed_solomon/formal/claims/attacker.rs): read all of it. The shards an adversary hands out
   (`Shards`: any bytes, index and opening) and the values a dishonest encoder commits to
   (`Codeword`).
 - [`formal/environment/model.rs`](../../coding/src/reed_solomon/formal/environment/model.rs): read all of it. It is the instance

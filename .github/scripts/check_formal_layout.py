@@ -20,7 +20,8 @@ Rules
 1. A formal/ directory sits beside a formal.rs that declares its files, and a formal.rs has a
    formal/ directory beside it.
 2. The files of formal/ are named for their role: claims.rs (required unless environment.rs is
-   the only file), and optionally attacker.rs, environment.rs, fuzz.rs and tests.rs.
+   the only file), and optionally environment.rs, fuzz.rs and tests.rs. What the adversary
+   controls, if anything, is claims/attacker.rs (or claims/attacker/), and nowhere else.
 3. A file that outgrows itself becomes a directory of the same name beside it: environment.rs
    declares the files of environment/, which are named for what they hold, such as
    environment/model.rs (never environment_model.rs).
@@ -41,7 +42,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROLES = ("claims", "attacker", "environment", "fuzz", "tests")
+ROLES = ("claims", "environment", "fuzz", "tests")
+# The only place of the attacker, relative to formal/.
+ATTACKER = "claims"
 REQUIRED = ("claims",)
 NAME = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 # Outer attributes, then a file module declaration `mod name;`.
@@ -89,15 +92,22 @@ class Checker:
     def report(self, path: Path, message: str):
         self.problems.append(f"{self.rel(path)}: {message}")
 
-    def directory(self, parent: Path, directory: Path, top: bool):
-        """Check directory, whose files parent (the .rs file beside it) declares."""
+    def directory(self, parent: Path, directory: Path, where: str):
+        """Check directory, whose files parent (the .rs file beside it) declares.
+
+        where is the path of directory below formal/, empty for formal/ itself.
+        """
+        top = where == ""
         roles = ", ".join(ROLES)
         files = {}
         for entry in sorted(directory.iterdir()):
+            misplaced = entry.stem == "attacker" and where != ATTACKER
+            if misplaced:
+                self.report(entry, f"the attacker belongs in {ATTACKER}/attacker.rs")
             if entry.is_dir():
                 if not (directory / f"{entry.name}.rs").is_file():
                     self.report(entry, f"no {entry.name}.rs beside it to declare its files")
-                elif top and entry.name not in ROLES:
+                elif top and entry.name not in ROLES and not misplaced:
                     self.report(entry, f"directory of a file that is not a role ({roles})")
             elif entry.suffix != ".rs":
                 self.report(entry, "not a Rust file")
@@ -107,7 +117,7 @@ class Checker:
                 self.report(entry, "name is not snake_case")
             else:
                 files[entry.stem] = entry
-                if top and entry.stem not in ROLES:
+                if top and entry.stem not in ROLES and not misplaced:
                     role = next((r for r in ROLES if entry.stem.startswith(r + "_")), None)
                     hint = f"; move it to {role}/{entry.stem[len(role) + 1:]}.rs" if role else ""
                     self.report(entry, f"not a role ({roles}){hint}")
@@ -137,7 +147,7 @@ class Checker:
         for stem, file in files.items():
             nested = directory / stem
             if nested.is_dir():
-                self.directory(file, nested, False)
+                self.directory(file, nested, f"{where}/{stem}" if where else stem)
             else:
                 for name, _ in declarations(file):
                     self.report(file, f"declares mod {name} but has no {stem}/ directory")
@@ -161,7 +171,7 @@ def main() -> int:
     for module in modules:
         directory = module.parent / "formal"
         if directory.is_dir():
-            checker.directory(module, directory, True)
+            checker.directory(module, directory, "")
         else:
             checker.report(module, "no formal/ directory beside it")
 

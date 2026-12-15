@@ -16,8 +16,8 @@
 //!
 //! - [`claims`]: the claims, and in [`claims::terms`] what they are stated in, such as which
 //!   earlier event a claim asks for. An auditor reads all of it.
-//! - [`attacker`]: what the attacker controls: what it computes from the terms it knows, and the
-//!   actions of a run. An auditor reads all of it: it bounds what the claims about runs quantify
+//! - [`claims::attacker`]: what the attacker controls: what it computes from the terms it knows,
+//!   and the actions of a run. An auditor reads all of it: it bounds what the claims about runs quantify
 //!   over.
 //! - [`environment`]: what the claims run on. In [`environment::model`] the assumptions: the
 //!   terms that stand for the values of a handshake, the symbolic instances of production's traits
@@ -48,8 +48,6 @@
 // and the fuzz glue, the only callers of the rest of this module.
 #![cfg_attr(formal_production, allow(dead_code))]
 
-#[path = "formal/attacker.rs"]
-pub(crate) mod attacker;
 #[path = "formal/claims.rs"]
 pub(crate) mod claims;
 #[path = "formal/environment.rs"]

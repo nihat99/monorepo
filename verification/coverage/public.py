@@ -12,8 +12,9 @@ modules: starting from the claim, the walk goes through every function defined i
 (formal.rs or formal/) whose role (trusted.py) is not an assumption, so the claims, terms and
 inputs, the environment's harness and extract, and any other formal file, and stops at the first
 function defined anywhere else. It neither enters nor counts a function of an assumption, the
-attacker (attacker.rs, attacker/) or the model (environment/model, the shared hash model
-environment.rs): what only the model calls is what the model assumes, not what the claim runs. A public library
+attacker (claims/attacker.rs, claims/attacker/) or the model (environment/model, the shared
+hash model environment.rs): what only the model calls is what the model assumes, not what the
+claim runs. A public library
 function is a function, method or trait method that downstream users of its crate can call: one
 that rustdoc documents for the crate, with its default features, so reachable through public
 paths from the crate root (re-exports included, `#[doc(hidden)]` items excluded), including the

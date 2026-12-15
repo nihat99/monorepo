@@ -14,7 +14,7 @@
 //! session finishes at most once and a later compromise finds nothing: taking a session appends it
 //! to the finished sessions.
 //!
-//! [`Schedule`]: super::super::super::attacker::Schedule
+//! [`Schedule`]: super::super::super::claims::attacker::Schedule
 //!
 //! Every list only grows. Each action appends at most three entries to each list and draws at most
 //! one fresh value.
@@ -25,7 +25,7 @@
 use super::{
     super::super::{
         super::rules::{self, Context, Syn, SynAck, Window},
-        attacker::{
+        claims::attacker::{
             Action, Dial, Listen, Recipe, SynAckRecipe, derive, derive_syn, derive_syn_ack,
         },
     },

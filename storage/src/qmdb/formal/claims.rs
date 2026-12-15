@@ -4,6 +4,8 @@
 //! Each claim takes one input of [`inputs`], after the Merkle hasher it runs with if it verifies
 //! a proof.
 
+#[path = "claims/attacker.rs"]
+pub(crate) mod attacker;
 #[path = "claims/inputs.rs"]
 pub(crate) mod inputs;
 #[path = "claims/terms.rs"]

@@ -10,7 +10,7 @@ trusted. -/
 
 namespace commonware_verification_sake.formal
 open Aeneas Aeneas.Std CommonwareVerification
-open formal.environment.model.symbolic formal.attacker formal.environment.model.instance formal.environment.model.trace formal.environment.harness formal.environment.extract
+open formal.environment.model.symbolic formal.claims.attacker formal.environment.model.instance formal.environment.model.trace formal.environment.harness formal.environment.extract
 @[expose] public section
 
 /-! ## Vectors -/
@@ -159,8 +159,8 @@ theorem known_ok (k : Slice Term) (n : Std.Usize) :
     simp only [hlt, ↓reduceIte, List.getElem?_eq_none (Nat.le_of_not_lt hn)]
 
 theorem derive_ok (k : Slice Term) (r : Recipe) :
-    formal.attacker.derive k r = RustM.ok (pderive k.val r) := by
-  induction r <;> rw [formal.attacker.derive] <;>
+    formal.claims.attacker.derive k r = RustM.ok (pderive k.val r) := by
+  induction r <;> rw [formal.claims.attacker.derive] <;>
     simp only [pderive, known_ok, formal.environment.model.symbolic.identity, bind_ok, *]
   all_goals
     repeat' split
@@ -171,13 +171,13 @@ theorem derive_ok (k : Slice Term) (r : Recipe) :
     | (rename_i h; exact absurd rfl (h _))
 
 theorem derive_syn_ok (k : Slice Term) (r : SynRecipe) :
-    formal.attacker.derive_syn k r = RustM.ok (pderiveSyn k.val r) := by
-  simp only [formal.attacker.derive_syn, derive_ok, bind_ok, pderiveSyn]
+    formal.claims.attacker.derive_syn k r = RustM.ok (pderiveSyn k.val r) := by
+  simp only [formal.claims.attacker.derive_syn, derive_ok, bind_ok, pderiveSyn]
   rcases pderive k.val r.epk with _ | e <;> rcases pderive k.val r.sig with _ | g <;> rfl
 
 theorem derive_syn_ack_ok (k : Slice Term) (r : SynAckRecipe) :
-    formal.attacker.derive_syn_ack k r = RustM.ok (pderiveSynAck k.val r) := by
-  simp only [formal.attacker.derive_syn_ack, derive_ok, bind_ok, pderiveSynAck]
+    formal.claims.attacker.derive_syn_ack k r = RustM.ok (pderiveSynAck k.val r) := by
+  simp only [formal.claims.attacker.derive_syn_ack, derive_ok, bind_ok, pderiveSynAck]
   rcases pderive k.val r.epk with _ | e <;> rcases pderive k.val r.sig with _ | g <;>
     rcases pderive k.val r.confirmation with _ | c <;> rfl
 

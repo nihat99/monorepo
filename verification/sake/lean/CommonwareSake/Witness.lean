@@ -6,7 +6,7 @@ Checked. `witnessed_ok` says that `witnessed` finds an event in a range that sat
 
 namespace commonware_verification_sake.formal
 open Aeneas Aeneas.Std
-open formal.environment.model.symbolic formal.attacker formal.environment.model.instance formal.environment.model.trace formal.environment.harness formal.environment.extract formal.claims formal.claims.terms
+open formal.environment.model.symbolic formal.claims.attacker formal.environment.model.instance formal.environment.model.trace formal.environment.harness formal.environment.extract formal.claims formal.claims.terms
 @[expose] public section
 
 /-- The witnesses of the claims, the types that implement `Witness`, as one type. -/
