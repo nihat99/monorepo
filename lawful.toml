@@ -9,6 +9,11 @@
 
 version = "0.14.0"
 
+# The build of Charon and Aeneas: the vicsn fork's rust-models-array-fix branch (aeneas 1aa1d9a,
+# charon de17e206), which also desugars array indexing in a crate that implements Index for arrays
+# (commonware-parallel does) and keeps the derived Clone of a recursive enum (SAKE's Term).
+release = "build-1aa1d9a"
+
 # The proofs: those of a package are the Lean library verification/proofs/<Lib>, such as
 # CommonwareStorage.
 artifacts = "verification/proofs"
@@ -20,11 +25,13 @@ aeneas = []
 # The extraction uses no model of a third-party crate.
 [models]
 
+# Every formal module is compiled with cfg(lawful), which cargo lawful sets, and no feature (just
+# check-formal-layout checks its gate).
+
 # The Merkle claims (merkle::formal), the keyless QMDB claims (qmdb::formal), and the claims about
 # the index, the floor walk and exclusion proofs (index::formal, qmdb::floor::formal,
-# qmdb::current::ordered::formal), all compiled with the fuzzing feature.
+# qmdb::current::ordered::formal).
 [package.commonware-storage]
-features = ["fuzzing"]
 charon = [
   # The single-element verifier the range claims check against.
   "--start-from=commonware_storage::merkle::proof::Proof::verify_element_inclusion",
@@ -37,7 +44,65 @@ charon = [
   "--include=commonware_cryptography::formal::environment::*",
 ]
 
-# The claim about Strategy::fold (parallel::formal), compiled with cfg(lawful). Aeneas translates
+# The SAKE handshake against a Dolev-Yao attacker and what its public steps accept
+# (handshake::sake::formal), and the Reed-Solomon codec over GF(2^16) (reed_solomon::formal).
+[package.commonware-cryptography]
+charon = [
+  # The public steps run production's protocol.rs over a transcript, secrets and X25519 keys that
+  # stay opaque, apart from what the claims about them read.
+  "--opaque=commonware_cryptography::transcript",
+  "--include=commonware_cryptography::transcript::Version",
+  "--include=commonware_cryptography::transcript::_::sign",
+  "--include=commonware_cryptography::transcript::_::verify",
+  "--opaque=commonware_cryptography::secret",
+  "--opaque=commonware_cryptography::handshake::sake::exchange::EphemeralPublicKey",
+  "--opaque=commonware_cryptography::handshake::sake::exchange::_::public",
+  "--opaque=commonware_cryptography::handshake::sake::exchange::_::exchange",
+  "--opaque=commonware_cryptography::handshake::sake::protocol::_::exchange",
+  "--opaque={impl commonware_codec::codec::Write for commonware_cryptography::handshake::sake::exchange::EphemeralPublicKey}",
+  "--opaque={impl core::clone::Clone for commonware_cryptography::handshake::sake::exchange::EphemeralPublicKey}",
+  "--include=x25519_dalek::x25519::EphemeralSecret",
+  "--include=x25519_dalek::x25519::_::random_from_rng",
+  "--include=rand_core::*",
+  "--opaque=commonware_cryptography::handshake::sake::protocol::_::namespace",
+  "--opaque={impl core::convert::From<commonware_cryptography::handshake::sake::protocol::Version> for commonware_codec::mode::Mode}",
+  "--opaque=commonware_cryptography::Signer::from_seed",
+  "--include=commonware_codec::extensions::ReadExt::read",
+  "--hide-traits=commonware_math::algebra::Random",
+  "--opaque=commonware_codec::error::Error",
+  "--opaque={impl core::fmt::Debug for _}",
+  "--opaque={impl core::fmt::Display for _}",
+]
+# Assumptions, audited: each function returns on every input and is deterministic. The claims
+# about the public steps hold for every BLAKE3 transcript and X25519 that return. Each pattern
+# names an implementation block _, which both Charon and Aeneas parse.
+aeneas = [
+  "-abstract-externals", "commonware_cryptography::transcript::_::new",
+  "-abstract-externals", "commonware_cryptography::transcript::_::fork",
+  "-abstract-externals", "commonware_cryptography::transcript::_::commit",
+  "-abstract-externals", "commonware_cryptography::transcript::_::summarize",
+  "-abstract-externals", "commonware_cryptography::transcript::_::as_ref",
+  "-abstract-externals", "commonware_cryptography::transcript::_::eq",
+  "-abstract-externals", "commonware_cryptography::secret::_::new",
+  "-abstract-externals", "commonware_cryptography::handshake::sake::exchange::_::public",
+  "-abstract-externals", "commonware_cryptography::handshake::sake::exchange::_::clone",
+  "-abstract-externals", "commonware_cryptography::handshake::sake::protocol::_::namespace",
+  "-abstract-externals", "commonware_cryptography::handshake::sake::protocol::_::from",
+  "-abstract-externals", "commonware_codec::mode::_::new",
+  "-abstract-externals", "commonware_codec::codec::Encode::encode",
+  "-abstract-externals", "commonware_cryptography::handshake::sake::protocol::_::exchange",
+  "-abstract-externals", "commonware_cryptography::Signer::from_seed",
+]
+
+# The claims about the Reed-Solomon coding scheme (coding::reed_solomon::formal), over
+# production's reed_solomon/rules.rs.
+[package.commonware-coding]
+charon = [
+  # The hash model that every formal module shares.
+  "--include=commonware_cryptography::formal::environment::*",
+]
+
+# The claim about Strategy::fold (parallel::formal). Aeneas translates
 # neither the mutable borrow that fold_init gives fold_op nor Iterator::try_fold, and no claim
 # runs the other methods.
 [package.commonware-parallel]

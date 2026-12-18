@@ -39,7 +39,7 @@ reed_solomon encode_high_is_linear as for `encode_high_evaluates_codeword_polyno
 reed_solomon encode_low_evaluates_codeword_polynomial Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
 reed_solomon encode_low_is_linear as for `encode_low_evaluates_codeword_polynomial`
 
-coding check_binds this target extracts `rules.rs` in its own crate, and the release that `extract.sh` pins rejects `Strategy`
+coding check_binds the claim was stated when the extraction could not translate `Strategy`
 coding decode_commits_canonically `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 coding decode_ignores_order `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 coding decode_rejects_duplicates `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment

@@ -73,7 +73,7 @@ pub(crate) struct HandshakeCompletes {
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct DialerRejectsOtherVersion {
     /// The dialer and the listener, which runs the other version.
-    pub(crate) handshake: Handshake,
+    pub(crate) run: Handshake,
     /// The `Syn` that the listener answers.
     pub(crate) msg: Syn<Term, Term>,
 }
@@ -82,7 +82,7 @@ pub(crate) struct DialerRejectsOtherVersion {
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct ListenerRejectsReencodedKey {
     /// The dialer and the listener.
-    pub(crate) handshake: Handshake,
+    pub(crate) run: Handshake,
     /// The key that replaces the one in the dialer's `Syn`.
     pub(crate) epk: Term,
 }

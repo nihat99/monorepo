@@ -37,7 +37,7 @@
 use crate::merkle::{Family, Location};
 use core::marker::PhantomData;
 
-#[cfg(any(test, feature = "fuzzing"))]
+#[cfg(any(test, feature = "fuzzing", lawful))]
 pub mod formal;
 mod walk;
 pub(crate) use walk::Walk;

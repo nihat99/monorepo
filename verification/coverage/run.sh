@@ -61,10 +61,9 @@ case "$only" in
     [ -z "$only" ] && echo
     graph commonware-cryptography commonware_cryptography cryptography
     sh verification/coverage/claims.sh sake "$out/sake.tsv"
-    sh verification/coverage/claims.sh sake_public "$out/sake_public.tsv"
     sh verification/coverage/claims.sh reed_solomon "$out/reed_solomon.tsv"
     title="commonware-cryptography: SAKE and Reed-Solomon"
-    report commonware_cryptography "$out/sake.tsv" "$out/sake_public.tsv" "$out/reed_solomon.tsv"
+    report commonware_cryptography "$out/sake.tsv" "$out/reed_solomon.tsv"
     ;;
 esac
 

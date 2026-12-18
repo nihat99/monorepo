@@ -66,13 +66,8 @@ def repo_path(target, file):
     """The path of `file` from the repository root, or None if it lies outside it."""
     if os.path.isabs(file):
         return None
-    # A target extracted from the production crate (by cargo lawful, or with production.args)
-    # records paths from the repository root, where Charon runs; a target with a crate of its own,
-    # from that crate.
-    crate = os.path.join("verification", target)
-    if not os.path.exists(os.path.join(ROOT, crate, "Cargo.toml")):
-        crate = ""
-    path = os.path.normpath(os.path.join(crate, file))
+    # cargo lawful runs Charon at the repository root, so the extraction records paths from it.
+    path = os.path.normpath(file)
     return None if path.startswith("..") else path
 
 

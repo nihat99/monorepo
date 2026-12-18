@@ -15,7 +15,7 @@ nightly=$(sed -n 's/^nightly = "\(.*\)"/\1/p' "$root/.github/toolchains.toml")
 cd "$root"
 claims=${CLAIM_TSVS:-}
 if [ -z "$claims" ]; then
-  for target in merkle qmdb sake sake_public reed_solomon coding parallel; do
+  for target in merkle qmdb sake reed_solomon coding parallel; do
     sh verification/coverage/claims.sh "$target" "$out/$target.tsv"
     claims="$claims $target=$out/$target.tsv"
   done

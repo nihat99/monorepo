@@ -29,6 +29,14 @@ Rules
    file's name is its module's name. No mod.rs, no undeclared file, and no file module without
    #[path] (the verification crates need it).
 5. Names are snake_case.
+6. cargo lawful compiles a formal module with cfg(lawful): a #[cfg(...)] on the declaration of a
+   formal module (mod formal;) or of an import from one (use ...formal...;, other than its fuzz
+   glue) outside formal/, or on the stability_scope! around it, names lawful, so that extraction
+   never depends on a feature (features such as fuzz also compile Arbitrary derives, which
+   Aeneas cannot translate).
+7. A formal module with claims allows dead code under cfg(lawful)
+   (#![cfg_attr(lawful, allow(dead_code))]): cargo lawful compiles it for the claims alone,
+   without the tests and the fuzzer that call the rest, and the workspace denies warnings.
 
 Usage
 -----
@@ -52,6 +60,12 @@ DECLARATION = re.compile(
     r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;"
 )
 PATH = re.compile(r'#\[path\s*=\s*"([^"]*)"\]')
+# A cfg attribute, and the head of a stability_scope! block up to its opening brace.
+CFG = re.compile(r"#\[cfg\((.*?)\)\]\s*$", re.S)
+SCOPE = re.compile(r"stability_scope!\s*\(([^{]*)\{")
+# An import from a formal module, with its outer attributes.
+IMPORT = re.compile(r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?use\s+[^;]*\bformal\b[^;]*;")
+LAWFUL = re.compile(r"\blawful\b")
 
 
 def git(root: Path, *args: str) -> str:
@@ -153,6 +167,43 @@ class Checker:
                     self.report(file, f"declares mod {name} but has no {stem}/ directory")
 
 
+def stripped(path: Path) -> str:
+    return "\n".join(line.split("//", 1)[0] for line in path.read_text().splitlines())
+
+
+def scopes(text: str) -> list[tuple[int, int, str]]:
+    """The stability_scope! blocks of text: (start, end, head) by offset."""
+    found = []
+    for match in SCOPE.finditer(text):
+        depth, i = 1, match.end()
+        while depth and i < len(text):
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+        found.append((match.start(), i, match.group(1)))
+    return found
+
+
+def gates(checker: Checker, path: Path):
+    """Rule 6: the cfg gates of formal modules and imports from them, outside formal/, name
+    lawful."""
+    text = stripped(path)
+    blocks = scopes(text)
+    items = [(m, m.group(1), f"mod {m.group(2)}") for m in DECLARATION.finditer(text)
+             if m.group(2) == "formal"]
+    # The fuzz glue of a formal module runs only under a fuzzer, which enables its features.
+    items += [(m, m.group(1), "an import from a formal module") for m in IMPORT.finditer(text)
+              if not re.search(r"\bformal::fuzz\b", m.group(0))]
+    for match, attrs, what in items:
+        cfgs = [c for a in re.findall(r"#\[[^\]]*\]", attrs) for c in CFG.findall(a)]
+        cfgs += [head for start, end, head in blocks if start < match.start() < end
+                 and "cfg(" in head]
+        for cfg in cfgs:
+            if not LAWFUL.search(cfg):
+                line = text.count("\n", 0, match.start()) + 1
+                checker.report(path, f"line {line}: the cfg of {what} does not name lawful: "
+                               f"{' '.join(cfg.split())}")
+
+
 def main() -> int:
     start = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     root = Path(git(start, "rev-parse", "--show-toplevel").strip())
@@ -170,10 +221,16 @@ def main() -> int:
             checker.report(directory, "no formal.rs beside it")
     for module in modules:
         directory = module.parent / "formal"
+        if (directory / "claims.rs").is_file() and \
+                "#![cfg_attr(lawful, allow(dead_code))]" not in module.read_text():
+            checker.report(module, "needs #![cfg_attr(lawful, allow(dead_code))]")
         if directory.is_dir():
             checker.directory(module, directory, "")
         else:
             checker.report(module, "no formal/ directory beside it")
+    for path in files:
+        if "formal" not in path.relative_to(root).parts[:-1] and path.name != "formal.rs":
+            gates(checker, path)
 
     for problem in checker.problems:
         print(problem, file=sys.stderr)

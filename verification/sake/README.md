@@ -14,10 +14,10 @@ against a Dolev-Yao attacker. Three claims of the same module call production's 
 ## What an auditor reads
 
 Everything added to verify the handshake lives in one module beside the steps,
-[`sake/formal.rs`](../../cryptography/src/handshake/sake/formal.rs), compiled only for tests and
-the fuzz target. The code under proof is
-[`rules.rs`](../../cryptography/src/handshake/sake/rules.rs), which has no imports; this crate
-compiles it unchanged. The files follow the layout of [`verification/README.md`](../README.md).
+[`sake/formal.rs`](../../cryptography/src/handshake/sake/formal.rs), compiled only for tests, the
+fuzz target and `cfg(lawful)`. The code under proof is
+[`rules.rs`](../../cryptography/src/handshake/sake/rules.rs), which has no imports; cargo lawful
+extracts it from `commonware-cryptography` itself. The files follow the layout of [`verification/README.md`](../README.md).
 
 - [`formal/claims.rs`](../../cryptography/src/handshake/sake/formal/claims.rs): the claims. Each takes the hash, if it runs on one, and
   its input. An auditor reads all of it, with:
@@ -196,9 +196,6 @@ there. It does not suffice here:
 - `steps_reject_low_order` and `handshake_completes` need what X25519 computes.
 - The claims about runs compose the steps over symbolic terms, against an attacker that derives
   terms. The public signatures offer no way to substitute terms for BLAKE3 and X25519 values.
-  Extracting them from the production crate also fails: Charon of the `commonware-hide-traits`
-  branch leaves the derived `Clone` of the recursive `Term` out of the declaration groups, so
-  Aeneas does not find that implementation.
 
 These claims therefore run the steps of `rules.rs`, which the public functions call with
 `Scheme` (see [Production's public steps](#productions-public-steps)).
@@ -216,11 +213,11 @@ These claims therefore run the steps of `rules.rs`, which the public functions c
 
 ## Running it
 
-`bash verification/sake/check.sh` runs the Rust tests of the module and `cargo build`, then
-`prove.sh sake`. `FAST=1` skips the Rust; arguments name Lean targets to build. The fuzz target runs the claims
-on arbitrary and honest inputs and the comparison with production:
-`cargo +nightly fuzz run sake_formal` in `cryptography/`. A new worktree
-can copy each target's `lean/.lake` from another to avoid building Mathlib and Aeneas again.
+`sh verification/sake/check.sh` runs the Rust tests of the module, then
+`cargo lawful check -p commonware-cryptography`, which proves every claim of the crate with the
+proofs of [`proofs/CommonwareCryptography`](../proofs/CommonwareCryptography) (`Sake/` for these).
+`FAST=1` skips the Rust. The fuzz target runs the claims on arbitrary and honest inputs and the
+comparison with production: `cargo +nightly fuzz run sake_formal` in `cryptography/`.
 
 ### Coverage
 

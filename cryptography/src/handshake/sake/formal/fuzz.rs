@@ -351,11 +351,11 @@ pub fn honest<H: Hash<Term, Digest = Vec<u8>>>(
             b: listener_run(&syn),
         }),
         Claim::DialerRejectsOtherVersion(inputs::DialerRejectsOtherVersion {
-            handshake: with_version(handshake, early),
+            run: with_version(handshake, early),
             msg: copy_syn(&syn),
         }),
         Claim::ListenerRejectsReencodedKey(inputs::ListenerRejectsReencodedKey {
-            handshake: with_version(handshake, early),
+            run: with_version(handshake, early),
             epk: Term::Ephemeral(handshake.dialer_secret, 1),
         }),
         Claim::HandshakeReachable(inputs::HandshakeReachable {

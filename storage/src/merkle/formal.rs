@@ -33,6 +33,9 @@
     clippy::manual_map,
     clippy::len_zero
 )]
+// cargo lawful compiles this module with cfg(lawful) for its claims alone, without the tests
+// and the fuzzer that call the rest.
+#![cfg_attr(lawful, allow(dead_code))]
 
 #[path = "formal/claims.rs"]
 pub(crate) mod claims;

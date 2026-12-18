@@ -1,17 +1,16 @@
 #!/bin/sh
-# Check the SAKE verification: the claims' Rust tests, a reproducible extraction, and the Lean
-# proofs.
+# Check the SAKE verification: the claims' Rust tests, then the extraction from commonware-cryptography and the
+# Lean proofs (verification/proofs/CommonwareCryptography) with cargo lawful (on PATH), which
+# proves every claim of the crate.
 #
-# Usage: check.sh [LAKE_TARGET...]
-#   FAST=1       skip the Rust tests and `cargo build` for a quick loop on the proofs.
-#   LAKE_TARGET  build only these Lean targets, for example CommonwareSake.Secrecy.
-# Run it without FAST and without targets before each commit.
+# Usage: check.sh
+#   FAST=1       skip the Rust tests for a quick loop on the proofs.
+# Run it without FAST before each commit.
 set -eu
 cd "$(dirname "$0")"
 
 if [ -z "${FAST:-}" ]; then
   (cd ../.. && cargo test --locked -p commonware-cryptography --lib handshake::sake)
-  cargo build --locked
 fi
 
-../prove.sh sake "$@"
+(cd ../.. && cargo lawful check -p commonware-cryptography)

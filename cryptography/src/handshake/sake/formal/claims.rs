@@ -682,7 +682,7 @@ pub(crate) fn dialer_rejects_other_version<H: Hash<Term>, K: Exchange<Term, Term
 where
     H::Digest: AsRef<[u8]>,
 {
-    let run = &input.handshake;
+    let run = &input.run;
     let terms = Hashed { hash };
     let dialer_signer = Signer(run.dialer);
     let listener_signer = Signer(run.listener);
@@ -828,7 +828,7 @@ pub(crate) fn listener_rejects_reencoded_key<
 where
     H::Digest: AsRef<[u8]>,
 {
-    let run = &input.handshake;
+    let run = &input.run;
     let terms = Hashed { hash };
     let dialer_signer = Signer(run.dialer);
     let listener_signer = Signer(run.listener);

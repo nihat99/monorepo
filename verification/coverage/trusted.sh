@@ -6,16 +6,15 @@
 # which fails unless every claim calls a public library function of production or is a listed
 # exception. Outputs go to $OUT (default target/claim-coverage).
 #
-# Needs the extraction of every target: `cargo lawful extract -p commonware-storage -p
-# commonware-parallel` for merkle, qmdb and parallel, and verification/T/check.sh or
-# verification/prove.sh T for the others.
+# Needs the extraction of every target in cargo lawful's Lean project: `cargo lawful extract` (or
+# check) for the whole workspace, or for the packages of the targets with -p.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${OUT:-$root/target/claim-coverage}
 mkdir -p "$out"
 cd "$root/verification"
 claims=""
-for target in merkle qmdb sake sake_public reed_solomon coding parallel; do
+for target in merkle qmdb sake reed_solomon coding parallel; do
   sh coverage/claims.sh "$target" "$out/$target.tsv"
   claims="$claims $target=$out/$target.tsv"
 done

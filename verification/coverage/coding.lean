@@ -1,4 +1,4 @@
 import CommonwareCoding.Gen.Funs
-import CommonwareVerification.Coverage
+import LawfulCheck.Coverage
 
-#claim_coverage commonware_verification_coding.formal.claims
+#claim_coverage commonware_coding.reed_solomon.formal.claims

@@ -2,13 +2,26 @@
 
 Each target proves claims about production Rust in Lean, the same way: the claims are Rust
 functions that return `true`, in a `formal` module beside the code under proof; Charon and
-Aeneas extract that code and the module to Lean, from a crate here that compiles them unchanged or
-from the production crate itself; and Lean proves that every claim returns `true` on every input.
+Aeneas extract the production crate, from that module's claims, to Lean; and Lean proves that
+every claim returns `true` on every input. [cargo lawful](https://github.com/vicsn/cargo-lawful)
+does all three for every package, configured by `lawful.toml` at the repository root:
+
+```sh
+cargo lawful check                            # every package with claims
+cargo lawful check -p commonware-cryptography # one package
+```
+
+For each package it finds every function of every `formal::claims` module, extracts the crate
+once from all of them, compiled with `--cfg lawful` and no feature (`just check-formal-layout`
+checks that every formal module compiles so), into `target/lawful`, and builds the proofs of
+`proofs/<Lib>` against it, which import it as `<Lib>.Gen.Funs`. No extraction is committed: it
+is derived from the Rust. The root module, which cargo lawful writes, runs `#check_claims` on
+each module of claims. Each target's `check.sh` runs its Rust tests and fuzz targets and then
+cargo lawful on its package.
 
 | Directory | What it holds |
 | --- | --- |
-| [`proofs/`](proofs) | The Lean proofs that [cargo lawful](https://github.com/vicsn/cargo-lawful) checks (`artifacts` of `lawful.toml`): `CommonwareStorage`, the proofs of every claim of `commonware-storage` (`Merkle/` for the Merkle and keyless QMDB claims, `Qmdb/` for the others), and `CommonwareParallel`, those of `commonware-parallel`. |
-| [`lean/`](lean) | What the targets that cargo lawful does not check yet share: `#check_claims` (`Check.lean`, trusted), the result-monad prelude every extraction includes (`Prelude.lean`, trusted), lemmas about programs that return (`Result.lean`), specs of slice `==` (`Slice.lean`), and `#claim_coverage` for the coverage report (`Coverage.lean`). |
+| [`proofs/`](proofs) | The Lean proofs (`artifacts` of `lawful.toml`), one library per package: `CommonwareStorage` (`Merkle/` for the Merkle and keyless QMDB claims, `Qmdb/` for the others), `CommonwareCryptography` (`Sake/`, `SakePublic/`, `ReedSolomon/`), `CommonwareCoding` and `CommonwareParallel`. |
 | [`merkle/`](merkle/README.md) | Merkle proofs, and the encoding and binding of QMDB keyless operations, which are stated over Merkle proofs. |
 | [`qmdb/`](qmdb/README.md) | QMDB's floor walk, index chains and exclusion proofs. |
 | [`sake/`](sake/README.md) | The SAKE handshake against a Dolev-Yao attacker. |
@@ -18,64 +31,21 @@ from the production crate itself; and Lean proves that every claim returns `true
 | [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, the `Scalar` engine's chunk primitives, and MDS recovery of both rates on shards of one field element. |
 | [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), how much of what each claim runs is trusted (`trusted.sh`), and which public library functions each claim calls (`public.sh`). |
 
-No extraction is committed: it is derived from the Rust, so it is written to the Cargo target
-directory and rebuilt from there.
+`#check_claims` fails unless every function of a `formal::claims` module has a theorem
+`<claim>.holds` stating exactly that, for all arguments, the claim returns `ok true`, assuming
+only that the functions of the trait implementations it is given return (those of the
+implementations it requires included, such as the `PartialEq` beneath a `Digest`), and depending
+on no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. So the theorem also says that
+the claim terminates on every input; a claim's kind ignores that.
 
-The claims of `commonware-storage` (the targets `merkle` and `qmdb`) and of
-`commonware-parallel` (the target `parallel`) are checked by cargo lawful, configured by
-`lawful.toml` at the repository root:
-
-```sh
-cargo lawful check -p commonware-storage -p commonware-parallel
-```
-
-For each package it finds every function of every `formal::claims` module, extracts the crate
-once from all of them (with `--cfg lawful` and the features of its table in `lawful.toml`) into
-`target/lawful`, and builds the proofs of `proofs/<Lib>` (`CommonwareStorage`,
-`CommonwareParallel`) against it, which import it as `<Lib>.Gen.Funs`. Its root module, which it
-writes, runs `#check_claims` on each module of claims. `merkle/check.sh`, `qmdb/check.sh` and
-`parallel/check.sh` run the targets' Rust checks and then cargo lawful.
-
-Every other target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted
-from the production crate (SAKE's public steps), the file `T/production.args`, and optionally
-`T/release` and `T/aeneas.args`; the Lean package `T/lean` (library `CommonwareT`, its proofs,
-`Holds.lean` with one `<claim>.holds` theorem per claim, and a root file whose `#check_claims`
-lists the claims), and `T/check.sh`, which runs the target's Rust checks and then `prove.sh T`.
-
-- `extract.sh T` extracts target `T` with the pinned Charon and Aeneas: its crate, or the
-  production crate with `--cfg lawful` and the arguments of `T/production.args`, into
-  `target/verification/T/CommonwareT/Gen`, which `T/lean/lakefile.toml` builds as the library
-  `Gen`. For the production crate it also writes `Gen/{Types,Funs}External.lean`, which declare
-  as `opaque` the standard library items that Aeneas neither extracts nor models; a proof holds
-  for every definition of them, so they trust nothing.
-- `prove.sh T [LAKE_TARGET...]` extracts again and builds the Lean, failing on an error or
-  `sorry`.
-
-Every check runs `#check_claims` on each `formal::claims` module. It fails unless every
-function of that module has a theorem `<claim>.holds` stating exactly that, for all arguments, the
-claim returns `ok true`, assuming only that the functions of the trait implementations it is given
-return (those of the implementations it requires included, such as the `PartialEq` beneath a
-`Digest`), and depending on no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. So the
-theorem also says that the claim terminates on every input; a claim's kind ignores that.
-
-The trusted base of every target is Charon, Aeneas and its Lean library, Lean, and
-`{Check,Prelude}.lean`: cargo lawful's `LawfulCheck` for `commonware-storage` and
-`commonware-parallel`, `lean/CommonwareVerification` for the other targets. Everything else in Lean is checked proof.
-Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): for
-`commonware-storage` and `commonware-parallel`, the release and the Lean library that the version
-of cargo lawful named in
-`lawful.toml` pins (the binary of its `rust-models` branch, which contains every release below);
-for a target with its own crate, the binary is the release `build-f45e8f5` of its
-`commonware-trusted-reductions` branch; for a target extracted from the production crate, it is
-the release `build-c9b289a` of its `commonware-production-merkle` branch (`sake_public`: the
-release its file `release` names, `build-20db1d0` of the `commonware-public-api` branch, which
-bundles the Charon of the branch of that name and can also abstract the external functions of
-trait implementations), which bundles the
-Charon of the `commonware-hide-traits` branch of the
-[vicsn fork of Charon](https://github.com/vicsn/charon) (`extract.sh` says how to install both). The Lean library is the `commonware-lean-models-merkle`
-branch of the Aeneas fork at the revision each `lakefile.toml` names. They add to upstream Aeneas
-models of the std items that production calls, and the binaries also fix the translation of
-loops, nested borrows and the trait items production uses.
+The trusted base of every target is Charon, Aeneas and its Lean library, Lean, cargo lawful's
+`LawfulCheck/{Check,Prelude}.lean`, and the assumptions of `lawful.toml` (its
+`-abstract-externals`, each a function assumed to return on every input). Everything else in Lean
+is checked proof. Charon and Aeneas are the build of the [vicsn fork of
+Aeneas](https://github.com/vicsn/aeneas) and the Lean library that the version of cargo lawful
+named in `lawful.toml` pins (its `rust-models` branch). They add to upstream Aeneas models of
+the std items that production calls, and fix the translation of loops, nested borrows, array
+indexing and the trait items production uses.
 
 Each target's README says only what is specific to it: which production code the claims run,
 what they state, what they assume and what they leave out. What this README says (the method,
@@ -115,9 +85,14 @@ the same rules, which `just check-formal-layout` checks:
    named for what they hold: `environment/model.rs` declares `model/symbolic.rs` and
    `model/trace.rs`, never `model_trace.rs`.
 4. Every file is declared by its parent as `#[path = "<parent>/<name>.rs"] mod <name>;`, so its
-   name is its module's name. The verification crates include `formal.rs` through `#[path]`,
-   which is why every declaration needs one.
+   name is its module's name.
 5. Names are snake_case.
+6. A formal module compiles with `cfg(lawful)`, which cargo lawful sets, and no feature: the
+   `#[cfg]` of `mod formal;` (or of the `stability_scope!` around it) and of an import from a
+   formal module, other than its fuzz glue, names `lawful`. Features such as `fuzz` also compile
+   `Arbitrary` derives, which Aeneas cannot translate.
+7. A formal module with claims has `#![cfg_attr(lawful, allow(dead_code))]`: cargo lawful compiles
+   it for the claims alone, without the tests and the fuzzer that call the rest.
 
 ## Style
 
@@ -226,13 +201,13 @@ A claim's doc comment has the form
    that it is trusted and why it must be.
 2. Each claim `c` has one theorem `c_true`, stating that `c` returns `ok true`, in the
    proof file named for its property; `Holds.lean` derives `c.holds` from it and nothing else.
-3. `Gen/` is never edited by hand or committed: cargo lawful or `extract.sh` writes it to the
-   Cargo target directory on every check.
+3. `Gen/` is never edited by hand or committed: cargo lawful writes it to the Cargo target
+   directory on every check.
 4. No `sorry`, no `axiom`, and no dependence on axioms beyond `propext`, `Classical.choice`
-   and `Quot.sound` (cargo lawful, `prove.sh` and `#check_claims` check this).
+   and `Quot.sound` (cargo lawful and `#check_claims` check this).
 5. Prove what each production step returns as an equation or spec, then assemble the claim from
    those, rather than unfolding a whole run in one proof.
-6. Helper lemma names cannot collide once `Holds.lean` imports every file: give a file's specs
+6. Helper lemma names cannot collide once the root module imports every file of a package: give a file's specs
    their own namespace or a name specific to the file.
 7. `set_option` stays at the top of the file that needs it, never in a shared file.
 
@@ -254,7 +229,7 @@ place in every target:
    does that the claims do not reach is a row: the production instance of each trait, glue,
    codecs, I/O, time.
 6. `## Running it`: the `check.sh` command and what it runs beyond the Rust tests and
-   `prove.sh`, such as a fuzz target or a coverage section.
+   cargo lawful, such as a fuzz target or a coverage section.
 
 Every claim appears in the README's table, with the same kind as its doc comment. A README holds
 no count that changes as claims are added (of claims, theorems or lines); it names them instead.

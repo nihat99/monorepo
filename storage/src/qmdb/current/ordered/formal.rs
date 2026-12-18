@@ -22,6 +22,9 @@
 
 // Explicit matches and loops keep the code in the subset Aeneas translates.
 #![allow(clippy::option_if_let_else, clippy::len_zero)]
+// cargo lawful compiles this module with cfg(lawful) for its claims alone, without the tests
+// and the fuzzer that call the rest.
+#![cfg_attr(lawful, allow(dead_code))]
 
 #[path = "formal/claims.rs"]
 pub(crate) mod claims;

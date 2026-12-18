@@ -15,7 +15,7 @@
 pub(crate) mod db;
 mod exclusion;
 pub mod fixed;
-#[cfg(any(test, feature = "fuzzing"))]
+#[cfg(any(test, feature = "fuzzing", lawful))]
 pub mod formal;
 pub mod proof;
 pub(crate) mod successor;

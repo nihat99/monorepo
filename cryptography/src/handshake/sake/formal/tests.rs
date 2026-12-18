@@ -437,7 +437,7 @@ fn step_claims_hold_for<H: Hash<Term, Digest = Vec<u8>>>(hash: &H) {
                     hash,
                     &Native,
                     &inputs::DialerRejectsOtherVersion {
-                        handshake: handshake(early),
+                        run: handshake(early),
                         msg: copy_syn(msg),
                     }
                 ));
@@ -469,7 +469,7 @@ fn step_claims_hold_for<H: Hash<Term, Digest = Vec<u8>>>(hash: &H) {
                 hash,
                 &Native,
                 &inputs::ListenerRejectsReencodedKey {
-                    handshake: handshake(early),
+                    run: handshake(early),
                     epk: epk.clone(),
                 }
             ));

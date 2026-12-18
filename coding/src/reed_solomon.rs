@@ -16,7 +16,7 @@ use thiserror::Error;
 
 mod rules;
 
-#[cfg(any(test, feature = "fuzzing"))]
+#[cfg(any(test, feature = "fuzzing", lawful))]
 pub(crate) mod formal;
 
 // Decode bounds the codeword by the allocation limit, as encoding does.

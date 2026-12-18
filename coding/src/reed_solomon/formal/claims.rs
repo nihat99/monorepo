@@ -107,7 +107,7 @@ pub(crate) fn encoded_shards_decode<H: Hash<Vec<u8>, Digest = Digest>, C: Commit
 /// abstract codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
 /// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
 /// `verification/coding/README.md`).
-/// Depends 39% on trusted code (statement 13%, assumptions 20%, plumbing 6%) of 785 lines.
+/// Depends 39% on trusted code (statement 13%, assumptions 20%, plumbing 6%) of 780 lines.
 pub(crate) fn decodes_agree<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::TwoDecodes<C::Proof>,
@@ -234,7 +234,7 @@ pub(crate) fn decode_commits_canonically<H: Hash<Vec<u8>, Digest = Digest>, C: C
 /// abstract codec; and Aeneas rejects the closures that `Production::encode` and `recover` pass to
 /// `Strategy::try_run_batches`, which borrow output stripes mutably. See "What is not proved" in
 /// `verification/coding/README.md`).
-/// Depends 38% on trusted code (statement 10%, assumptions 21%, plumbing 7%) of 764 lines.
+/// Depends 37% on trusted code (statement 10%, assumptions 20%, plumbing 7%) of 759 lines.
 pub(crate) fn forged_codeword_fails<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::ForgedCodewordFails,
@@ -307,13 +307,13 @@ pub(crate) fn decode_rejects_other_commitments<B: Backend<Shard = Vec<u8>, Diges
 /// for one position, both accepted, which decode relies on to treat a checked shard as the
 /// committed one. It pins every field `check` returns, so a `check` that took the digest from the
 /// opening rather than hashing the shard would break it.
-/// Public entrypoint: `<ReedSolomon<H> as Scheme>::check` (not called: this target extracts
-/// `rules.rs` in its own crate, and the release that `extract.sh` pins rejects `Strategy`, whose
-/// `spawn` returns `impl Future`, a generic associated type. A newer fork translates `check`; the
-/// claim moves onto it once the target extracts `commonware-coding` itself, with
-/// `bmt::Proof::verify_element_inclusion` abstracted. See "What is not proved" in
+/// Public entrypoint: `<ReedSolomon<H> as Scheme>::check` (not called: the claim was stated when
+/// the extraction could not translate `Strategy`, whose `spawn` returns `impl Future`, a generic
+/// associated type. Newer builds of the fork translate `check`; the claim moves onto it with
+/// `bmt::Proof::verify_element_inclusion` abstracted, which needs new proofs. See "What is not
+/// proved" in
 /// `verification/coding/README.md`).
-/// Depends 74% on trusted code (statement 17%, assumptions 57%, plumbing 0%) of 221 lines.
+/// Depends 74% on trusted code (statement 17%, assumptions 57%, plumbing 0%) of 216 lines.
 pub(crate) fn check_binds<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::CheckBinds<C::Proof>,

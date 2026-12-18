@@ -4,8 +4,8 @@ Three SAKE claims call production's public steps `listen_start`, `dial_start` an
 [`cryptography/src/handshake/sake/protocol.rs`](../../cryptography/src/handshake/sake/protocol.rs),
 with `Context::new`, and through them the steps of
 [`rules.rs`](../../cryptography/src/handshake/sake/rules.rs) with the BLAKE3 and X25519 instance
-`Scheme`. This target extracts them from `commonware-cryptography` itself
-([`production.args`](production.args)), and proves them for every implementation of the BLAKE3,
+`Scheme`. cargo lawful extracts them from `commonware-cryptography` itself, with the options of
+the table `[package.commonware-cryptography]` of [`lawful.toml`](../../lawful.toml), and proves them for every implementation of the BLAKE3,
 X25519 and codec functions they reach that returns. The other SAKE claims, about the steps of
 `rules.rs` on symbolic and hashed instances, are in [`verification/sake`](../sake/README.md).
 [`verification/README.md`](../README.md) describes the method.
@@ -37,7 +37,8 @@ Extraction makes the functions of BLAKE3 transcripts (`Transcript::new`, `fork`,
 `summarize`, `Summary`'s `as_ref` and `==`), of X25519 (`SecretKey::public`, `Scheme`'s
 `exchange`, `Secret::new`, `EphemeralPublicKey::clone`), of the codec (`Encode::encode`,
 `Modes::new`, `Mode::from`) and `Version::namespace` and `Signer::from_seed` the fields of a
-structure `Externals` ([`aeneas.args`](aeneas.args)), which every claim takes as an argument.
+structure `Externals` (the `-abstract-externals` of that table), which every claim takes as an
+argument.
 `#check_claims` grants only that each field returns, so the claims hold for every implementation
 that returns: an implementation that ignores its input, or two transcripts that collide, are
 included. The random number generator is the claim's own, so the draw that `SecretKey::new` makes
@@ -60,7 +61,7 @@ formal module compiles under `cfg(lawful)`.
 
 ## Running it
 
-`sh verification/sake_public/check.sh` runs the SAKE tests and `prove.sh sake_public`. The
-extraction needs the release `build-20db1d0` of the vicsn fork of Aeneas ([`release`](release);
-`verification/extract.sh` says how to install it), which abstracts the externals of trait
-implementations. `FAST=1` skips the Rust tests.
+`sh verification/sake_public/check.sh` runs the SAKE tests and
+`cargo lawful check -p commonware-cryptography`, which proves these claims with the proofs of
+[`proofs/CommonwareCryptography/SakePublic`](../proofs/CommonwareCryptography/SakePublic), and
+every other claim of the crate. `FAST=1` skips the Rust tests.

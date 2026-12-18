@@ -7,7 +7,7 @@ checks against the commitment, over the trait `Backend` (an erasure code, a shar
 commitment). [`reed_solomon.rs`](../../coding/src/reed_solomon.rs) instantiates it with
 `commonware_cryptography::reed_solomon` striped across the caller's `Strategy`, the scheme's hasher
 `H` and `commonware_storage::bmt`, and keeps every public type and signature. The claims run
-`rules.rs`, which this crate compiles unchanged and which has no imports. No claim calls the public
+`rules.rs`, which cargo lawful extracts from `commonware-coding` itself and which has no imports. No claim calls the public
 `Scheme` methods of `ReedSolomon` that run it: each claim names the methods it stands for (`Public
 entrypoint:` in its doc comment), and [what is not proved](#what-is-not-proved) says why they are
 not called. The method is that of [`verification`](../README.md).
@@ -15,8 +15,8 @@ not called. The method is that of [`verification`](../README.md).
 ## What an auditor reads
 
 Only Rust. Everything added to verify the scheme lives in one module beside the rules,
-[`reed_solomon/formal.rs`](../../coding/src/reed_solomon/formal.rs), compiled only for tests and
-the `fuzzing` feature. Its files follow the [layout](../README.md#layout-of-a-formal-module):
+[`reed_solomon/formal.rs`](../../coding/src/reed_solomon/formal.rs), compiled only for tests, the
+`fuzzing` feature and `cfg(lawful)`, which cargo lawful sets. Its files follow the [layout](../README.md#layout-of-a-formal-module):
 
 - [`formal/claims.rs`](../../coding/src/reed_solomon/formal/claims.rs): read all of it. Each claim takes the model, or
   any `Backend` when it holds for every one (`decode_rejects_other_commitments`,
@@ -110,7 +110,7 @@ requiring the same result. `minifuzz_claims` runs `fuzz`.
 
 | Gap | Why |
 | --- | --- |
-| The public `Scheme` methods of `ReedSolomon<H>`: `encode`, `check`, `check_many` and `decode`. No claim calls them; each claim's doc comment names the ones it stands for (`Public entrypoint:`), and the claims run `rules.rs`, which those methods call with production's backend. | A claim through them runs production's fixed backend, so it could not range over every MDS code and commitment: that needs the striped codec and the BMT as abstract externals, and an MDS premise on the abstract codec that each claim checks on the inputs its run hands the codec, since `#check_claims` assumes only that functions return; every proof would be redone on that extraction. The extraction also fails. With the release `extract.sh` pins for production targets (Charon c831a61c, Aeneas 55360840), `Strategy` fails (`spawn` returns `impl Future`, a generic associated type that `--preset=aeneas` rejects), taking every `Strategy`-bounded function with it, as do `decode`'s `impl Iterator<Item = &CheckedChunk<H>>`, `bytes::Bytes` and `Batches`. The newer fork build-5c3a2dc translates all of these, with `striped` and `commonware_codec::Error` opaque, and still rejects the closures that `Production::encode` and `recover` pass to `Strategy::try_run_batches` and `Batches::try_map_collect_vec`, which borrow output stripes mutably. `check` uses no codec, so `check_binds` can move onto it once this target extracts `commonware-coding` itself on that fork. `striped` runs thread-local coders over the SIMD engines of `commonware_cryptography::reed_solomon`. The tests compare the claims' backend and decode with production's (above). |
+| The public `Scheme` methods of `ReedSolomon<H>`: `encode`, `check`, `check_many` and `decode`. No claim calls them; each claim's doc comment names the ones it stands for (`Public entrypoint:`), and the claims run `rules.rs`, which those methods call with production's backend. | A claim through them runs production's fixed backend, so it could not range over every MDS code and commitment: that needs the striped codec and the BMT as abstract externals, and an MDS premise on the abstract codec that each claim checks on the inputs its run hands the codec, since `#check_claims` assumes only that functions return; every proof would be redone on that extraction. The extraction of the methods also fails in part: older builds of the fork rejected `Strategy` (`spawn` returns `impl Future`, a generic associated type), `decode`'s `impl Iterator<Item = &CheckedChunk<H>>`, `bytes::Bytes` and `Batches`; the build 5c3a2dc translated these, with `striped` and `commonware_codec::Error` opaque, and still rejects the closures that `Production::encode` and `recover` pass to `Strategy::try_run_batches` and `Batches::try_map_collect_vec`, which borrow output stripes mutably. `check` uses no codec, so `check_binds` can move onto it, with new proofs. `striped` runs thread-local coders over the SIMD engines of `commonware_cryptography::reed_solomon`. The tests compare the claims' backend and decode with production's (above). |
 | That production's codec is the MDS code the table models. | The algebraic assumption above; proved separately for `cryptography::reed_solomon`, and tested here. |
 | Collision resistance of `H`, and completeness and binding of the BMT. | Not assumed: the claims name the collisions instead. A BMT target could discharge `root_collision` and `binding_broken` as collisions of `H`. |
 | `reed_solomon.rs`: striping, tiling, thread-local coders, `check_many`, the codec of `Chunk`. | Outside `rules.rs`; tested. `check_many` calls the same `check_metadata` and `check_digest`. |
@@ -119,8 +119,9 @@ requiring the same result. `minifuzz_claims` runs `fuzz`.
 
 ## Running it
 
-`bash verification/coding/check.sh` runs the Rust tests of the module, including `minifuzz_claims`,
-then `verification/prove.sh coding`. `FAST=1` skips the Rust; arguments name Lean targets to build.
+`sh verification/coding/check.sh` runs the Rust tests of the module, including `minifuzz_claims`,
+then `cargo lawful check -p commonware-coding`, which proves the claims with the proofs of
+[`proofs/CommonwareCoding`](../proofs/CommonwareCoding). `FAST=1` skips the Rust.
 The fuzz target `reed_solomon_formal` of [`coding/fuzz`](../../coding/fuzz) runs `fuzz` under
 libFuzzer (`cargo fuzz run reed_solomon_formal` in `coding/fuzz`).
 `verification/coverage/run.sh coding/` reports which public entrypoints of `commonware-coding`

@@ -1,7 +1,7 @@
 # Reed-Solomon codec, proved in Lean
 
 The Reed-Solomon codec of [`cryptography/src/reed_solomon`](../../cryptography/src/reed_solomon) works over GF(2^16). The
-claims run these production files, which the crate here compiles unchanged:
+claims run these production files, which cargo lawful extracts from `commonware-cryptography`:
 
 - [`engine/field.rs`](../../cryptography/src/reed_solomon/engine/field.rs): the table generation `new_exp_log`, the
   multiplication `mul` (public as `reed_solomon::engine::tables::mul`), the `Scalar` engine's
@@ -157,76 +157,76 @@ The claims quantify over every input: 2^16 elements and logarithms, and every ch
 The tables have 2^16 entries, so the proofs do not evaluate them. Lean proves loop invariants of
 the extracted generators against the algebraic definition:
 
-- [`Clone.lean`](lean/CommonwareReedSolomon/Clone.lean): a claim copies a vector of its input with
+- [`Clone.lean`](../proofs/CommonwareCryptography/ReedSolomon/Clone.lean): a claim copies a vector of its input with
   `clone` before handing it to production, which takes it by value; this file proves that the
   copy is the vector, so every proof starts from the claim's input as it is.
-- [`Bits.lean`](lean/CommonwareReedSolomon/Bits.lean), pure mathematics on bit strings:
+- [`Bits.lean`](../proofs/CommonwareCryptography/ReedSolomon/Bits.lean), pure mathematics on bit strings:
   multiplication by `x`, XOR-linear maps, the product of two polynomials, that
   `x^16 = x^5 + x^3 + x^2 + 1`, and that the order of `x` is 65535. The order needs `x^65535 = 1`
   and `x^(65535/p) != 1` for the primes `p` of `65535 = 3 * 5 * 17 * 257`; the kernel checks them
   on a list of 256 checkpoints `x^(257 j)`, each 257 steps from the last. Nothing uses
   `native_decide`.
-- [`Reference.lean`](lean/CommonwareReedSolomon/Reference.lean) relates the Rust reference
+- [`Reference.lean`](../proofs/CommonwareCryptography/ReedSolomon/Reference.lean) relates the Rust reference
   functions to those definitions.
-- [`Tables.lean`](lean/CommonwareReedSolomon/Tables.lean) proves what `fill_exp_log` writes
+- [`Tables.lean`](../proofs/CommonwareCryptography/ReedSolomon/Tables.lean) proves what `fill_exp_log` writes
   (`TableSpec`), for any initial contents of the tables.
-- [`Field.lean`](lean/CommonwareReedSolomon/Field.lean) proves `mul.spec`, `add_mod.spec`,
-  `sub_mod.spec` and `mul_is_polynomial_mul`. [`Scalar.lean`](lean/CommonwareReedSolomon/Scalar.lean)
-  and [`Chunk.lean`](lean/CommonwareReedSolomon/Chunk.lean) prove the nibble lookups and the chunk
+- [`Field.lean`](../proofs/CommonwareCryptography/ReedSolomon/Field.lean) proves `mul.spec`, `add_mod.spec`,
+  `sub_mod.spec` and `mul_is_polynomial_mul`. [`Scalar.lean`](../proofs/CommonwareCryptography/ReedSolomon/Scalar.lean)
+  and [`Chunk.lean`](../proofs/CommonwareCryptography/ReedSolomon/Chunk.lean) prove the nibble lookups and the chunk
   claims.
-- [`Algebra.lean`](lean/CommonwareReedSolomon/Algebra.lean) defines the product `gmul` of two
+- [`Algebra.lean`](../proofs/CommonwareCryptography/ReedSolomon/Algebra.lean) defines the product `gmul` of two
   elements in Cantor coordinates and proves the field laws, that production's `mul` is `gmul` by
   the element with the given logarithm, and that `y^2 + y` is `y >> 1`.
-  [`GF.lean`](lean/CommonwareReedSolomon/GF.lean) packages the laws as a Mathlib `Field`.
-- [`Subspace.lean`](lean/CommonwareReedSolomon/Subspace.lean) proves `W_eq_shift` by induction on
+  [`GF.lean`](../proofs/CommonwareCryptography/ReedSolomon/GF.lean) packages the laws as a Mathlib `Field`.
+- [`Subspace.lean`](../proofs/CommonwareCryptography/ReedSolomon/Subspace.lean) proves `W_eq_shift` by induction on
   `m`: the span of `m + 1` basis elements is two cosets of the span of `m`, so
   `W_(m+1)(x) = W_m(x) W_m(x + b_m) = W_m(x)^2 + W_m(x)`.
-- [`Skew.lean`](lean/CommonwareReedSolomon/Skew.lean) proves `new_skew.spec` from loop invariants
+- [`Skew.lean`](../proofs/CommonwareCryptography/ReedSolomon/Skew.lean) proves `new_skew.spec` from loop invariants
   of `fill_skew`: at layer `m` the generator's working array holds `1 << (i + 1 - m)` at index
   `i >= m`, and different layers write different entries.
-- [`Transform.lean`](lean/CommonwareReedSolomon/Transform.lean) proves `fft.spec` and `ifft.spec`
+- [`Transform.lean`](../proofs/CommonwareCryptography/ReedSolomon/Transform.lean) proves `fft.spec` and `ifft.spec`
   for the generic schedule of `engine/transform.rs` on the shards of
-  `formal/environment/model/elements.rs`: [`Novel.lean`](lean/CommonwareReedSolomon/Novel.lean) gives
+  `formal/environment/model/elements.rs`: [`Novel.lean`](../proofs/CommonwareCryptography/ReedSolomon/Novel.lean) gives
   the butterfly identities of the basis, `new_skew.spec` gives the coefficient of each block, and
   the loop invariant of a pass is that every block of the current size that starts below
   `truncated_size` holds the coefficients, on its own points, of the polynomial of the whole block
   (for `ifft`: of the polynomial with the block's input values, with blocks from `truncated_size`
-  on still zero). [`TransformClaims.lean`](lean/CommonwareReedSolomon/TransformClaims.lean) relates
+  on still zero). [`TransformClaims.lean`](../proofs/CommonwareCryptography/ReedSolomon/TransformClaims.lean) relates
   the reference `novel_basis_eval` to `novEval`.
-- [`Fwht.lean`](lean/CommonwareReedSolomon/Fwht.lean) proves `convolve.spec` and `log_walsh.spec`.
+- [`Fwht.lean`](../proofs/CommonwareCryptography/ReedSolomon/Fwht.lean) proves `convolve.spec` and `log_walsh.spec`.
   Loop invariants show that `fwht` on `2^k` entries, read modulo 65535, is the schedule of layers
-  that [`Walsh.lean`](lean/CommonwareReedSolomon/Walsh.lean) proves equal to the Walsh-Hadamard
+  that [`Walsh.lean`](../proofs/CommonwareCryptography/ReedSolomon/Walsh.lean) proves equal to the Walsh-Hadamard
   transform when the entries from `m_truncated` on are zero, that `scale` multiplies entry by
   entry, and that `fill_log_walsh` writes `2^(16-k)` times the transform of the logarithm table
   with zero at zero (`rotate_right` by `k` divides by `2^k` modulo 65535).
-  [`Locator.lean`](lean/CommonwareReedSolomon/Locator.lean) turns the pipeline into the
+  [`Locator.lean`](../proofs/CommonwareCryptography/ReedSolomon/Locator.lean) turns the pipeline into the
   XOR-convolution with the logarithms, and
-  [`LocatorField.lean`](lean/CommonwareReedSolomon/LocatorField.lean) turns a sum of logarithms
+  [`LocatorField.lean`](../proofs/CommonwareCryptography/ReedSolomon/LocatorField.lean) turns a sum of logarithms
   into a product in the field.
-- [`Derivative.lean`](lean/CommonwareReedSolomon/Derivative.lean) proves `formal_derivative.spec`
+- [`Derivative.lean`](../proofs/CommonwareCryptography/ReedSolomon/Derivative.lean) proves `formal_derivative.spec`
   for the generic schedule of `engine/transform.rs` on the shards of
   `formal/environment/model/elements.rs`. The invariant is the state after passes `1..=m` of the
   reference schedule: coefficient `k` has received the clear bits `b` with
   `k / 2^b < m / 2^b`. A leaf of four shards runs three passes at once, and `i & !(i - 1)` is the
   lowest set bit of `i`. With
-  [`NovelDerivative.lean`](lean/CommonwareReedSolomon/NovelDerivative.lean) the result is the
+  [`NovelDerivative.lean`](../proofs/CommonwareCryptography/ReedSolomon/NovelDerivative.lean) the result is the
   polynomial plus its derivative (`nov_derivative_add`), and the derivative at a root
   (`novEval_derivative_at_root`). `formal_derivative.spec_from` covers a start at any multiple
   of four, given that the shards hold the state after the passes below it.
-- [`LowBase.lean`](lean/CommonwareReedSolomon/LowBase.lean) specifies the work buffer of
+- [`LowBase.lean`](../proofs/CommonwareCryptography/ReedSolomon/LowBase.lean) specifies the work buffer of
   `formal/environment/model/rate.rs` (zero, clear, multiply, copy and the transforms on one element
   per shard), the received flags and `next_power_of_two`.
-  [`EncodeLow.lean`](lean/CommonwareReedSolomon/EncodeLow.lean) proves
+  [`EncodeLow.lean`](../proofs/CommonwareCryptography/ReedSolomon/EncodeLow.lean) proves
   `encode_low_evaluates_codeword_polynomial` and `encode_low_is_linear`: `encode_low.spec`
   follows the schedule (one IFFT at offset zero, copies of the coefficients, one FFT per chunk at
   the chunk's offset). Linearity follows from the uniqueness of interpolation.
-- [`LocatorLow.lean`](lean/CommonwareReedSolomon/LocatorLow.lean) proves that both paths of the
+- [`LocatorLow.lean`](../proofs/CommonwareCryptography/ReedSolomon/LocatorLow.lean) proves that both paths of the
   low-rate erasure locator leave the logarithm of the product of `i ^ j` over the erased
   positions `j` other than `i`, where the erased positions are all those of the transform that
   are not known. Production sums the logarithms over the known positions and negates:
   the product of `i ^ j` over all other points `j` of a subspace is the derivative of its
   subspace polynomial, which is one (`locProd_range`, `locProd_compl`).
-- [`DecodeLow.lean`](lean/CommonwareReedSolomon/DecodeLow.lean) proves
+- [`DecodeLow.lean`](../proofs/CommonwareCryptography/ReedSolomon/DecodeLow.lean) proves
   `decode_low_restores_erasures`. With `f` the codeword polynomial and `e` the locator of the
   erased positions, the scaled shards and the zeros are the values of `f e` at every point of the
   transform: the padding of the originals is known and `f` vanishes there, and every other zeroed
@@ -234,21 +234,21 @@ the extracted generators against the algebraic definition:
   `original_count` positions are received (`decode_degree`), so the IFFT returns its
   coefficients, the formal derivative and the FFT give `f e'` at the erased positions
   (`decode_transform`), and the last multiplication divides by `e'` (`decode_low.spec`).
-- [`HighCodeword.lean`](lean/CommonwareReedSolomon/HighCodeword.lean) is the mathematics of the
+- [`HighCodeword.lean`](../proofs/CommonwareCryptography/ReedSolomon/HighCodeword.lean) is the mathematics of the
   high rate: the codeword polynomial exists and is unique (`IsCodeword`, `codeword_exists`,
   `codeword_unique`). On each chunk of `chunk_size` points a polynomial agrees with one of
   `chunk_size` coefficients, and the sum of these coefficients over all chunks is the top chunk
-  of the polynomial's coefficients ([`HighRate.lean`](lean/CommonwareReedSolomon/HighRate.lean)).
+  of the polynomial's coefficients ([`HighRate.lean`](../proofs/CommonwareCryptography/ReedSolomon/HighRate.lean)).
   The codeword polynomial has degree below the last chunk, so its coefficients on the recovery
   chunk are the XOR of its coefficients on the chunks of originals (`encode_math`).
   `decode_math` is the value the decoder's transforms leave at an erased point.
-- [`EncodeHigh.lean`](lean/CommonwareReedSolomon/EncodeHigh.lean) specifies the work buffer of
+- [`EncodeHigh.lean`](../proofs/CommonwareCryptography/ReedSolomon/EncodeHigh.lean) specifies the work buffer of
   `formal/environment/model/rate.rs` and `next_power_of_two`, and proves
   `encode_high_evaluates_codeword_polynomial` and `encode_high_is_linear`: `encode_high.spec`
   follows the schedule (one IFFT per chunk of originals at the chunk's points, XORed into the
   first chunk, and one FFT at the recovery points). Linearity follows from the uniqueness of
   the codeword polynomial.
-- [`DecodeHigh.lean`](lean/CommonwareReedSolomon/DecodeHigh.lean) proves
+- [`DecodeHigh.lean`](../proofs/CommonwareCryptography/ReedSolomon/DecodeHigh.lean) proves
   `decode_high_restores_erasures`. `locator_high_sum` says that the decoder's pipeline leaves
   the logarithm of the product of `i ^ j` over the erased positions `j` other than `i`. With `f`
   the codeword polynomial and `e` the locator of the erased positions, the scaled shards and the
@@ -294,8 +294,8 @@ proved functions:
 
 ## Running it
 
-`bash verification/reed_solomon/check.sh` runs the Rust tests of the formal module, builds the
-crate, and then runs `verification/prove.sh reed_solomon`. `FAST=1` skips the Rust; arguments
-name Lean targets to build. The fuzz targets `reed_solomon_engine` and `reed_solomon_rate` of
-`cryptography/fuzz` run the claims beyond the tests. A new worktree can copy `lean/.lake` from another target to avoid
-building Mathlib and Aeneas again.
+`sh verification/reed_solomon/check.sh` runs the Rust tests of the formal module and then
+`cargo lawful check -p commonware-cryptography`, which proves every claim of the crate with the
+proofs of [`proofs/CommonwareCryptography`](../proofs/CommonwareCryptography) (`ReedSolomon/` for
+these). `FAST=1` skips the Rust. The fuzz targets `reed_solomon_engine` and `reed_solomon_rate`
+of `cryptography/fuzz` run the claims beyond the tests.

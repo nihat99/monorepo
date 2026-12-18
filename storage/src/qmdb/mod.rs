@@ -128,7 +128,7 @@ pub mod compact;
 mod conformance;
 pub mod current;
 pub mod floor;
-#[cfg(feature = "fuzzing")]
+#[cfg(any(feature = "fuzzing", lawful))]
 pub mod formal;
 pub mod immutable;
 mod index_build;

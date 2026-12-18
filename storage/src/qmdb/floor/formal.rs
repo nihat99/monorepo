@@ -23,6 +23,9 @@
 //! same order, which is all the rules above depend on. The rest of what the methods do, such as
 //! the entries and skips each spends, is proved in Lean as lemmas of the claim.
 
+// cargo lawful compiles this module with cfg(lawful) for its claims alone, without the tests
+// and the fuzzer that call the rest.
+#![cfg_attr(lawful, allow(dead_code))]
 #[path = "formal/claims.rs"]
 pub(crate) mod claims;
 #[path = "formal/environment.rs"]
