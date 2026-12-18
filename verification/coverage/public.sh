@@ -15,7 +15,7 @@ nightly=$(sed -n 's/^nightly = "\(.*\)"/\1/p' "$root/.github/toolchains.toml")
 cd "$root"
 claims=${CLAIM_TSVS:-}
 if [ -z "$claims" ]; then
-  for target in merkle qmdb sake sake_public reed_solomon coding; do
+  for target in merkle qmdb sake sake_public reed_solomon coding parallel; do
     (cd "verification/$target/lean" && lake build -q CommonwareVerification.Coverage &&
       lake env lean "../../coverage/$target.lean" > "$out/$target.tsv")
     claims="$claims $target=$out/$target.tsv"
@@ -23,7 +23,8 @@ if [ -z "$claims" ]; then
 fi
 # What the users of each crate whose functions the claims call can call, with default features.
 docs=""
-for package in commonware-storage commonware-cryptography commonware-coding commonware-codec; do
+for package in commonware-storage commonware-cryptography commonware-coding commonware-codec \
+  commonware-parallel; do
   cargo "+$nightly" rustdoc -q -p "$package" --lib -- -Z unstable-options --output-format json
   docs="$docs target/doc/$(echo "$package" | tr - _).json"
 done

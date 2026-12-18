@@ -1,7 +1,8 @@
 #!/bin/sh
-# Report which public entrypoints reach functions that the formal claims cover, in three sections:
+# Report which public entrypoints reach functions that the formal claims cover, in four sections:
 # commonware-storage (the Merkle and QMDB claims), commonware-cryptography (the SAKE and
-# Reed-Solomon claims) and commonware-coding (the coding claims).
+# Reed-Solomon claims), commonware-coding (the coding claims) and commonware-parallel (the fold
+# claim).
 # An optional argument limits the report to entrypoints under a file prefix, and to the section of
 # the crate it names, for example `verification/coverage/run.sh storage/src/qmdb/` or
 # `verification/coverage/run.sh cryptography/src/handshake/sake/`. Outputs go to $OUT (default
@@ -9,7 +10,8 @@
 #
 # Needs cargo-dylint and the Dylint toolchain (just install-dylint-toolchain), the pinned nightly
 # for rustdoc JSON, and the Lean builds of verification/merkle, verification/qmdb,
-# verification/sake, verification/sake_public, verification/reed_solomon and verification/coding.
+# verification/sake, verification/sake_public, verification/reed_solomon, verification/coding and
+# verification/parallel.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${OUT:-$root/target/claim-coverage}
@@ -80,5 +82,16 @@ case "$only" in
       lake env lean ../../coverage/coding.lean > "$out/coding.tsv")
     title="commonware-coding: Reed-Solomon commitments"
     report commonware_coding "$out/coding.tsv"
+    ;;
+esac
+
+case "$only" in
+  "" | parallel/*)
+    [ -z "$only" ] && echo
+    graph commonware-parallel commonware_parallel parallel
+    (cd verification/parallel/lean && lake build -q CommonwareVerification.Coverage &&
+      lake env lean ../../coverage/parallel.lean > "$out/parallel.tsv")
+    title="commonware-parallel: the sequential fold"
+    report commonware_parallel "$out/parallel.tsv"
     ;;
 esac

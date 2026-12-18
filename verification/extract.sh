@@ -9,7 +9,7 @@
 #
 #   its crate   verification/TARGET/Cargo.toml, which compiles production's files under proof and
 #               the formal modules unchanged (sake, coding, reed_solomon);
-#   production  a target with a file production.args (merkle, qmdb, sake_public) is extracted from
+#   production  a target with a file production.args (merkle, qmdb, sake_public, parallel) is extracted from
 #               the production crate itself, compiled with `--cfg formal_production`, from the
 #               arguments that file lists one per line, with its own target directory. extract.sh
 #               also writes LIB/Gen/{Types,Funs}External.lean, which declare the standard library
@@ -23,7 +23,8 @@
 # https://github.com/vicsn/aeneas; for a production target, both from the release build-c9b289a
 # of its commonware-production-merkle branch, which bundles the Charon of the
 # commonware-hide-traits branch of https://github.com/vicsn/charon (c831a61c), unless the target's
-# file release names another (sake_public: build-20db1d0 of the commonware-public-api branch). The
+# file release names another (sake_public and parallel: build-20db1d0 of the commonware-public-api
+# branch). The
 # hax installer does not list these releases. Install each (on Linux, take
 # aeneas-linux-x86_64.tar.gz or aeneas-linux-aarch64.tar.gz) with
 #
@@ -38,7 +39,7 @@ cd "$(dirname "$0")/$target"
 lib=$(sed -n '/^\[\[lean_lib\]\]/,$ s/^name = "\(.*\)"/\1/p' lean/lakefile.toml)
 tools_dir=${XDG_CACHE_HOME:-"$HOME/.cache"}/hax/tools
 if [ -f production.args ]; then
-  # A file release names another release of the same fork (sake_public).
+  # A file release names another release of the same fork (sake_public, parallel).
   release=build-c9b289a
   [ -f release ] && release=$(cat release)
   charon=${CHARON:-"$tools_dir/aeneas/$release/charon"}

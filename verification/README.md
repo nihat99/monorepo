@@ -12,12 +12,13 @@ from the production crate itself; and Lean proves that every claim returns `true
 | [`qmdb/`](qmdb/README.md) | QMDB's floor walk, index chains and exclusion proofs. |
 | [`sake/`](sake/README.md) | The SAKE handshake against a Dolev-Yao attacker. |
 | [`sake_public/`](sake_public/README.md) | What SAKE's public steps accept, and when the listener draws its secret, for every BLAKE3 and X25519 that returns. |
+| [`parallel/`](parallel/README.md) | That `Sequential`'s `fold` passes no result of `reduce_op` to `fold_op` and drops, repeats or reorders no item. |
 | [`coding/`](coding/README.md) | The commitment and decode guarantees of the Reed-Solomon coding scheme, for every hash, vector commitment and MDS code. |
 | [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, the `Scalar` engine's chunk primitives, and MDS recovery of both rates on shards of one field element. |
 | [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), how much of what each claim runs is trusted (`trusted.sh`), and which public library functions each claim calls (`public.sh`). |
 
 A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted from the
-production crate (Merkle, QMDB, SAKE's public steps), the file `T/production.args`, and
+production crate (Merkle, QMDB, SAKE's public steps, the sequential fold), the file `T/production.args`, and
 optionally `T/release` and `T/aeneas.args`; the Lean package `T/lean` (library
 `CommonwareT`, its extraction in `Gen/`, its proofs, `Holds.lean` with one `<claim>.holds` theorem
 per claim, and a root file whose `#check_claims` lists the claims), and `T/check.sh`, which runs
@@ -43,7 +44,7 @@ The trusted base of every target is Charon, Aeneas and its Lean library, Lean, a
 Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): for a
 target with its own crate, the binary is the release `build-f45e8f5` of its
 `commonware-trusted-reductions` branch; for a target extracted from the production crate, it is
-the release `build-c9b289a` of its `commonware-production-merkle` branch (`sake_public`: the
+the release `build-c9b289a` of its `commonware-production-merkle` branch (`sake_public` and `parallel`: the
 release its file `release` names, `build-20db1d0` of the `commonware-public-api` branch, which
 bundles the Charon of the branch of that name and can also abstract the external functions of
 trait implementations), which bundles the
