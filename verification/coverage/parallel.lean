@@ -1,4 +1,4 @@
 import CommonwareParallel.Gen.Funs
-import CommonwareVerification.Coverage
+import LawfulCheck.Coverage
 
 #claim_coverage commonware_parallel.formal.claims

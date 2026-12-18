@@ -2381,8 +2381,8 @@ commonware_macros::stability_scope!(ALPHA {
 });
 
 // The formal module states claims that verification/parallel extracts from this crate with
-// `--cfg formal_production` and proves in Lean.
-commonware_macros::stability_scope!(ALPHA, cfg(any(test, formal_production)) {
+// `--cfg lawful` and proves in Lean.
+commonware_macros::stability_scope!(ALPHA, cfg(any(test, lawful)) {
     mod formal;
 });
 

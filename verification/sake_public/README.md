@@ -47,7 +47,7 @@ through x25519-dalek's `random_from_rng` is extracted, and `Refuses` panics in L
 `Error = Infallible` bound; the extraction hides the trait (`--hide-traits`), which no claim
 calls. The production changes for the extraction are: the fields of `Syn` and `SynAck` are
 `pub(super)`, so the claims build messages; `EphemeralPublicKey` derives `Clone`; and the SAKE
-formal module compiles under `cfg(formal_production)`.
+formal module compiles under `cfg(lawful)`.
 
 ## What is not proved
 

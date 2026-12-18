@@ -1,5 +1,5 @@
-import CommonwareQmdb.Gen.Funs
-import CommonwareVerification.Coverage
+import CommonwareStorage.Gen.Funs
+import LawfulCheck.Coverage
 
 #claim_coverage commonware_storage.qmdb.floor.formal.claims
 #claim_coverage commonware_storage.index.formal.claims

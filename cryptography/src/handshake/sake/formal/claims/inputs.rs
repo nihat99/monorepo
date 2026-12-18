@@ -2,7 +2,7 @@
 //! the scenario that claims with the same inputs share. Fields are owned, so that a fuzzer builds
 //! a claim's input through the same entry point that Lean quantifies over.
 
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 use super::super::{
     super::{exchange::EphemeralPublicKey, protocol::Version},
     environment::model::public::Sig,
@@ -14,7 +14,7 @@ use super::{
     },
     attacker::{Recipe, Schedule},
 };
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 use crate::transcript::Summary;
 
 /// An honest dialer and listener in one namespace and version, each with its identity, clock,
@@ -264,7 +264,7 @@ pub(crate) struct Erasure {
 /// A peer about to run production's public steps: what `Context::new` takes, with participants
 /// for its signer and the identity it expects. Compiled only in commonware-cryptography, like
 /// every input of a claim about the public steps.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct Peer {
     /// The application namespace.
@@ -284,7 +284,7 @@ pub(crate) struct Peer {
 }
 
 /// The fields of a `Syn`, as the attacker sends them.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct SynFields {
     /// The dialer's time in milliseconds.
@@ -296,7 +296,7 @@ pub(crate) struct SynFields {
 }
 
 /// The fields of a `SynAck`, as the attacker sends them.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct SynAckFields {
     /// The listener's time in milliseconds.
@@ -311,7 +311,7 @@ pub(crate) struct SynAckFields {
 
 /// The input of `listen_draws_after_verifying` and `listen_accepts_only`: a listener and the
 /// `Syn` it reads.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct Listen {
     /// The listener.
@@ -321,7 +321,7 @@ pub(crate) struct Listen {
 }
 
 /// The input of `dial_accepts_only`: a dialer and the `SynAck` it reads after it dialed.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct Dial {
     /// The dialer.

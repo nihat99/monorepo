@@ -7,7 +7,8 @@ from the production crate itself; and Lean proves that every claim returns `true
 
 | Directory | What it holds |
 | --- | --- |
-| [`lean/`](lean) | What every target shares: `#check_claims` (`Check.lean`, trusted), the result-monad prelude every extraction includes (`Prelude.lean`, trusted), lemmas about programs that return (`Result.lean`), specs of slice `==` (`Slice.lean`), and `#claim_coverage` for the coverage report (`Coverage.lean`). |
+| [`proofs/`](proofs) | The Lean proofs that [cargo lawful](https://github.com/vicsn/cargo-lawful) checks (`artifacts` of `lawful.toml`): `CommonwareStorage`, the proofs of every claim of `commonware-storage` (`Merkle/` for the Merkle and keyless QMDB claims, `Qmdb/` for the others), and `CommonwareParallel`, those of `commonware-parallel`. |
+| [`lean/`](lean) | What the targets that cargo lawful does not check yet share: `#check_claims` (`Check.lean`, trusted), the result-monad prelude every extraction includes (`Prelude.lean`, trusted), lemmas about programs that return (`Result.lean`), specs of slice `==` (`Slice.lean`), and `#claim_coverage` for the coverage report (`Coverage.lean`). |
 | [`merkle/`](merkle/README.md) | Merkle proofs, and the encoding and binding of QMDB keyless operations, which are stated over Merkle proofs. |
 | [`qmdb/`](qmdb/README.md) | QMDB's floor walk, index chains and exclusion proofs. |
 | [`sake/`](sake/README.md) | The SAKE handshake against a Dolev-Yao attacker. |
@@ -17,22 +18,40 @@ from the production crate itself; and Lean proves that every claim returns `true
 | [`reed_solomon/`](reed_solomon/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, the `Scalar` engine's chunk primitives, and MDS recovery of both rates on shards of one field element. |
 | [`coverage/`](coverage) | Which public entrypoints reach proved functions, for every target (`run.sh`), how much of what each claim runs is trusted (`trusted.sh`), and which public library functions each claim calls (`public.sh`). |
 
-A target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted from the
-production crate (Merkle, QMDB, SAKE's public steps, the sequential fold), the file `T/production.args`, and
-optionally `T/release` and `T/aeneas.args`; the Lean package `T/lean` (library
-`CommonwareT`, its extraction in `Gen/`, its proofs, `Holds.lean` with one `<claim>.holds` theorem
-per claim, and a root file whose `#check_claims` lists the claims), and `T/check.sh`, which runs
-the target's Rust checks and then `prove.sh T`.
+No extraction is committed: it is derived from the Rust, so it is written to the Cargo target
+directory and rebuilt from there.
+
+The claims of `commonware-storage` (the targets `merkle` and `qmdb`) and of
+`commonware-parallel` (the target `parallel`) are checked by cargo lawful, configured by
+`lawful.toml` at the repository root:
+
+```sh
+cargo lawful check -p commonware-storage -p commonware-parallel
+```
+
+For each package it finds every function of every `formal::claims` module, extracts the crate
+once from all of them (with `--cfg lawful` and the features of its table in `lawful.toml`) into
+`target/lawful`, and builds the proofs of `proofs/<Lib>` (`CommonwareStorage`,
+`CommonwareParallel`) against it, which import it as `<Lib>.Gen.Funs`. Its root module, which it
+writes, runs `#check_claims` on each module of claims. `merkle/check.sh`, `qmdb/check.sh` and
+`parallel/check.sh` run the targets' Rust checks and then cargo lawful.
+
+Every other target `T` has the crate `T/Cargo.toml` and `T/src/lib.rs`, or, if it is extracted
+from the production crate (SAKE's public steps), the file `T/production.args`, and optionally
+`T/release` and `T/aeneas.args`; the Lean package `T/lean` (library `CommonwareT`, its proofs,
+`Holds.lean` with one `<claim>.holds` theorem per claim, and a root file whose `#check_claims`
+lists the claims), and `T/check.sh`, which runs the target's Rust checks and then `prove.sh T`.
 
 - `extract.sh T` extracts target `T` with the pinned Charon and Aeneas: its crate, or the
-  production crate with `--cfg formal_production` and the arguments of `T/production.args`. For
-  the production crate it also writes `Gen/{Types,Funs}External.lean`, which declare as `opaque`
-  the standard library items that Aeneas neither extracts nor models; a proof holds for every
-  definition of them, so they trust nothing.
-- `prove.sh T [LAKE_TARGET...]` extracts again, fails if the committed extraction differs, and
-  builds the Lean, failing on an error or `sorry`.
+  production crate with `--cfg lawful` and the arguments of `T/production.args`, into
+  `target/verification/T/CommonwareT/Gen`, which `T/lean/lakefile.toml` builds as the library
+  `Gen`. For the production crate it also writes `Gen/{Types,Funs}External.lean`, which declare
+  as `opaque` the standard library items that Aeneas neither extracts nor models; a proof holds
+  for every definition of them, so they trust nothing.
+- `prove.sh T [LAKE_TARGET...]` extracts again and builds the Lean, failing on an error or
+  `sorry`.
 
-A target's root Lean file runs `#check_claims` on `formal::claims`. It fails unless every
+Every check runs `#check_claims` on each `formal::claims` module. It fails unless every
 function of that module has a theorem `<claim>.holds` stating exactly that, for all arguments, the
 claim returns `ok true`, assuming only that the functions of the trait implementations it is given
 return (those of the implementations it requires included, such as the `PartialEq` beneath a
@@ -40,11 +59,15 @@ return (those of the implementations it requires included, such as the `PartialE
 theorem also says that the claim terminates on every input; a claim's kind ignores that.
 
 The trusted base of every target is Charon, Aeneas and its Lean library, Lean, and
-`lean/CommonwareVerification/{Check,Prelude}.lean`. Everything else in Lean is checked proof.
-Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): for a
-target with its own crate, the binary is the release `build-f45e8f5` of its
+`{Check,Prelude}.lean`: cargo lawful's `LawfulCheck` for `commonware-storage` and
+`commonware-parallel`, `lean/CommonwareVerification` for the other targets. Everything else in Lean is checked proof.
+Both Aeneas parts come from the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas): for
+`commonware-storage` and `commonware-parallel`, the release and the Lean library that the version
+of cargo lawful named in
+`lawful.toml` pins (the binary of its `rust-models` branch, which contains every release below);
+for a target with its own crate, the binary is the release `build-f45e8f5` of its
 `commonware-trusted-reductions` branch; for a target extracted from the production crate, it is
-the release `build-c9b289a` of its `commonware-production-merkle` branch (`sake_public` and `parallel`: the
+the release `build-c9b289a` of its `commonware-production-merkle` branch (`sake_public`: the
 release its file `release` names, `build-20db1d0` of the `commonware-public-api` branch, which
 bundles the Charon of the branch of that name and can also abstract the external functions of
 trait implementations), which bundles the
@@ -203,10 +226,10 @@ A claim's doc comment has the form
    that it is trusted and why it must be.
 2. Each claim `c` has one theorem `c_true`, stating that `c` returns `ok true`, in the
    proof file named for its property; `Holds.lean` derives `c.holds` from it and nothing else.
-3. `Gen/` is never edited by hand: `extract.sh` writes it, and `prove.sh` fails if it
-   differs.
+3. `Gen/` is never edited by hand or committed: cargo lawful or `extract.sh` writes it to the
+   Cargo target directory on every check.
 4. No `sorry`, no `axiom`, and no dependence on axioms beyond `propext`, `Classical.choice`
-   and `Quot.sound` (`prove.sh` and `#check_claims` check this).
+   and `Quot.sound` (cargo lawful, `prove.sh` and `#check_claims` check this).
 5. Prove what each production step returns as an equation or spec, then assemble the claim from
    those, rather than unfolding a whole run in one proof.
 6. Helper lemma names cannot collide once `Holds.lean` imports every file: give a file's specs

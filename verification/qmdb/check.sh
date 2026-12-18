@@ -1,12 +1,13 @@
 #!/bin/sh
-# Check the QMDB verification: production's QMDB under fuzzing, a reproducible extraction, and the
-# Lean proofs of the floor walk, the index chain and exclusion proofs.
+# Check the QMDB verification: production's QMDB under fuzzing, then the extraction and the Lean
+# proofs (of the floor walk, the index chain and exclusion proofs, with every other claim of
+# commonware-storage) with cargo lawful (on PATH), whose proofs are in
+# verification/proofs/CommonwareStorage.
 #
-# Usage: check.sh [LAKE_TARGET...]
+# Usage: check.sh
 #   FUZZ_SECONDS  how long each fuzz target runs (default 60).
 #   FAST=1        skip the fuzz targets and the unit tests for a quick loop on the proofs.
-#   LAKE_TARGET   build only these Lean targets, for example CommonwareQmdb.Walk.
-# Run it without FAST and without targets before each commit.
+# Run it without FAST before each commit.
 set -eu
 cd "$(dirname "$0")"
 
@@ -20,4 +21,4 @@ if [ -z "${FAST:-}" ]; then
     index::formal qmdb::floor::formal qmdb::current::ordered::formal)
 fi
 
-../prove.sh qmdb "$@"
+(cd ../.. && cargo lawful check -p commonware-storage)

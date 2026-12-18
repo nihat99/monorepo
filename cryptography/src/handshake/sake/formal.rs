@@ -46,7 +46,7 @@
 )]
 // verification/sake_public extracts the claims about production's public steps without the tests
 // and the fuzz glue, the only callers of the rest of this module.
-#![cfg_attr(formal_production, allow(dead_code))]
+#![cfg_attr(lawful, allow(dead_code))]
 
 #[path = "formal/claims.rs"]
 pub(crate) mod claims;

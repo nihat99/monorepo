@@ -4,8 +4,8 @@
 # that call none are listed, with the reason their doc comments give, in
 # verification/coverage/public-exceptions.txt. Outputs go to $OUT (default target/claim-coverage).
 #
-# Needs the pinned nightly for rustdoc JSON and the Lean builds of every target
-# (verification/T/check.sh or verification/prove.sh T). trusted.sh --check runs it on the claim
+# Needs the pinned nightly for rustdoc JSON and the extraction of every target (see trusted.sh).
+# trusted.sh --check runs it on the claim
 # files it writes, which it passes as TARGET=TSV pairs in $CLAIM_TSVS.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -16,8 +16,7 @@ cd "$root"
 claims=${CLAIM_TSVS:-}
 if [ -z "$claims" ]; then
   for target in merkle qmdb sake sake_public reed_solomon coding parallel; do
-    (cd "verification/$target/lean" && lake build -q CommonwareVerification.Coverage &&
-      lake env lean "../../coverage/$target.lean" > "$out/$target.tsv")
+    sh verification/coverage/claims.sh "$target" "$out/$target.tsv"
     claims="$claims $target=$out/$target.tsv"
   done
 fi

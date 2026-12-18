@@ -12,7 +12,7 @@ use super::{
         symbolic::{self, Term},
     },
 };
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
     super::{
         super::{Error, protocol},
@@ -120,7 +120,7 @@ pub(crate) fn listen_checks(
 }
 
 /// The context of `peer` for production's public steps.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn public_context(peer: &Peer) -> protocol::Context<Participant, Key> {
     protocol::Context::new(
         &peer.namespace,
@@ -133,7 +133,7 @@ pub(crate) fn public_context(peer: &Peer) -> protocol::Context<Participant, Key>
 }
 
 /// The `Syn` with `fields`.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn syn(fields: &SynFields) -> protocol::Syn<Sig> {
     protocol::Syn {
         time_ms: fields.time_ms,
@@ -143,7 +143,7 @@ pub(crate) fn syn(fields: &SynFields) -> protocol::Syn<Sig> {
 }
 
 /// The `SynAck` with `fields`.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn syn_ack(fields: &SynAckFields) -> protocol::SynAck<Sig> {
     protocol::SynAck {
         time_ms: fields.time_ms,
@@ -154,7 +154,7 @@ pub(crate) fn syn_ack(fields: &SynAckFields) -> protocol::SynAck<Sig> {
 }
 
 /// Whether a public step rejects for the peer's timestamp or signature.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) const fn rejects_syn<A>(result: &Result<A, Error>) -> bool {
     match result {
         Err(Error::InvalidTimestamp(_, _)) | Err(Error::InvalidSignature) => true,
@@ -163,7 +163,7 @@ pub(crate) const fn rejects_syn<A>(result: &Result<A, Error>) -> bool {
 }
 
 /// Whether two public steps reject for the same reason.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) const fn rejected_alike<A, B>(a: &Result<A, Error>, b: &Result<B, Error>) -> bool {
     match (a, b) {
         (Err(Error::InvalidTimestamp(_, _)), Err(Error::InvalidTimestamp(_, _)))

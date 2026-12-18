@@ -10,7 +10,7 @@ description = "Formal statements about the SAKE handshake, proved in Lean."
 
 [lints.rust]
 # The claims about production's public steps are compiled only in commonware-cryptography.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(formal_production)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(lawful)'] }
 
 [features]
 # Mirrors `commonware-cryptography`'s feature so `formal.rs` compiles here; never enabled.

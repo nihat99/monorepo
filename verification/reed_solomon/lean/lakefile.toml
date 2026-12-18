@@ -15,3 +15,10 @@ path = "../../lean"
 
 [[lean_lib]]
 name = "CommonwareReedSolomon"
+
+# The extraction, which verification/extract.sh writes to the Cargo target directory: never
+# committed. Lake finds it there only when this library comes after the proofs.
+[[lean_lib]]
+name = "Gen"
+srcDir = "../../../target/verification/reed_solomon"
+roots = ["CommonwareReedSolomon.Gen.Funs", "CommonwareReedSolomon.Gen.Types"]

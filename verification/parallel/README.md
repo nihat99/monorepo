@@ -2,7 +2,8 @@
 
 One claim calls production's public `Strategy::fold` of `Sequential` in
 [`parallel/src/lib.rs`](../../parallel/src/lib.rs). This target extracts it from
-`commonware-parallel` itself ([`production.args`](production.args)).
+`commonware-parallel` itself, with cargo lawful and the options of the table
+`[package.commonware-parallel]` of [`lawful.toml`](../../lawful.toml).
 [`verification/README.md`](../README.md) describes the method.
 
 ## What an auditor reads
@@ -42,16 +43,15 @@ states the relation that a caller may rely on for any strategy.
 | --- | --- |
 | Accumulators other than `Term`, and items other than `u64`. | The claim runs `fold` on the recording operations. `fold` is generic in its accumulator and operations, so it makes the same calls for every one; Lean does not prove that step. |
 | `Rayon`, and every other `Strategy`. | Their folds run on threads, which Aeneas does not translate. `is_fold_tree` states the relation for them; nothing checks that they satisfy it. |
-| `Sequential`'s `fold_init`, `try_fold` and the other methods of `Strategy`. | `fold_init` gives `fold_op` a mutable borrow, which Aeneas cannot translate for a generic operation, and `try_fold` calls `Iterator::try_fold`, which has no Lean model. `production.args` leaves them out. |
+| `Sequential`'s `fold_init`, `try_fold` and the other methods of `Strategy`. | `fold_init` gives `fold_op` a mutable borrow, which Aeneas cannot translate for a generic operation, and `try_fold` calls `Iterator::try_fold`, which has no Lean model. `lawful.toml` leaves them out. |
 | Iterators other than a slice's. | The claim folds `input.items.iter()`. Production's loop is extracted for every iterator, and the proof uses the Lean model of the slice iterator. |
 
 The production change for the extraction is that `Sequential` implements `fold` itself, as a
 loop over the items, instead of inheriting the default that calls `fold_init`; the formal module
-compiles under `cfg(formal_production)`.
+compiles under `cfg(lawful)`.
 
 ## Running it
 
-`sh verification/parallel/check.sh` runs the tests of the formal module and `prove.sh parallel`.
-The extraction needs the release `build-20db1d0` of the vicsn fork of Aeneas
-([`release`](release); `verification/extract.sh` says how to install it). `FAST=1` skips the Rust
-tests.
+`sh verification/parallel/check.sh` runs the tests of the formal module and
+`cargo lawful check -p commonware-parallel`, which proves the claim with the proofs of
+[`proofs/CommonwareParallel`](../proofs/CommonwareParallel). `FAST=1` skips the Rust tests.

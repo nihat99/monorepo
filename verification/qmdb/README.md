@@ -12,8 +12,8 @@ with its successor search `next_index` in
 
 ## What an auditor reads
 
-`extract.sh` extracts the files under proof and the formal modules from `commonware-storage`
-itself, from the arguments in [`production.args`](production.args):
+cargo lawful extracts the files under proof and the formal modules from `commonware-storage`
+itself, with the options of [`lawful.toml`](../../lawful.toml):
 
 - [`floor/walk.rs`](../../storage/src/qmdb/floor/walk.rs) holds the walk's arithmetic over `u64`
   locations; the callers in `floor.rs` convert to and from `Location`.
@@ -129,10 +129,10 @@ verified exclusion proof implies absence.
 ## Running it
 
 ```sh
-verification/qmdb/check.sh   # fuzzing, reproducible extraction, Lean proofs
+verification/qmdb/check.sh   # fuzzing, then cargo lawful: extraction, Lean proofs
 ```
 
-Before `prove.sh`, `check.sh` runs the fuzz targets `qmdb_any_unordered_operations`,
-`qmdb_any_ordered_operations` and `qmdb_formal` for `FUZZ_SECONDS` each (default 60). `FAST=1
-verification/qmdb/check.sh CommonwareQmdb.Walk` skips the fuzzing and builds only the named Lean
-targets.
+Before `cargo lawful check -p commonware-storage`, `check.sh` runs the fuzz targets
+`qmdb_any_unordered_operations`, `qmdb_any_ordered_operations` and `qmdb_formal` for
+`FUZZ_SECONDS` each (default 60). `FAST=1 verification/qmdb/check.sh` skips the fuzzing. The
+proofs are in [`proofs/CommonwareStorage/Qmdb`](../proofs/CommonwareStorage/Qmdb).

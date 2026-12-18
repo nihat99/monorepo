@@ -9,9 +9,7 @@
 # target/claim-coverage).
 #
 # Needs cargo-dylint and the Dylint toolchain (just install-dylint-toolchain), the pinned nightly
-# for rustdoc JSON, and the Lean builds of verification/merkle, verification/qmdb,
-# verification/sake, verification/sake_public, verification/reed_solomon, verification/coding and
-# verification/parallel.
+# for rustdoc JSON, and the extraction of every target (see trusted.sh).
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${OUT:-$root/target/claim-coverage}
@@ -51,9 +49,8 @@ case "$only" in
   "" | storage/*)
     graph commonware-storage commonware_storage storage
     # The functions each claim reaches.
-    (cd verification/merkle/lean && lake build -q CommonwareVerification.Coverage &&
-      lake env lean ../../coverage/merkle.lean > "$out/merkle.tsv")
-    (cd verification/qmdb/lean && lake env lean ../../coverage/qmdb.lean > "$out/qmdb.tsv")
+    sh verification/coverage/claims.sh merkle "$out/merkle.tsv"
+    sh verification/coverage/claims.sh qmdb "$out/qmdb.tsv"
     title="commonware-storage: Merkle and QMDB"
     report commonware_storage "$out/merkle.tsv" "$out/qmdb.tsv"
     ;;
@@ -63,12 +60,9 @@ case "$only" in
   "" | cryptography/*)
     [ -z "$only" ] && echo
     graph commonware-cryptography commonware_cryptography cryptography
-    (cd verification/merkle/lean && lake build -q CommonwareVerification.Coverage)
-    (cd verification/sake/lean && lake env lean ../../coverage/sake.lean > "$out/sake.tsv")
-    (cd verification/sake_public/lean &&
-      lake env lean ../../coverage/sake_public.lean > "$out/sake_public.tsv")
-    (cd verification/reed_solomon/lean &&
-      lake env lean ../../coverage/reed_solomon.lean > "$out/reed_solomon.tsv")
+    sh verification/coverage/claims.sh sake "$out/sake.tsv"
+    sh verification/coverage/claims.sh sake_public "$out/sake_public.tsv"
+    sh verification/coverage/claims.sh reed_solomon "$out/reed_solomon.tsv"
     title="commonware-cryptography: SAKE and Reed-Solomon"
     report commonware_cryptography "$out/sake.tsv" "$out/sake_public.tsv" "$out/reed_solomon.tsv"
     ;;
@@ -78,8 +72,7 @@ case "$only" in
   "" | coding/*)
     [ -z "$only" ] && echo
     graph commonware-coding commonware_coding coding
-    (cd verification/coding/lean && lake build -q CommonwareVerification.Coverage &&
-      lake env lean ../../coverage/coding.lean > "$out/coding.tsv")
+    sh verification/coverage/claims.sh coding "$out/coding.tsv"
     title="commonware-coding: Reed-Solomon commitments"
     report commonware_coding "$out/coding.tsv"
     ;;
@@ -89,8 +82,7 @@ case "$only" in
   "" | parallel/*)
     [ -z "$only" ] && echo
     graph commonware-parallel commonware_parallel parallel
-    (cd verification/parallel/lean && lake build -q CommonwareVerification.Coverage &&
-      lake env lean ../../coverage/parallel.lean > "$out/parallel.tsv")
+    sh verification/coverage/claims.sh parallel "$out/parallel.tsv"
     title="commonware-parallel: the sequential fold"
     report commonware_parallel "$out/parallel.tsv"
     ;;

@@ -6,7 +6,9 @@
 # which fails unless every claim calls a public library function of production or is a listed
 # exception. Outputs go to $OUT (default target/claim-coverage).
 #
-# Needs the Lean builds of every target (verification/T/check.sh or verification/prove.sh T).
+# Needs the extraction of every target: `cargo lawful extract -p commonware-storage -p
+# commonware-parallel` for merkle, qmdb and parallel, and verification/T/check.sh or
+# verification/prove.sh T for the others.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${OUT:-$root/target/claim-coverage}
@@ -14,8 +16,7 @@ mkdir -p "$out"
 cd "$root/verification"
 claims=""
 for target in merkle qmdb sake sake_public reed_solomon coding parallel; do
-  (cd "$target/lean" && lake build -q CommonwareVerification.Coverage &&
-    lake env lean "../../coverage/$target.lean" > "$out/$target.tsv")
+  sh coverage/claims.sh "$target" "$out/$target.tsv"
   claims="$claims $target=$out/$target.tsv"
 done
 status=0

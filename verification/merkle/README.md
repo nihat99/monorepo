@@ -113,13 +113,13 @@ every geometry, so for every Merkle family.
 `verify_range_binding` and `verify_multi_binding` call production's `Proof::verify_range_inclusion`
 and `Proof::verify_multi_inclusion`, and `verify_multi_binding` reads what the verifier passes to
 `multi_root` from production's `Proof::multi_inputs`, which `verify_multi_inclusion` calls. The
-extraction runs Charon on `commonware-storage` itself, from the claims and
-`verify_element_inclusion`, with the arguments of [`production.args`](production.args), one per
-line, and `--cfg formal_production`, which leaves out the `tracing::debug!` of
+extraction runs Charon on `commonware-storage` itself (cargo lawful, with the options of the table
+`[package.commonware-storage]` of [`lawful.toml`](../../lawful.toml)), from the claims and
+`verify_element_inclusion`, with `--cfg lawful`, which leaves out the `tracing::debug!` of
 `verify_range_inclusion`. It makes opaque `commonware_codec::Error`, the `Debug`
 implementations and the default bodies of `Hasher::root_with_folded_peaks` and
 `Family::nodes_to_pin`, which no claim reads: the claims hold for every hasher and family.
-`extract.sh` declares the standard library items that Aeneas neither extracts nor models as
+cargo lawful declares the standard library items that Aeneas neither extracts nor models as
 `opaque` constants in `Gen/TypesExternal.lean` and `Gen/FunsExternal.lean`. A proof holds for
 every definition of them, so these files trust nothing; `#check_claims` passing shows that no
 claim needs what one of them does.
@@ -216,14 +216,13 @@ divergence between the proved reconstruction and the rest of the verifier.
 ## Running it
 
 ```sh
-verification/merkle/check.sh   # fuzzing of the claims, reproducible extraction, Lean proofs
+verification/merkle/check.sh   # fuzzing of the claims, then cargo lawful: extraction, Lean proofs
 ```
 
-Beyond `prove.sh merkle`, it runs the unit tests of `merkle::formal` and the fuzz targets `proofs_malleability` and
-`qmdb_keyless_operations` (`FUZZ_SECONDS` each, 60 by default) in the background while the
-extraction and the Lean build run. For a quick loop on the proofs,
-`FAST=1 verification/merkle/check.sh CommonwareMerkle.Claims` skips the fuzz targets and builds
-only the named Lean targets. Run the full script before each commit.
-
-`verification/extract.sh merkle` regenerates `lean/CommonwareMerkle/Gen` after a change to the
-files under proof or under `formal/`; commit the result.
+Beyond `cargo lawful check -p commonware-storage`, it runs the unit tests of `merkle::formal`
+and the fuzz targets `proofs_malleability` and `qmdb_keyless_operations` (`FUZZ_SECONDS` each,
+60 by default) in the background while the extraction and the Lean build run. `FAST=1 verification/merkle/check.sh` skips the fuzz targets.
+Run the full script before each commit. The proofs are in
+[`proofs/CommonwareStorage/Merkle`](../proofs/CommonwareStorage/Merkle); for a quick loop on one,
+build it in cargo lawful's Lean project, `target/lawful/lean`, with `lake env lean`, and copy it
+back.

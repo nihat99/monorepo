@@ -88,8 +88,8 @@ mod exchange;
 mod rules;
 
 // The formal module is fuzz glue like crate::fuzz, so it is as unstable. verification/sake
-// extracts it from this crate with `--cfg formal_production`.
-commonware_macros::stability_scope!(ALPHA, cfg(any(test, feature = "fuzz", formal_production)) {
+// extracts it from this crate with `--cfg lawful`.
+commonware_macros::stability_scope!(ALPHA, cfg(any(test, feature = "fuzz", lawful)) {
     mod formal;
     #[cfg(feature = "fuzz")]
     pub use formal::fuzz as fuzz_formal;

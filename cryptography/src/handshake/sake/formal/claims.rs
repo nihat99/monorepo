@@ -14,7 +14,7 @@
 //! [`super::environment::model::symbolic`], against the attacker of [`attacker`].
 //! `verification/sake` extracts these.
 
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
     super::protocol,
     environment::{
@@ -38,7 +38,7 @@ use super::{
 };
 use crate::formal_hash::{Hash, is_collision};
 use attacker::{Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe};
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 use terms::signs_as;
 use terms::{
     Answered, Finished, KeyLeaked, SessionLeaked, Started, alike, both_finished, computes, inside,
@@ -901,7 +901,7 @@ where
 /// the panicking generator on every such `Syn` and breaks the claim.
 /// Depends 34% on trusted code (statement 2%, assumptions 25%, plumbing 7%) of 432 lines.
 /// Depends 34% on trusted code (statement 2%, assumptions 25%, plumbing 7%) of 432 lines.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
     let first = protocol::listen_start(Zeros, public_context(&input.listener), syn(&input.msg));
     if !rejects_syn(&first) {
@@ -919,7 +919,7 @@ pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
 /// range or verified against a key other than the expected dialer's would break it.
 /// Depends 30% on trusted code (statement 4%, assumptions 22%, plumbing 4%) of 408 lines.
 /// Depends 30% on trusted code (statement 4%, assumptions 22%, plumbing 4%) of 408 lines.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
     match protocol::listen_start(Zeros, public_context(listener), syn(&input.msg)) {
@@ -941,7 +941,7 @@ pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
 /// here name only their signer, and the transcript is opaque.
 /// Depends 28% on trusted code (statement 4%, assumptions 20%, plumbing 4%) of 449 lines.
 /// Depends 28% on trusted code (statement 4%, assumptions 20%, plumbing 4%) of 449 lines.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
     let dialer = &input.dialer;
     let (state, _) = protocol::dial_start(Zeros, public_context(dialer));

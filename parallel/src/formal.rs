@@ -16,7 +16,7 @@
 // Explicit matches keep the code in the subset Aeneas translates.
 #![allow(clippy::option_if_let_else, clippy::question_mark, clippy::manual_map)]
 // verification/parallel extracts the claims without the tests, their only callers.
-#![cfg_attr(formal_production, allow(dead_code))]
+#![cfg_attr(lawful, allow(dead_code))]
 
 // The crate links `alloc` itself only without `std`.
 extern crate alloc;

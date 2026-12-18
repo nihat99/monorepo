@@ -1,0 +1,51 @@
+# cargo lawful (https://github.com/vicsn/cargo-lawful) extracts the claims of every formal::claims
+# module (and every implementation of a Lawful* trait) to Lean with Charon and Aeneas and checks
+# the proof of each:
+#
+#   cargo lawful check -p commonware-storage
+#
+# It writes the extraction to target/lawful, never to the repository. What it derives (the
+# release, the Charon options that make the extraction go through) it keeps there too.
+
+version = "0.14.0"
+
+# The proofs: those of a package are the Lean library verification/proofs/<Lib>, such as
+# CommonwareStorage.
+artifacts = "verification/proofs"
+
+# Options of Charon and Aeneas for every package; the tables [package.<name>] add their own.
+charon = []
+aeneas = []
+
+# The extraction uses no model of a third-party crate.
+[models]
+
+# The Merkle claims (merkle::formal), the keyless QMDB claims (qmdb::formal), and the claims about
+# the index, the floor walk and exclusion proofs (index::formal, qmdb::floor::formal,
+# qmdb::current::ordered::formal), all compiled with the fuzzing feature.
+[package.commonware-storage]
+features = ["fuzzing"]
+charon = [
+  # The single-element verifier the range claims check against.
+  "--start-from=commonware_storage::merkle::proof::Proof::verify_element_inclusion",
+  "--opaque=commonware_codec::error::Error",
+  "--opaque=commonware_storage::merkle::hasher::Hasher::root_with_folded_peaks",
+  "--opaque=commonware_storage::merkle::Family::nodes_to_pin",
+  "--include=commonware_storage::merkle::Family::nodes_to_pin::_",
+  "--opaque={impl core::fmt::Debug for _}",
+  # The hash model that every formal module shares.
+  "--include=commonware_cryptography::formal::environment::*",
+]
+
+# The claim about Strategy::fold (parallel::formal), compiled with cfg(lawful). Aeneas translates
+# neither the mutable borrow that fold_init gives fold_op nor Iterator::try_fold, and no claim
+# runs the other methods.
+[package.commonware-parallel]
+charon = [
+  "--opaque=commonware_parallel::Strategy::block_on",
+  "--opaque=commonware_parallel::Strategy::map_init_collect_vec",
+  "--opaque=commonware_parallel::{impl commonware_parallel::Strategy for commonware_parallel::Sequential}::fold_init",
+  "--opaque=commonware_parallel::{impl commonware_parallel::Strategy for commonware_parallel::Sequential}::try_fold",
+  "--opaque=commonware_parallel::_::choose",
+  "--opaque={impl core::fmt::Debug for _}",
+]

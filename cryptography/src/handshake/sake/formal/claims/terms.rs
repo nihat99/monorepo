@@ -1,7 +1,7 @@
 //! What the claims are stated in: which earlier event a claim asks for, what a signature was made
 //! with, and what the attacker computes.
 
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 use super::super::environment::model::{self, public::Sig};
 use super::{
     super::{
@@ -33,7 +33,7 @@ pub(crate) const fn within(start: u64, end: u64, time_ms: u64) -> bool {
 }
 
 /// Whether the signature `sig` verifies under the identity key of `participant`.
-#[cfg(any(test, feature = "fuzz", formal_production))]
+#[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn signs_as(sig: &Sig, participant: u8) -> bool {
     model::public::participant(&sig.0) == participant
 }

@@ -1,21 +1,15 @@
 #!/bin/sh
-# Extract verification/TARGET again, fail if the committed extraction differs, and build its Lean
-# proofs, failing on any error or `sorry`.
+# Extract verification/TARGET again (into the Cargo target directory, extract.sh) and build its
+# Lean proofs against that extraction, failing on any error or `sorry`.
 #
 # Usage: prove.sh TARGET [LAKE_TARGET...]
-#   LAKE_TARGET  build only these Lean targets, for example CommonwareMerkle.Range.
+#   LAKE_TARGET  build only these Lean targets, for example CommonwareSake.Kex.
 set -eu
 target=${1:?usage: prove.sh TARGET [LAKE_TARGET...]}
 shift
 here=$(cd "$(dirname "$0")" && pwd)
 "$here/extract.sh" "$target"
 cd "$here/$target/lean"
-lib=$(sed -n '/^\[\[lean_lib\]\]/,$ s/^name = "\(.*\)"/\1/p' lakefile.toml)
-if [ -n "$(git status --porcelain -- "$lib/Gen")" ]; then
-  git diff -- "$lib/Gen"
-  echo "The committed extraction differs from the Rust; commit the regenerated files." >&2
-  exit 1
-fi
 
 mkdir -p .lake
 rm -f .lake/build.failed
