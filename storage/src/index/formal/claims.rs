@@ -13,7 +13,7 @@ pub(crate) mod inputs;
 pub(crate) mod terms;
 
 use super::{
-    super::chain::Tally,
+    super::storage::Tally,
     environment::harness::{Chains, appended, updated, values, visit},
 };
 use terms::{same_values, too_long};

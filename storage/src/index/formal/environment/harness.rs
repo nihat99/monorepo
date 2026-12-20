@@ -7,7 +7,7 @@
 
 use super::super::super::{
     Cursor as IndexCursor,
-    chain::{Cursor, IndexEntry, OverflowMap, Tally, Values},
+    storage::{ChainCursor as Cursor, ChainValues as Values, IndexEntry, OverflowMap, Tally},
 };
 use alloc::vec::Vec;
 

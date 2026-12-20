@@ -36,39 +36,39 @@ theorem iv_rev_take_succ (l : List Std.U64) (i : Nat) (h : i < l.length) :
     (l.take (i + 1)).reverse = l[i] :: (l.take i).reverse := by
   rw [iv_take_succ_eq l i h]; simp [-List.take_append_getElem]
 
-abbrev ValuesInst := Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
+abbrev ValuesInst := Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64
 
-def tailOf (v : chain.Values Unit Std.U64 Chains) : List Std.U64 :=
+def tailOf (v : storage.ChainValues Unit Std.U64 Chains) : List Std.U64 :=
   match v.rest with
   | none => (chainsList v.overflow).reverse
   | some s => (s.val.take v.left.val).reverse
 
-def remOf (v : chain.Values Unit Std.U64 Chains) : List Std.U64 := v.head.toList ++ tailOf v
+def remOf (v : storage.ChainValues Unit Std.U64 Chains) : List Std.U64 := v.head.toList ++ tailOf v
 
-def InvV (v : chain.Values Unit Std.U64 Chains) : Prop :=
+def InvV (v : storage.ChainValues Unit Std.U64 Chains) : Prop :=
   match v.rest with
   | none => True
   | some s => v.left.val ≤ s.val.length
 
 @[step]
 theorem chains_chain_spec (o : Chains) :
-    Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.chain o () ⦃ s => s.val = chainsList o ⦄ := by
-  unfold Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.chain
+    Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64.chain o () ⦃ s => s.val = chainsList o ⦄ := by
+  unfold Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64.chain
   simp [chainsList, alloc.vec.Vec.deref]
 
 @[step]
 theorem values_new_spec (head : Std.U64) (o : Chains) :
-    chain.Values.new ValuesInst (some head) o () ⦃ v => v.overflow = o ∧ InvV v ∧ remOf v = orderM head (chainsList o) ⦄ := by
-  unfold chain.Values.new
+    storage.ChainValues.new ValuesInst (some head) o () ⦃ v => v.overflow = o ∧ InvV v ∧ remOf v = orderM head (chainsList o) ⦄ := by
+  unfold storage.ChainValues.new
   simp [InvV, remOf, tailOf, orderM]
 
 @[step]
-theorem values_next_value_spec (v : chain.Values Unit Std.U64 Chains) (hv : InvV v) :
-    chain.Values.next_value ValuesInst v ⦃ r => r.2.overflow = v.overflow ∧ InvV r.2 ∧
+theorem values_next_value_spec (v : storage.ChainValues Unit Std.U64 Chains) (hv : InvV v) :
+    storage.ChainValues.next_value ValuesInst v ⦃ r => r.2.overflow = v.overflow ∧ InvV r.2 ∧
       match remOf v with
       | [] => r.1 = none
       | x :: xs => r.1 = some x ∧ remOf r.2 = xs ⦄ := by
-  unfold chain.Values.next_value chain.Values.probe
+  unfold storage.ChainValues.next_value storage.ChainValues.probe
   simp only [core.option.Option.take]
   rcases v with ⟨head, ov, k, rest, left⟩
   cases head
@@ -96,12 +96,12 @@ theorem values_next_value_spec (v : chain.Values Unit Std.U64 Chains) (hv : InvV
   · cases rest <;> simp [InvV, remOf, tailOf] at hv ⊢ <;> exact hv
 
 
-theorem values_loop_spec (seen : alloc.vec.Vec Std.U64) (v : chain.Values Unit Std.U64 Chains)
+theorem values_loop_spec (seen : alloc.vec.Vec Std.U64) (v : storage.ChainValues Unit Std.U64 Chains)
     (hv : InvV v) (hf : seen.val.length + (remOf v).length ≤ Usize.max) :
     values_loop seen v ⦃ r => r.val = seen.val ++ remOf v ⦄ := by
   rw [values_loop]
-  simp only [chain.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV.next]
-  have e : ({ v with key := () } : chain.Values Unit Std.U64 Chains) = v := rfl
+  simp only [storage.ChainValues.Insts.CoreIterTraitsIteratorIteratorSharedAV.next]
+  have e : ({ v with key := () } : storage.ChainValues Unit Std.U64 Chains) = v := rfl
   rw [e]
   rcases hr : remOf v with _ | ⟨x, xs⟩
   all_goals step*
@@ -116,7 +116,7 @@ theorem values_spec (head : Std.U64) (o : Chains) (fits : (chainsList o).length 
     values (some head) o ⦃ r => r.val = orderM head (chainsList o) ⦄ := by
   unfold values
   step*
-  have e : ({ values with key := () } : chain.Values Unit Std.U64 Chains) = values := rfl
+  have e : ({ values with key := () } : storage.ChainValues Unit Std.U64 Chains) = values := rfl
   rw [e]
   step with values_loop_spec
   · simp_all [orderM]

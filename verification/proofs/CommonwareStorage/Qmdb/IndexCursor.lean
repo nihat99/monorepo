@@ -20,19 +20,19 @@ universe u
 
 namespace commonware_storage.index.formal
 open claims.terms environment.harness
-abbrev SI := index.formal.environment.harness.Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple
-abbrev OI := index.formal.environment.harness.Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64
-abbrev Cur (M : Type u) := chain.Cursor Std.U64 Slot Chains M
+abbrev SI := index.formal.environment.harness.Slot.Insts.Commonware_storageIndexStorageIndexEntryU64Tuple
+abbrev OI := index.formal.environment.harness.Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64
+abbrev Cur (M : Type u) := storage.ChainCursor Std.U64 Slot Chains M
 
-variable {M : Type u} (TI : chain.Tally M)
+variable {M : Type u} (TI : storage.Tally M)
 
 /-- The public `index::Cursor::next` returns what `Cursor::next` returns. -/
 theorem pub_next_ok (cur : Cur M) {r : Option Std.U64 × Cur M × (Cur M → Cur M)}
-    (h : chain.Cursor.next SI OI TI cur = ok r) :
-    chain.Cursor.Insts.Commonware_storageIndexCursor.next SI OI TI cur =
+    (h : storage.ChainCursor.next SI OI TI cur = ok r) :
+    storage.ChainCursor.Insts.Commonware_storageIndexCursor.next SI OI TI cur =
       ok (r.1, r.2.1, fun s2 => {cur with overflow := (r.2.2 s2).overflow}) := by
   rcases r with ⟨a, b, c⟩
-  simp [chain.Cursor.Insts.Commonware_storageIndexCursor.next, h]
+  simp [storage.ChainCursor.Insts.Commonware_storageIndexCursor.next, h]
 
 theorem ex_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ r => P r ⦄) :
     ∃ r, m = ok r ∧ P r := by
@@ -41,10 +41,10 @@ theorem ex_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ r 
 theorem next_over (cur : Cur M) (c : alloc.vec.Vec Std.U64) (i : Std.Usize)
     (hst : cur.state = .Active (.Overflow i)) (ht : cur.taken = some c) (hi : i.val < c.length)
     (h0 : 0 < i.val) :
-    chain.Cursor.next SI OI TI cur ⦃ r => ∃ i1 : Std.Usize, i1.val = i.val - 1 ∧
+    storage.ChainCursor.next SI OI TI cur ⦃ r => ∃ i1 : Std.Usize, i1.val = i.val - 1 ∧
       r.1 = some (c.val[i.val - 1]'(by scalar_tac)) ∧ r.2.1 = {cur with state := .Active (.Overflow i1)} ∧
       ∀ x, (r.2.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.next
+  unfold storage.ChainCursor.next
   rw [hst]; simp only
   split
   · omega
@@ -55,9 +55,9 @@ theorem next_over (cur : Cur M) (c : alloc.vec.Vec Std.U64) (i : Std.Usize)
 
 theorem next_over0 (cur : Cur M) (i : Std.Usize)
     (hst : cur.state = .Active (.Overflow i)) (h0 : i.val = 0) :
-    chain.Cursor.next SI OI TI cur ⦃ r => r.1 = none ∧ r.2.1 = {cur with state := .Done} ∧
+    storage.ChainCursor.next SI OI TI cur ⦃ r => r.1 = none ∧ r.2.1 = {cur with state := .Done} ∧
       ∀ x, (r.2.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.next
+  unfold storage.ChainCursor.next
   rw [hst]; simp only
   split
   · simp
@@ -65,34 +65,34 @@ theorem next_over0 (cur : Cur M) (i : Std.Usize)
 
 theorem next_start (cur : Cur M) (e : Slot)
     (hst : cur.state = .NeedNext none) (he : cur.entry = some e) :
-    chain.Cursor.next SI OI TI cur ⦃ r => r.1 = some e.value ∧ r.2.1 = {cur with state := .Active .Head} ∧
+    storage.ChainCursor.next SI OI TI cur ⦃ r => r.1 = some e.value ∧ r.2.1 = {cur with state := .Active .Head} ∧
       ∀ x, (r.2.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.next
-  rw [hst, he]; simp [SI, Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.get]
+  unfold storage.ChainCursor.next
+  rw [hst, he]; simp [SI, Slot.Insts.Commonware_storageIndexStorageIndexEntryU64Tuple.get]
 
 theorem next_head_none (cur : Cur M)
     (hst : cur.state = .Active .Head) (ht : cur.taken = none) (ho : chainsList cur.overflow = []) :
-    chain.Cursor.next SI OI TI cur ⦃ r => r.1 = none ∧
+    storage.ChainCursor.next SI OI TI cur ⦃ r => r.1 = none ∧
       r.2.1 = {cur with taken := some (alloc.vec.Vec.new _), state := .Done} ∧
       ∀ x, (r.2.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.next chain.Cursor.take_chain
+  unfold storage.ChainCursor.next storage.ChainCursor.take_chain
   rw [hst, ht]
   have : alloc.vec.Vec.len (cur.overflow : alloc.vec.Vec Std.U64) = 0#usize := by
     simp only [chainsList] at ho; simp only [alloc.vec.Vec.len, ho]; rfl
-  simp [OI, Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.is_empty, this]
+  simp [OI, Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64.is_empty, this]
 
 theorem next_head_some (cur : Cur M) (e : Slot) (c : alloc.vec.Vec Std.U64)
     (hst : cur.state = .Active .Head) (ht : cur.taken = none) (he : cur.entry = some e)
     (ho : cur.overflow = c) (hc : 0 < c.length) :
-    chain.Cursor.next SI OI TI cur ⦃ r => ∃ i1 : Std.Usize, i1.val = c.length - 1 ∧
+    storage.ChainCursor.next SI OI TI cur ⦃ r => ∃ i1 : Std.Usize, i1.val = c.length - 1 ∧
       r.1 = some (c.val[c.length - 1]'(by scalar_tac)) ∧
       r.2.1 = {cur with overflow := alloc.vec.Vec.new _, taken := some c, state := .Active (.Overflow i1)} ∧
       ∀ x, (r.2.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.next chain.Cursor.take_chain chain.Cursor.key
+  unfold storage.ChainCursor.next storage.ChainCursor.take_chain storage.ChainCursor.key
   rw [hst, ht, he]
-  simp [OI, Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.is_empty, ho,
-    Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.take, SI,
-    Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.key, core.mem.take,
+  simp [OI, Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64.is_empty, ho,
+    Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64.take, SI,
+    Slot.Insts.Commonware_storageIndexStorageIndexEntryU64Tuple.key, core.mem.take,
     alloc.vec.DefaultVec.default]
   split
   · rename_i h
@@ -151,13 +151,13 @@ def takenList (cur : Cur M) : List Std.U64 :=
 
 theorem finish_spec (cur : Cur M) (e : Slot) (he : cur.entry = some e)
     (hst : cur.state ≠ .EntryRemoved) :
-    chain.Cursor.finish SI OI TI cur ⦃ r => r.1.entry = some e ∧
+    storage.ChainCursor.finish SI OI TI cur ⦃ r => r.1.entry = some e ∧
       chainsList r.1.overflow = takenList cur ∧ ∀ x, (r.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.finish takenList
+  unfold storage.ChainCursor.finish takenList
   rcases cur with ⟨en, ov, tk, st, ta⟩
   simp only at he hst ⊢
   subst he
-  cases st <;> simp at hst <;> rcases tk with _ | c <;> simp [core.option.Option.take, chain.Cursor.key, SI, OI, Chains.Insts.Commonware_storageIndexChainOverflowMapTupleU64.put, Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.key, chainsList] <;>
+  cases st <;> simp at hst <;> rcases tk with _ | c <;> simp [core.option.Option.take, storage.ChainCursor.key, SI, OI, Chains.Insts.Commonware_storageIndexStorageOverflowMapTupleU64.put, Slot.Insts.Commonware_storageIndexStorageIndexEntryU64Tuple.key, chainsList] <;>
     split <;> simp_all
 
 theorem visit_loop_start (t : M) (back : Cur M → Chains) (head : Std.U64) (chain : alloc.vec.Vec Std.U64)
@@ -204,15 +204,15 @@ theorem visit_loop_start (t : M) (back : Cur M → Chains) (head : Std.U64) (cha
     simp
 
 theorem take_entry_eq (cur : Cur M) :
-    chain.Cursor.take_entry SI OI TI cur =
+    storage.ChainCursor.take_entry SI OI TI cur =
       ok (cur.entry, {cur with entry := none}, fun c => {cur with overflow := c.overflow}) := by
-  unfold chain.Cursor.take_entry; simp [core.option.Option.take]
+  unfold storage.ChainCursor.take_entry; simp [core.option.Option.take]
 
 theorem visit_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64)
     (fits : chain.val.length + 2 ≤ Usize.max) :
     visit TI t head chain ⦃ r => r.val = orderM head chain.val ++ [head] ⦄ := by
   unfold visit
-  simp only [_root_.commonware_storage.index.chain.Cursor.new, bind_tc_ok]
+  simp only [_root_.commonware_storage.index.storage.ChainCursor.new, bind_tc_ok]
   step with visit_loop_start TI t _ head chain fits as ⟨r, cur1, h1, h2, h3⟩
   step with finish_spec TI cur1 ⟨head⟩ h2 (by simp [h3]) as ⟨f, fb, f1, f2, f3⟩
   simp only [take_entry_eq, f1, bind_tc_ok]
@@ -230,17 +230,17 @@ theorem rev_set {α : Type} (l : List α) (j : Nat) (hj : j < l.length) (v : α)
 
 theorem cupdate_head (cur : Cur M) (e : Slot) (new : Std.U64)
     (hst : cur.state = .Active .Head) (he : cur.entry = some e) :
-    chain.Cursor.update SI OI TI cur new ⦃ r => r.1 = {cur with entry := some ⟨new⟩} ∧
+    storage.ChainCursor.update SI OI TI cur new ⦃ r => r.1 = {cur with entry := some ⟨new⟩} ∧
       ∀ x, (r.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.update chain.Cursor.set_head
+  unfold storage.ChainCursor.update storage.ChainCursor.set_head
   rw [hst, he]
-  simp [Slot.Insts.Commonware_storageIndexChainIndexEntryU64Tuple.get_mut]
+  simp [Slot.Insts.Commonware_storageIndexStorageIndexEntryU64Tuple.get_mut]
 
 theorem cupdate_over (cur : Cur M) (c : alloc.vec.Vec Std.U64) (j : Std.Usize) (new : Std.U64)
     (hst : cur.state = .Active (.Overflow j)) (ht : cur.taken = some c) (hj : j.val < c.length) :
-    chain.Cursor.update SI OI TI cur new ⦃ r => ∃ c' : alloc.vec.Vec Std.U64, c'.val = c.val.set j.val new ∧
+    storage.ChainCursor.update SI OI TI cur new ⦃ r => ∃ c' : alloc.vec.Vec Std.U64, c'.val = c.val.set j.val new ∧
       r.1 = {cur with taken := some c'} ∧ ∀ x, (r.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.update
+  unfold storage.ChainCursor.update
   rw [hst, ht]
   simp only
   step*
@@ -249,9 +249,9 @@ theorem cupdate_over (cur : Cur M) (c : alloc.vec.Vec Std.U64) (j : Std.Usize) (
 
 theorem cinsert_done (hadd : ∀ m, ∃ v, TI.item_added m = ok v) (cur : Cur M) (t : alloc.vec.Vec Std.U64) (new : Std.U64)
     (hst : cur.state = .Done) (ht : cur.taken = some t) (hl : t.val.length + 1 ≤ Usize.max) :
-    chain.Cursor.insert SI OI TI cur new ⦃ r => ∃ t' : alloc.vec.Vec Std.U64, t'.val = new :: t.val ∧
+    storage.ChainCursor.insert SI OI TI cur new ⦃ r => ∃ t' : alloc.vec.Vec Std.U64, t'.val = new :: t.val ∧
       r.1 = {cur with taken := some t'} ∧ ∀ x, (r.2 x).overflow = x.overflow ⦄ := by
-  unfold chain.Cursor.insert chain.Cursor.take_chain chain.insert_at
+  unfold storage.ChainCursor.insert storage.ChainCursor.take_chain storage.insert_at
   rw [hst, ht]
   obtain ⟨u, hu⟩ := hadd cur.tally
   simp [hu]
@@ -346,11 +346,11 @@ theorem appended_spec (t : M) (hadd : ∀ m, ∃ v, TI.item_added m = ok v) (hea
     appended TI t head chain new ⦃ r => r.1 = some head ∧ chainsList r.2 = new :: chain.val ⦄ := by
   have hs := appended_start TI t (fun c1 => let ⟨ _, c2, _, _, _ ⟩ := c1; c2) head chain (fun x => rfl)
   unfold appended
-  simp only [_root_.commonware_storage.index.chain.Cursor.new, bind_tc_ok]
+  simp only [_root_.commonware_storage.index.storage.ChainCursor.new, bind_tc_ok]
   step with hs as ⟨cur1, back, h1, hs', hc, ht', h2⟩
   obtain ⟨t', ht1, htv⟩ : ∃ t', cur1.taken = some t' ∧ t'.val = chain.val := by
     cases h : cur1.taken <;> simp_all
-  simp only [_root_.commonware_storage.index.chain.Cursor.Insts.Commonware_storageIndexCursor.insert, Std.bind_assoc_eq]
+  simp only [_root_.commonware_storage.index.storage.ChainCursor.Insts.Commonware_storageIndexCursor.insert, Std.bind_assoc_eq]
   step with cinsert_done TI hadd cur1 t' new hs' ht1 (by rw [htv]; omega) as ⟨cup, t2, ht2, cu1, cu2⟩
   rcases cup with ⟨cu, cb'⟩
   simp only [bind_tc_ok] at cu1 cu2 ⊢
@@ -457,12 +457,12 @@ theorem updated_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (s
   have hs := updated_start TI t (fun c1 => let ⟨ _, c2, _, _, _ ⟩ := c1; c2) head chain steps
     (fun x => rfl) h1 h2
   unfold updated
-  simp only [_root_.commonware_storage.index.chain.Cursor.new, bind_tc_ok]
+  simp only [_root_.commonware_storage.index.storage.ChainCursor.new, bind_tc_ok]
   step with hs as ⟨o, c, tkn, s, ta, back, he, hback, h3⟩
   subst he
   rcases h3 with ⟨hone, hst, ht, hc⟩ | ⟨htwo, j, hj, hst, ht, hc⟩
   · subst hst ht hc
-    simp only [_root_.commonware_storage.index.chain.Cursor.Insts.Commonware_storageIndexCursor.update, Std.bind_assoc_eq]
+    simp only [_root_.commonware_storage.index.storage.ChainCursor.Insts.Commonware_storageIndexCursor.update, Std.bind_assoc_eq]
     step with cupdate_head TI as ⟨cup, cu1, cu2⟩
     case he => rfl
     rcases cup with ⟨cu, cb'⟩
@@ -475,7 +475,7 @@ theorem updated_spec (t : M) (head : Std.U64) (chain : alloc.vec.Vec Std.U64) (s
     simp [hback, cu2, f3, f2, chainsList, orderM, hone]
   · subst hst ht hc
     have hjl : j.val < chain.length := by simp only [alloc.vec.Vec.length]; omega
-    simp only [_root_.commonware_storage.index.chain.Cursor.Insts.Commonware_storageIndexCursor.update, Std.bind_assoc_eq]
+    simp only [_root_.commonware_storage.index.storage.ChainCursor.Insts.Commonware_storageIndexCursor.update, Std.bind_assoc_eq]
     step with cupdate_over TI as ⟨cup, c', hc', cu1, cu2⟩
     rcases cup with ⟨cu, cb'⟩
     simp only [bind_tc_ok] at cu1 cu2 ⊢

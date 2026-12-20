@@ -21,7 +21,7 @@ open claims.terms environment.harness
 attribute [local step] vec_clone_spec visit_spec values_spec
 
 universe u
-variable {M : Type u} (TI : chain.Tally M) (CI : core.marker.Copy M) (env : M)
+variable {M : Type u} (TI : storage.Tally M) (CI : core.marker.Copy M) (env : M)
 
 theorem chain_visits_true (input : claims.inputs.Chain) :
     claims.chain_visits TI CI env input ⦃ r => r = true ⦄ := by

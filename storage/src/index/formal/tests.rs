@@ -1,7 +1,7 @@
 //! Runs the claims on production's `Cursor` and `Values`.
 
 use super::{
-    super::chain::Tally,
+    super::storage::Tally,
     claims::{
         self,
         inputs::{Chain, InsertAppends, UpdateReplaces},

@@ -2,7 +2,7 @@
 //! the index may hold, so the inputs need no shaping.
 
 use super::{
-    super::chain::Tally,
+    super::storage::Tally,
     claims::{self, inputs},
 };
 
