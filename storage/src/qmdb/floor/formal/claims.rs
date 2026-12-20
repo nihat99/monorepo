@@ -12,6 +12,7 @@ pub(crate) mod inputs;
 pub(crate) mod terms;
 
 use super::{super::Walk, environment::harness::drive};
+use crate::merkle::{Family, Location};
 use terms::ascends;
 
 /// **The floor never passes an active update that the walk did not decide.** (Safety.) A walk from
@@ -33,21 +34,27 @@ use terms::ascends;
 /// `qmdb::store::Db::apply_batch`, which drive the walk (not called: they are async and read
 /// the log and the activity bitmap from storage; the claim runs `Walk` under the driver `drive`).
 /// Depends 50% on trusted code (statement 27%, assumptions 0%, plumbing 23%) of 99 lines.
-pub(crate) fn walk_keeps_floor(input: &inputs::WalkKeepsFloor) -> bool {
+pub(crate) fn walk_keeps_floor<F: Family>(input: &inputs::WalkKeepsFloor) -> bool {
     let floor = input.floor;
     let tip = input.tip;
     let active: &[u64] = &input.active;
     if floor > tip || !ascends(active, 0) || (!active.is_empty() && active[0] < floor) {
         return true;
     }
-    let (walk, decided) = drive(floor, tip, input.entries, input.skips, active, input.stop);
-    floor <= walk.floor
-        && walk.floor <= walk.end
-        && walk.end <= tip
+    let (walk, decided) = drive::<F>(floor, tip, input.entries, input.skips, active, input.stop);
+    floor <= *walk.floor
+        && *walk.floor <= *walk.end
+        && *walk.end <= tip
         && decided <= active.len()
-        && (decided == active.len() || active[decided] >= walk.floor)
-        && (!active.is_empty() && active[active.len() - 1] >= walk.end || {
-            let reachable = Walk::new(floor, tip, input.entries, input.skips).reachable(active);
+        && (decided == active.len() || active[decided] >= *walk.floor)
+        && (!active.is_empty() && active[active.len() - 1] >= *walk.end || {
+            let reachable = Walk::<F>::new(
+                Location::new(floor),
+                Location::new(tip),
+                input.entries,
+                input.skips,
+            )
+            .reachable(active);
             decided <= reachable && decided >= reachable.min(input.stop)
         })
 }

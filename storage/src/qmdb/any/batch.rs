@@ -1259,8 +1259,7 @@ where
         let Limits { entries, skips } = policy.limits(made_inactive);
         let evicts = policy.evicts();
         let tip = walked.next_loc();
-        let mut walk = Walk::new(*self.base_inactivity_floor_loc, *tip, entries, skips);
-        let end = Location::new(walk.end);
+        let mut walk = Walk::new(self.base_inactivity_floor_loc, tip, entries, skips);
         let strategy = db.strategy();
         if !evicts {
             // The walk appends at most one moved op per entry or active key, plus the Commit.
@@ -1283,18 +1282,18 @@ where
         }
 
         let mut decided = Vec::new();
-        let mut scan = Location::new(walk.floor);
+        let mut scan = walk.floor;
         'walk: while runs && walk.entries > 0 {
             let round = match prefetched.take() {
                 Some((round, next)) => {
                     scan = next;
                     round
                 }
-                None if scan < end => {
+                None if scan < walk.end => {
                     self.read_round(
                         &db.log,
                         &mut scan,
-                        end,
+                        walk.end,
                         walk.entries,
                         &inactive,
                         &mut source,
@@ -1355,7 +1354,7 @@ where
                 let Some(mv) = mv else {
                     continue;
                 };
-                if !walk.reach(*loc) {
+                if !walk.reach(loc) {
                     break 'walk;
                 }
                 let op = read.unwrap_or_else(|| self.peek_uncommitted(loc, &walked.ops).clone());
@@ -1396,7 +1395,7 @@ where
         if let Some(job) = diff_sort.take() {
             walked.diff = job.await;
         }
-        Ok((Location::new(walk.floor), decided))
+        Ok((walk.floor, decided))
     }
 
     /// Append the effect of `decided` at the tip and record it in the diff: a value is written for
@@ -1910,7 +1909,7 @@ where
         // The walk reads nothing at or past the end of its window. Below the effective boundary
         // the activity bitmap has one set bit per active key plus the last commit, which the walk
         // passes unread.
-        let last = Location::new(Walk::new(*floor, *db_size, entries, skips).end);
+        let last = Walk::new(floor, db_size, entries, skips).end;
         let need = entries.min(db.active_keys);
         let inactive = [db_size - 1];
 

@@ -1,7 +1,7 @@
 //! The terms the claims are stated in. Lean checks every function of [`super`] as a claim, so
 //! these live in a module of their own.
 
-use super::super::super::successor::next_index;
+use crate::qmdb::any::ordered::find_next_key;
 
 /// Whether `key` is one of the active keys `keys`.
 pub(crate) const fn active(keys: &[u64], key: u64) -> bool {
@@ -37,7 +37,7 @@ pub(crate) fn linked(keys: &[u64], nexts: &[u64]) -> bool {
     }
     let mut i = 0;
     while i < keys.len() {
-        if keys[next_index(&keys[i], keys)] != nexts[i] {
+        if find_next_key(&keys[i], keys) != nexts[i] {
             return false;
         }
         i += 1;

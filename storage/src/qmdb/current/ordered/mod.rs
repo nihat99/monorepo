@@ -13,12 +13,10 @@
 //! - [variable]: Variant for values of variable size.
 
 pub(crate) mod db;
-mod exclusion;
 pub mod fixed;
 #[cfg(any(test, feature = "fuzzing", lawful))]
 pub mod formal;
 pub mod proof;
-pub(crate) mod successor;
 pub mod variable;
 
 pub use crate::qmdb::any::ordered::{Operation, Update};

@@ -18,8 +18,8 @@ namespace commonware_storage.qmdb.floor.formal
 namespace claims
 
 theorem walk_keeps_floor.holds : claim% walk_keeps_floor := by
-  intro input
-  exact ok_true (walk_keeps_floor_true input)
+  intro F _ _ _ merkleFamilyInst input; intros
+  exact ok_true (walk_keeps_floor_true merkleFamilyInst input)
 
 end claims
 end commonware_storage.qmdb.floor.formal

@@ -10,9 +10,10 @@ Proves `exclusion_sound` and `exclusion_complete` of
 `storage/src/qmdb/current/ordered/formal/claims.rs` about production's `excludes`
 (`current/ordered/exclusion.rs`). Checked; nothing here is trusted.
 
-Keys are `u64`, ordered by their values. Production's binary search `next_index`
-(`current/ordered/successor.rs`) returns the cyclic successor (`IsSucc`) among strictly ascending
-keys, so under `linked` no key lies strictly inside a span (soundness), and `count_spans` shows exactly one span holds an inactive query (completeness).
+Keys are `u64`, ordered by their values. Production's `find_next_key`
+(`any/ordered/mod.rs`, using `slice::partition_point`) returns the cyclic successor (`IsSucc`)
+among strictly ascending keys, so under `linked` no key lies strictly inside a span (soundness),
+and `count_spans` shows exactly one span holds an inactive query (completeness).
 -/
 
 @[expose] public section
@@ -39,21 +40,25 @@ theorem kN_eq (u : List Std.U64) (j : Nat) (h : j < u.length) : kN u j = u[j].va
 theorem lt_u64 : core.cmp.PartialOrd.lt core.cmp.PartialOrdU64 =
     fun a b => ok (decide (a.val < b.val)) := rfl
 
+theorem le_u64 : core.cmp.PartialOrd.le core.cmp.PartialOrdU64 =
+    fun a b => ok (decide (a.val ≤ b.val)) := rfl
+
 theorem eq_u64 : core.cmp.PartialOrdU64.partialEqInst.eq = fun a b => ok (decide (a = b)) := rfl
 
-@[step] theorem excludes.spec (k n q : Std.U64) :
-    ordered.exclusion.excludes core.cmp.PartialOrdU64 k n q ⦃ r =>
-      r = decide (q.val ≠ k.val ∧ spansA k.val n.val q.val) ⦄ := by
-  unfold ordered.exclusion.excludes core.cmp.impls.PartialEqShared.eq
-    core.cmp.impls.PartialOrdShared.lt
-  rw [eq_u64, lt_u64]
-  by_cases hqk : q = k
-  · simp [hqk]
-  · have hv : q.val ≠ k.val := fun h => hqk (UScalar.eq_of_val_eq h)
-    simp only [hqk, decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    simp only [spansA, ne_eq, hv, not_false_eq_true, true_and]
-    by_cases h1 : k.val < n.val <;> by_cases h2 : q.val < k.val <;> by_cases h3 : q.val < n.val <;>
-      simp [h1, h2, h3] <;> omega
+theorem ge_u64 : core.cmp.PartialOrd.ge core.cmp.PartialOrdU64 =
+    fun a b => ok (decide (a.val ≥ b.val)) := rfl
+
+@[step] theorem contains_cyclic.spec (k n q : Std.U64) :
+    commonware_utils.range.contains_cyclic core.cmp.OrdU64
+      (core.ops.range.RangeBoundsRange Std.U64) { start := k, «end» := n } q ⦃ r =>
+      r = decide (q.val = k.val ∨ spansA k.val n.val q.val) ⦄ := by
+  unfold commonware_utils.range.contains_cyclic core.ops.range.RangeBoundsRange
+    core.ops.range.RangeBoundsRange.start_bound core.ops.range.RangeBoundsRange.end_bound
+    core.cmp.impls.PartialOrdShared.ge core.cmp.impls.PartialOrdShared.lt
+  simp only [bind_ok]
+  unfold core.cmp.impls.PartialOrdU64.ge core.cmp.impls.PartialOrdU64.lt
+  by_cases h1 : k.val < n.val <;> by_cases h2 : q.val < k.val <;> by_cases h3 : q.val < n.val <;>
+    split_ifs <;> simp only [decide_eq_true_eq] at * <;> simp [spansA, h1, h3] <;> omega
 
 /-- Whether update `j` excludes `q`. -/
 def exclB (ks ns : List Std.U64) (j : Nat) (q : Nat) : Bool :=
@@ -101,58 +106,98 @@ decreasing_by all_goals scalar_decr_tac
     · exact lt_trans (ih h (by omega)) h1
     · rw [h]; exact h1
 
-@[step] theorem next_index_loop.spec (u : Slice Std.U64) (key : Std.U64) (lo hi : Std.Usize)
-    (hasc : Asc u.val) (hlh : lo.val ≤ hi.val) (hh : hi.val ≤ u.length)
-    (hlo : ∀ j, j < lo.val → ¬ key.val < kN u.val j)
-    (hhi : ∀ j, hi.val ≤ j → j < u.length → key.val < kN u.val j) :
-    ordered.successor.next_index_loop core.cmp.PartialOrdU64 key u lo hi ⦃ r =>
-      r.val ≤ u.length ∧ (∀ j, j < r.val → ¬ key.val < kN u.val j) ∧
-        (∀ j, r.val ≤ j → j < u.length → key.val < kN u.val j) ⦄ := by
-  unfold ordered.successor.next_index_loop
-  step*
-  · intro j hj hj'
-    have hm : mid.val < u.val.length := by scalar_tac
-    have hk : key.val < kN u.val mid.val := by
-      rw [kN_eq _ _ hm, ← t_post]
-      simpa [core.cmp.impls.PartialOrdU64.lt] using ‹core.cmp.impls.PartialOrdU64.lt key t = true›
-    exact lt_of_lt_of_le hk (asc_le hasc hj hj')
-  · exact ⟨r_post, r_post1, r_post2⟩
-  · intro j hj
-    have hm : mid.val < u.val.length := by scalar_tac
-    have hk : ¬ key.val < kN u.val mid.val := by
-      rw [kN_eq _ _ hm, ← t_post]
-      exact fun h => ‹¬core.cmp.impls.PartialOrdU64.lt key t = true›
-        (by simpa [core.cmp.impls.PartialOrdU64.lt] using h)
-    rcases Nat.lt_or_ge j lo.val with hj' | hj'
-    · exact hlo j hj'
-    · exact fun h => hk (lt_of_lt_of_le h (asc_le hasc (by omega) hm))
-  · exact ⟨r_post, r_post1, r_post2⟩
-  · have : lo.val = hi.val := by scalar_tac
-    exact ⟨by omega, hlo, fun j hj => hhi j (by omega)⟩
-termination_by hi.val - lo.val
-decreasing_by all_goals scalar_decr_tac
+private theorem getElem_takeWhile_true {α : Type _} (p : α → Bool) (l : List α)
+    (j : Nat) (hj : j < (l.takeWhile p).length) (hjl : j < l.length) :
+    p (l[j]'hjl) = true := by
+  induction l generalizing j with
+  | nil => simp at hj
+  | cons a t ih =>
+    simp only [List.takeWhile_cons] at hj
+    by_cases hpa : p a = true
+    · simp only [hpa, ↓reduceIte, List.length_cons] at hj
+      cases j with
+      | zero => simpa
+      | succ j => exact ih j (by omega) (by simpa using hjl)
+    · simp [hpa] at hj
 
-@[step] theorem next_index.spec (u : Slice Std.U64) (key : Std.U64) (hasc : Asc u.val)
+private theorem getElem_takeWhile_false {α : Type _} (p : α → Bool) (l : List α)
+    (h : (l.takeWhile p).length < l.length) :
+    p (l[(l.takeWhile p).length]'h) = false := by
+  induction l with
+  | nil => simp at h
+  | cons a t ih =>
+    by_cases hpa : p a = true
+    · have hlen : (List.takeWhile p (a :: t)).length = (List.takeWhile p t).length + 1 := by
+        simp [hpa]
+      have ht : (List.takeWhile p t).length < t.length := by
+        simp only [hlen, List.length_cons] at h; omega
+      have := ih ht
+      simpa [hlen] using this
+    · have hlen : (List.takeWhile p (a :: t)).length = 0 := by
+        simp [hpa]
+      simpa [hlen] using Bool.eq_false_iff.mpr hpa
+
+@[step] theorem find_next_key.spec (u : Slice Std.U64) (key : Std.U64) (hasc : Asc u.val)
     (hne : 0 < u.length) :
-    ordered.successor.next_index core.cmp.PartialOrdU64 key u ⦃ r =>
-      r.val < u.length ∧
-        IsSucc (List.range u.length) (kN u.val) (key.val) (kN u.val r.val) ⦄ := by
-  unfold ordered.successor.next_index
-  step*
-  · refine ⟨by scalar_tac, ⟨lo.val, List.mem_range.2 (by scalar_tac), rfl⟩, fun m hm hlt => ?_,
-      fun hnone => absurd (lo_post2 lo.val le_rfl (by scalar_tac)) (hnone lo.val
-        (List.mem_range.2 (by scalar_tac)))⟩
+    qmdb.any.ordered.find_next_key core.cmp.OrdU64 core.clone.CloneU64 key u ⦃ r =>
+      IsSucc (List.range u.length) (kN u.val) key.val r.val ⦄ := by
+  unfold qmdb.any.ordered.find_next_key
+  simp only [core.clone.CloneU64, core.clone.impls.CloneU64.clone, bind_ok]
+  step with core.slice.Slice.partition_point.spec
+    (qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared0KBool
+      core.cmp.OrdU64 core.clone.CloneU64) u key (fun x => decide (x.val ≤ key.val))
+    (by
+      intro x _
+      unfold qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared0KBool
+        qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared0KBool.call_mut
+        core.cmp.impls.PartialOrdShared.le core.cmp.OrdU64
+      rw [le_u64]
+      simp)
+    (by
+      intro i j hi hj hij hp
+      simp only [decide_eq_true_eq] at hp ⊢
+      have := hasc i j hij (by simpa using hj)
+      rw [kN_eq _ _ (by simpa using hi), kN_eq _ _ (by simpa using hj)] at this
+      omega) as ⟨idx, hidx_eq, hidx_le⟩
+  have hlt_all : ∀ j, j < idx.val → ¬ key.val < kN u.val j := by
+    intro j hj
+    have hj' : j < u.val.length := by have := hidx_le; simp only [Slice.length] at this; omega
+    have hpt := getElem_takeWhile_true (fun x => decide (x.val ≤ key.val)) u.val j (by omega) hj'
+    simp only [decide_eq_true_eq] at hpt
+    rw [kN_eq _ _ hj']
+    omega
+  split
+  · have hidx_lt : idx.val < u.val.length := by scalar_tac
+    step as ⟨t, ht⟩
+    have ht_eq : t.val = kN u.val idx.val := by rw [kN_eq _ _ hidx_lt, ht]
+    have hpf := getElem_takeWhile_false (fun x => decide (x.val ≤ key.val)) u.val (by omega)
+    simp only [← hidx_eq, decide_eq_false_iff_not, not_le] at hpf
+    have hgt_idx : key.val < kN u.val idx.val := by rw [kN_eq _ _ hidx_lt]; exact hpf
+    rw [ht_eq]
+    refine ⟨⟨idx.val, List.mem_range.2 (by simpa using hidx_lt), rfl⟩, fun m hm hlt => ?_,
+      fun hnone => absurd hgt_idx (hnone idx.val (List.mem_range.2 (by simpa using hidx_lt)))⟩
     rw [List.mem_range] at hm
-    have hlm : lo.val ≤ m := by
-      by_contra h; exact lo_post1 m (by omega) hlt
-    exact ⟨lo_post2 lo.val le_rfl (by scalar_tac), asc_le hasc hlm hm⟩
-  · have hlo : lo.val = u.length := by scalar_tac
-    refine ⟨by simpa using hne, ⟨0, List.mem_range.2 hne, by simp⟩, fun m hm hlt => ?_,
-      fun _ m hm => ?_⟩
-    · rw [List.mem_range] at hm
-      exact absurd hlt (lo_post1 m (by omega))
-    · rw [List.mem_range] at hm
-      simpa using asc_le hasc (Nat.zero_le m) hm
+    have hlm : idx.val ≤ m := by
+      by_contra h; exact hlt_all m (by omega) hlt
+    exact ⟨hgt_idx, asc_le hasc hlm (by simpa using hm)⟩
+  · have hidx_len : idx.val = u.length := by scalar_tac
+    unfold core.slice.Slice.first
+    have hne' : ¬ u.val = [] := List.ne_nil_of_length_pos (by simpa using hne)
+    cases hlist : u.val with
+    | nil => exact absurd hlist hne'
+    | cons a tl =>
+      simp only [core.option.Option.expect, ofOption, liftFun1, core.clone.impls.CloneU64.clone,
+        bind_ok, WP.spec_ok]
+      rw [← hlist]
+      have ha_eq : a.val = kN u.val 0 := by
+        rw [kN_eq _ _ (by simpa using hne)]
+        simp [hlist]
+      rw [ha_eq]
+      refine ⟨⟨0, List.mem_range.2 hne, rfl⟩, fun m hm hlt => ?_, fun _ m hm => ?_⟩
+      · rw [List.mem_range] at hm
+        exact absurd hlt (hlt_all m (by omega))
+      · rw [List.mem_range] at hm
+        exact asc_le hasc (Nat.zero_le m) (by simpa using hm)
 
 @[step] theorem linked_loop.spec (ks ns : Slice Std.U64) (i : Std.Usize) (hasc : Asc ks.val)
     (hl : ns.length = ks.length) :
@@ -166,14 +211,13 @@ decreasing_by all_goals scalar_decr_tac
     subst this
     have hi : i.val < ks.val.length := by scalar_tac
     have hi' : i.val < ns.val.length := by scalar_tac
-    have hi3 : i3.val < ks.val.length := by scalar_tac
     have hk : i2.val = kN ks.val i.val := by rw [kN_eq _ _ hi, i2_post]
-    have heq : kN ks.val i3.val = kN ns.val i.val := by
-      rw [kN_eq _ _ hi3, kN_eq _ _ hi', ← i4_post, ← i5_post]
-      have h := ‹¬(i4 != i5) = true›
+    have heq : i3.val = kN ns.val i.val := by
+      rw [kN_eq _ _ hi', ← i4_post]
+      have h := ‹¬(i3 != i4) = true›
       simp at h; rw [h]
     rw [← heq, ← hk]
-    exact i3_post1
+    exact i3_post
   · exact r_post r_post1 j (by omega) ‹_›
 termination_by ks.length - i.val
 decreasing_by all_goals scalar_decr_tac
@@ -226,10 +270,24 @@ decreasing_by all_goals scalar_decr_tac
     have hr : List.range' i.val (ks.length - i.val) =
         i.val :: List.range' (i.val + 1) (ks.length - (i.val + 1)) := by
       rw [show ks.length - i.val = (ks.length - (i.val + 1)) + 1 by omega, List.range'_succ]
-    have hx : exclB ks.val ns.val i.val q.val = b := by
-      rw [b_post, exclB, kN_eq _ _ hlt, kN_eq _ _ (by scalar_tac), ← i2_post, ← i3_post]
-    rw [hr, List.filter_cons, hx]
-    split <;> step*
+    by_cases hqi : i2 = q
+    · have hx : exclB ks.val ns.val i.val q.val = false := by
+        rw [exclB, kN_eq _ _ hlt, ← i2_post, hqi]
+        simp
+      have hb : (i2 != q) = false := by simp [hqi]
+      rw [hr, List.filter_cons, hx]
+      simp only [hb, Bool.false_eq_true, ↓reduceIte, bind_ok]
+      step*
+    · have hv : q.val ≠ i2.val := fun h => hqi (UScalar.eq_of_val_eq h).symm
+      have hb : (i2 != q) = true := by simpa using hqi
+      simp only [hb, ↓reduceIte]
+      step as ⟨x, hxp⟩
+      step as ⟨b, hbp⟩
+      have hx : exclB ks.val ns.val i.val q.val = b := by
+        rw [hbp, exclB, kN_eq _ _ hlt, kN_eq _ _ (by scalar_tac), ← i2_post, ← hxp]
+        simp [hv]
+      rw [hr, List.filter_cons, hx]
+      split <;> step*
   · have : ks.length - i.val = 0 := by scalar_tac
     simp [this]
 termination_by ks.length - i.val
@@ -264,7 +322,11 @@ theorem exclusion_sound_true (input : claims.inputs.ExclusionSound) :
   have hL := b_post ‹_›
   have hin : i.val < nexts.length := by have := hL.1; scalar_tac
   have hx : exclB keys.val nexts.val i.val (query.val) = true := by
-    rwa [exclB, kN_eq _ _ hik, kN_eq _ _ hin, ← i1_post, ← i2_post, ← b1_post]
+    have hq : query.val ≠ i1.val := fun h => ‹¬i1 = query› (UScalar.eq_of_val_eq h).symm
+    have hb1 : b1 = true := ‹b1 = true›
+    rw [b1_post, decide_eq_true_eq] at hb1
+    simp only [exclB, kN_eq _ _ hik, kN_eq _ _ hin, ← i1_post, ← i2_post]
+    simpa [hq] using hb1.resolve_left hq
   simp only [exclB, decide_eq_true_eq] at hx
   simp only [decide_eq_true_eq]
   rw [b2_post]

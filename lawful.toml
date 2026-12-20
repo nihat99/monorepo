@@ -9,10 +9,10 @@
 
 version = "0.14.0"
 
-# The build of Charon and Aeneas: the vicsn fork's rust-models-array-fix branch (aeneas 1aa1d9a,
-# charon de17e206), which also desugars array indexing in a crate that implements Index for arrays
-# (commonware-parallel does) and keeps the derived Clone of a recursive enum (SAKE's Term).
-release = "build-1aa1d9a"
+# The build of Charon and Aeneas: the vicsn fork's prod-reductions branch (aeneas 13a22627,
+# Lean std models 59db5128, charon de17e206), adding size_of, shift-assign/bit ops,
+# RangeToInclusive SliceIndex, Iterator::fold, and recoverable join-collapse on shared-enum borrows.
+release = "build-1aa1d9a-prod-reductions.local"
 
 # The proofs: those of a package are the Lean library verification/proofs/<Lib>, such as
 # CommonwareStorage.
@@ -22,8 +22,11 @@ artifacts = "verification/proofs"
 charon = []
 aeneas = []
 
-# The extraction uses no model of a third-party crate.
+# Safe-Rust models of third-party crates (bytes::Buf / BufMut).
 [models]
+git = "https://github.com/vicsn/aeneas-models"
+rev = "17101b2c7f83f55ec228b54bf57b5dfce5c48fb1"
+crates = ["bytes"]
 
 # Every formal module is compiled with cfg(lawful), which cargo lawful sets, and no feature (just
 # check-formal-layout checks its gate).
@@ -40,8 +43,31 @@ charon = [
   "--opaque=commonware_storage::merkle::Family::nodes_to_pin",
   "--include=commonware_storage::merkle::Family::nodes_to_pin::_",
   "--opaque={impl core::fmt::Debug for _}",
+  "--opaque={impl core::fmt::Display for _}",
   # The hash model that every formal module shares.
   "--include=commonware_cryptography::formal::environment::*",
+  # Widen::widen for usize -> u64 used by qmdb::floor::Walk::new.
+  "--include=commonware_utils::_::widen",
+  # Cyclic span check used by ExclusionProof::verify.
+  "--include=commonware_utils::range::contains_cyclic",
+  # Production Write impls for u8, bool, Option<T>, and UInt<u64> used by keyless::Operation::write.
+  "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for u8}::write",
+  "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for bool}::write",
+  "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for core::option::Option<_>}::write",
+  "--include=commonware_codec::varint::{impl commonware_codec::codec::Write for commonware_codec::varint::UInt<_>}::write",
+  "--include=commonware_codec::varint::write",
+  "--include=commonware_codec::varint::BITS_PER_BYTE",
+  "--include=commonware_codec::varint::DATA_BITS_PER_BYTE",
+  "--include=commonware_codec::varint::CONTINUATION_BIT_MASK",
+  "--include=commonware_codec::varint::sealed::_::BITS",
+  "--include=commonware_codec::varint::sealed::_::as_u8",
+  "--include=commonware_codec::varint::sealed::_::from_u8",
+  "--include=commonware_codec::varint::sealed::_::as_u64",
+  "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::FixedSize for u64}::SIZE",
+  # Read paths of keyless::Operation and Location are not called by the Write claims.
+  "--opaque=commonware_storage::qmdb::keyless::operation::fixed::_::read_operation",
+  "--opaque=commonware_storage::qmdb::keyless::operation::variable::_::read_operation",
+  "--opaque=commonware_storage::merkle::location::_::read_cfg",
 ]
 
 # The SAKE handshake against a Dolev-Yao attacker and what its public steps accept
@@ -72,6 +98,7 @@ charon = [
   "--opaque=commonware_codec::error::Error",
   "--opaque={impl core::fmt::Debug for _}",
   "--opaque={impl core::fmt::Display for _}",
+  "--opaque={impl core::fmt::Display for _}",
 ]
 # Assumptions, audited: each function returns on every input and is deterministic. The claims
 # about the public steps hold for every BLAKE3 transcript and X25519 that return. Each pattern
@@ -100,6 +127,10 @@ aeneas = [
 charon = [
   # The hash model that every formal module shares.
   "--include=commonware_cryptography::formal::environment::*",
+  "--include=commonware_utils::MAX_ALLOCATION_BYTES",
+  "--opaque={impl core::fmt::Debug for _}",
+  "--opaque={impl core::fmt::Display for _}",
+  "--opaque={impl core::fmt::Display for _}",
 ]
 
 # The claim about Strategy::fold (parallel::formal). Aeneas translates
@@ -113,4 +144,5 @@ charon = [
   "--opaque=commonware_parallel::{impl commonware_parallel::Strategy for commonware_parallel::Sequential}::try_fold",
   "--opaque=commonware_parallel::_::choose",
   "--opaque={impl core::fmt::Debug for _}",
+  "--opaque={impl core::fmt::Display for _}",
 ]

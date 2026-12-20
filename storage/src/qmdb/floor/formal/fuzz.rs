@@ -15,7 +15,8 @@ pub enum Claim {
 pub fn check(claim: &Claim) -> bool {
     match claim {
         Claim::WalkKeepsFloor(input) => {
-            claims::walk_keeps_floor(input) && claims::walk_keeps_floor(&honest(input))
+            claims::walk_keeps_floor::<crate::mmr::Family>(input)
+                && claims::walk_keeps_floor::<crate::mmr::Family>(&honest(input))
         }
     }
 }

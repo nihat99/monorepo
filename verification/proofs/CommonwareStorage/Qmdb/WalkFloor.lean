@@ -100,14 +100,19 @@ theorem atLeast_of_first {l : List Std.U64} (hasc : Asc l 0) {d b : Nat} (hd : d
 
 theorem u64_le_max (x : Std.U64) : x.val ≤ U64.max := by scalar_tac
 
-theorem drive_loop_spec (active : Slice Std.U64) (stop : Std.Usize) (f0 tip : Std.U64)
-    (hasc : Asc active.val 0) (w : walk.Walk) (decided : Std.Usize)
-    (h1 : f0.val ≤ w.floor.val) (h2 : w.floor.val ≤ w.«end».val) (h3 : w.«end».val ≤ tip.val)
-    (h4 : decided.val ≤ active.val.length) (h5 : AtLeast active.val decided.val w.floor.val) :
-    formal.environment.harness.drive_loop active stop w decided ⦃ r =>
-      f0.val ≤ r.1.floor.val ∧ r.1.floor.val ≤ r.1.«end».val ∧ r.1.«end».val ≤ tip.val ∧
-      r.2.val ≤ active.val.length ∧ AtLeast active.val r.2.val r.1.floor.val ∧
-      r.1.«end».val = w.«end».val ⦄ := by
+theorem drive_loop_spec {F : Type _} {Clause0_peaks_ty : Type _} {Clause0_nodes_to_pin_ty : Type _}
+    {Clause0_parent_heights_ty : Type _}
+    (merkleFamilyInst : merkle.Family F Clause0_peaks_ty Clause0_nodes_to_pin_ty
+      Clause0_parent_heights_ty)
+    (active : Slice Std.U64) (stop : Std.Usize) (f0 tip : Std.U64)
+    (hasc : Asc active.val 0) (w : Walk F) (decided : Std.Usize)
+    (h1 : f0.val ≤ w.floor.1.val) (h2 : w.floor.1.val ≤ w.«end».1.val)
+    (h3 : w.«end».1.val ≤ tip.val)
+    (h4 : decided.val ≤ active.val.length) (h5 : AtLeast active.val decided.val w.floor.1.val) :
+    formal.environment.harness.drive_loop merkleFamilyInst active stop w decided ⦃ r =>
+      f0.val ≤ r.1.floor.1.val ∧ r.1.floor.1.val ≤ r.1.«end».1.val ∧ r.1.«end».1.val ≤ tip.val ∧
+      r.2.val ≤ active.val.length ∧ AtLeast active.val r.2.val r.1.floor.1.val ∧
+      r.1.«end».1.val = w.«end».1.val ⦄ := by
   rw [formal.environment.harness.drive_loop]
   · by_cases hE : w.entries > 0#usize
     · simp only [hE, ↓reduceIte]
@@ -117,41 +122,44 @@ theorem drive_loop_spec (active : Slice Std.U64) (stop : Std.Usize) (f0 tip : St
         step as ⟨walk2, p1, p2, p3, p4⟩
         have hl : active.val.length ≤ decided.val := by
           have := ‹decided ≥ active.len›; simp only [Slice.len] at this; scalar_tac
-        have p1' : walk2.«end».val = w.«end».val := by rw [p1]
+        have p1' : walk2.«end».1.val = w.«end».1.val := by rw [p1]
         have p3' := (UScalar.le_equiv _ _).1 p3
         have p4' := (UScalar.le_equiv _ _).1 p4
         exact ⟨by omega, by omega, by omega, h4, fun j hj hij => by omega, p1'⟩
       · simp only [hD, ↓reduceIte]
         step as ⟨i1, i1_post⟩
+        simp only [location_deref_eq, Std.bind_ok]
         have hlt : decided.val < active.val.length := by
           have := ‹¬decided ≥ active.len›; simp only [Slice.len] at this; scalar_tac
         have e1 : active.val[decided.val]'hlt = i1 := i1_post.symm
-        have hge : w.floor.val ≤ i1.val := by
+        have hge : w.floor.1.val ≤ i1.val := by
           have := h5 decided.val hlt le_rfl
           rw [e1] at this; exact this
         split
-        · have hend : w.«end».val ≤ i1.val := (UScalar.le_equiv _ _).1 ‹_›
+        · have hend : w.«end».1.val ≤ i1.val := (UScalar.le_equiv _ _).1 ‹_›
           step as ⟨walk2, p1, p2, p3, p4⟩
-          have p1' : walk2.«end».val = w.«end».val := by rw [p1]
+          have p1' : walk2.«end».1.val = w.«end».1.val := by rw [p1]
           have p3' := (UScalar.le_equiv _ _).1 p3
           have p4' := (UScalar.le_equiv _ _).1 p4
           exact ⟨by omega, by omega, by omega, h4,
             atLeast_of_first hasc hlt (by rw [e1]; omega), p1'⟩
-        · have hin : i1.val < w.«end».val := by
-            have : ¬ w.«end».val ≤ i1.val := fun h => ‹¬i1 ≥ w.«end»› ((UScalar.le_equiv _ _).2 h)
+        · have hin : i1.val < w.«end».1.val := by
+            have : ¬ w.«end».1.val ≤ i1.val :=
+              fun h => ‹¬i1 ≥ w.«end».1› ((UScalar.le_equiv _ _).2 h)
             omega
-          have hle : w.floor ≤ i1 := (UScalar.le_equiv _ _).2 hge
-          step with walk_reach_spec w i1 hle as ⟨b, walk2, q1, q2, q3, q4⟩
-          have q1' : walk2.«end».val = w.«end».val := by rw [q1]
+          step as ⟨l, hl⟩
+          have hle : w.floor.1 ≤ l.1 := (UScalar.le_equiv _ _).2 (by rw [hl]; exact hge)
+          step with walk_reach_spec merkleFamilyInst w l hle as ⟨b, walk2, q1, q2, q3, q4⟩
+          have q1' : walk2.«end».1.val = w.«end».1.val := by rw [q1]
           cases b
           · have q4 := q4 rfl
             simp only [Bool.false_eq_true, ite_false, WP.spec_ok]
-            have : walk2.floor.val < i1.val := (UScalar.lt_equiv _ _).1 q4.2
-            have : w.floor.val ≤ walk2.floor.val := (UScalar.le_equiv _ _).1 q4.1
+            have : walk2.floor.1.val < i1.val := by rw [← hl]; exact (UScalar.lt_equiv _ _).1 q4.2
+            have : w.floor.1.val ≤ walk2.floor.1.val := (UScalar.le_equiv _ _).1 q4.1
             exact ⟨by omega, by omega, by omega, h4,
               atLeast_of_first hasc hlt (by rw [e1]; omega), q1'⟩
           · have q3 := q3 rfl
-            have hf2 : walk2.floor.val = i1.val := by rw [q3]
+            have hf2 : walk2.floor.1.val = i1.val := by rw [q3, hl]
             simp only [ite_true]
             split
             · simp only [WP.spec_ok]
@@ -159,13 +167,13 @@ theorem drive_loop_spec (active : Slice Std.U64) (stop : Std.Usize) (f0 tip : St
                 atLeast_of_first hasc hlt (by rw [e1]; omega), q1'⟩
             · have hent : 0 < walk2.entries.val := by
                 rw [q2]; exact (UScalar.lt_equiv _ _).1 ‹w.entries > 0#usize›
-              have hfl : walk2.floor.val < U64.max := by
-                have := u64_le_max w.«end»
+              have hfl : walk2.floor.1.val < U64.max := by
+                have := u64_le_max w.«end».1
                 omega
-              step with walk_decide_spec walk2 hent hfl as ⟨walk3, d1, d2, d3⟩
+              step with walk_decide_spec merkleFamilyInst walk2 hent hfl as ⟨walk3, d1, d2, d3⟩
               step as ⟨decided1, d4⟩
-              have d2' : walk3.«end».val = w.«end».val := by rw [d2, q1]
-              step with drive_loop_spec active stop f0 tip hasc walk3 decided1
+              have d2' : walk3.«end».1.val = w.«end».1.val := by rw [d2, q1]
+              step with drive_loop_spec merkleFamilyInst active stop f0 tip hasc walk3 decided1
                 (by omega) (by omega) (by omega) (by omega)
                 (by
                   intro j hj hij

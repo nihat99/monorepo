@@ -8,7 +8,8 @@ pub(crate) mod inputs;
 #[path = "claims/terms.rs"]
 pub(crate) mod terms;
 
-use super::{super::exclusion::excludes, environment::harness::excluding};
+use super::environment::harness::excluding;
+use commonware_utils::range::contains_cyclic;
 use terms::{active, linked};
 
 /// **An accepted exclusion proves that the key is not active.** (Safety.) In a database whose
@@ -27,7 +28,11 @@ pub(crate) fn exclusion_sound(input: &inputs::ExclusionSound) -> bool {
     let nexts: &[u64] = &input.state.nexts;
     let i = input.i;
     let query = input.query;
-    if i >= keys.len() || !linked(keys, nexts) || !excludes(&keys[i], &nexts[i], &query) {
+    if i >= keys.len()
+        || !linked(keys, nexts)
+        || keys[i] == query
+        || !contains_cyclic(keys[i]..nexts[i], &query)
+    {
         return true;
     }
     !active(keys, query)
