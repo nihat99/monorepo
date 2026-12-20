@@ -87,21 +87,23 @@ decreasing_by all_goals scalar_decr_tac
     element.fold_peaks H nodes toFold peaks ⦃ o => o = foldPeaksN law peaks.val toFold.val ⦄ := by
   unfold element.fold_peaks
   step*
-  · have : peaks.val = [] := by simp_all
-    rw [foldPeaksN, dif_pos this]
+  all_goals try (split <;> step*)
+  all_goals try (split <;> step*)
   all_goals try (split <;> step*)
   all_goals
-    have ne : peaks.val ≠ [] := fun h => by simp_all
-    rw [foldPeaksN, dif_neg ne]
     first
-      | (have hv : toFold.val = 0 := by simp_all
-         simp only [hv, ↓reduceIte])
-      | (have hv : toFold.val ≠ 0 := fun h =>
-           ‹¬toFold = 0#usize› (UScalar.eq_of_val_eq (by simpa using h))
-         simp only [hv, ↓reduceIte])
-    subst_vars
-    try replace o_post := o_post.symm
-    simp_all
+    | (have : peaks.val = [] := by simp_all
+       rw [foldPeaksN, dif_pos this])
+    | (have ne : peaks.val ≠ [] := fun h => by simp_all
+       rw [foldPeaksN, dif_neg ne]
+       first
+         | (have hv : toFold.val = 0 := by simp_all
+            simp only [hv, ↓reduceIte])
+         | (have hv : toFold.val ≠ 0 := fun h =>
+              ‹¬toFold = 0#usize› (UScalar.eq_of_val_eq (by simpa using h))
+            simp only [hv, ↓reduceIte])
+       simp_all
+       try (split <;> simp_all))
   all_goals first
     | (intro; scalar_tac)
     | scalar_tac

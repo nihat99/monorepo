@@ -50,6 +50,11 @@ include law ae in
   | Ok L =>
     step*
     all_goals try simp
-    exact ⟨folded, by rw [← ‹o = some folded›, o_post, deref_val], t_post⟩
+    have ho := (r1_post _).mp (try_cont r1 cf1 _ cf1_post ‹cf1 = _›)
+    have hv : val = L := by
+      have h2 := cf_post.symm.trans ‹cf = core.ops.control_flow.ControlFlow.Continue val›
+      simpa using h2.symm
+    subst hv
+    exact ⟨_, by rw [← ho, o_post, deref_val], t_post⟩
 
 end commonware_storage.merkle.formal

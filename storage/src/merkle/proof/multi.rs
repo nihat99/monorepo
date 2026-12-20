@@ -5,12 +5,7 @@
 //! them, and every other node the reconstruction needs is read from the proof by its position.
 //! When a subtree holds selected elements and so does its sibling, the proof also lists the
 //! subtree's digest, which must equal the rebuilt one. The peak list is folded and committed with
-//! [`fold_peaks`] and `commit` as `Hasher::root` does. Like `element.rs`, the file depends on
-//! nothing else in the crate, so that `verification/merkle` can compile it unchanged and extract
-//! it to Lean with Aeneas.
-
-// Explicit matches keep the code in the subset Aeneas translates.
-#![allow(clippy::option_if_let_else, clippy::question_mark, clippy::len_zero)]
+//! [`fold_peaks`] and `commit` as `Hasher::root` does.
 
 use super::{
     element::{Nodes, Peak, fold_peaks},
@@ -31,66 +26,14 @@ pub(crate) struct Multi<'a, E, D> {
     pub(crate) digests: &'a [D],
 }
 
-/// The first index in `lo..hi` whose location is `bound` or more, or `hi` if there is none.
-/// `locations[lo..hi]` is ascending.
-pub(crate) fn split(locations: &[u64], lo: usize, hi: usize, bound: u64) -> usize {
-    if lo >= hi || hi > locations.len() {
-        return lo;
-    }
-    let mid = lo + (hi - lo) / 2;
-    if locations[mid] < bound {
-        split(locations, mid + 1, hi, bound)
-    } else {
-        split(locations, lo, mid, bound)
-    }
-}
-
-/// The index in `lo..hi` of `value` in the ascending `values`, if it is there.
-pub(crate) fn find(values: &[u64], value: u64, lo: usize, hi: usize) -> Option<usize> {
-    if lo >= hi || hi > values.len() {
-        return None;
-    }
-    let mid = lo + (hi - lo) / 2;
-    if values[mid] == value {
-        Some(mid)
-    } else if values[mid] < value {
-        find(values, value, mid + 1, hi)
-    } else {
-        find(values, value, lo, mid)
-    }
-}
-
 /// The proof's digest of the node at `position`, if the proof lists one.
 pub(crate) fn witness<E, D: Copy>(inputs: &Multi<'_, E, D>, position: u64) -> Option<D> {
-    match find(inputs.positions, position, 0, inputs.positions.len()) {
-        Some(index) => {
-            if index < inputs.digests.len() {
-                Some(inputs.digests[index])
-            } else {
-                None
-            }
-        }
-        None => None,
+    let index = inputs.positions.binary_search(&position).ok()?;
+    if index < inputs.digests.len() {
+        Some(inputs.digests[index])
+    } else {
+        None
     }
-}
-
-/// Whether `a[i..]` and `b[i..]` hold the same bytes. The caller ensures that both have the
-/// same length.
-fn bytes_equal(a: &[u8], b: &[u8], i: usize) -> bool {
-    if i >= a.len() {
-        return true;
-    }
-    if a[i] != b[i] {
-        return false;
-    }
-    bytes_equal(a, b, i + 1)
-}
-
-/// Whether two digests have the same bytes.
-pub(crate) fn digests_equal<D: AsRef<[u8]>>(a: &D, b: &D) -> bool {
-    let a = a.as_ref();
-    let b = b.as_ref();
-    a.len() == b.len() && bytes_equal(a, b, 0)
 }
 
 /// The digest of the subtree at `position` with `2^height` leaves, the first at location
@@ -114,18 +57,11 @@ where
     if lo >= hi {
         return witness(inputs, position);
     }
-    let digest = match rebuild_multi(nodes, position, height, first, inputs, lo, hi) {
-        Some(digest) => digest,
-        None => return None,
-    };
+    let digest = rebuild_multi(nodes, position, height, first, inputs, lo, hi)?;
     if sibling_selected {
-        match witness(inputs, position) {
-            Some(listed) => {
-                if !digests_equal(&listed, &digest) {
-                    return None;
-                }
-            }
-            None => return None,
+        let listed = witness(inputs, position)?;
+        if listed.as_ref() != digest.as_ref() {
+            return None;
         }
     }
     Some(digest)
@@ -161,12 +97,10 @@ where
     if half > u64::MAX - first {
         return None;
     }
-    let mid = split(inputs.locations, lo, hi, first + half);
-    let left_digest = match child(nodes, left, height - 1, first, inputs, lo, mid, mid < hi) {
-        Some(digest) => digest,
-        None => return None,
-    };
-    let right_digest = match child(
+    let bound = first + half;
+    let mid = lo + inputs.locations[lo..hi].partition_point(move |&loc| loc < bound);
+    let left_digest = child(nodes, left, height - 1, first, inputs, lo, mid, mid < hi)?;
+    let right_digest = child(
         nodes,
         right,
         height - 1,
@@ -175,10 +109,7 @@ where
         mid,
         hi,
         lo < mid,
-    ) {
-        Some(digest) => digest,
-        None => return None,
-    };
+    )?;
     Some(nodes.node_digest(position, &left_digest, &right_digest))
 }
 
@@ -202,8 +133,8 @@ where
     }
     let peak = &peaks[k];
     let end = peak.start + (1u64 << peak.height);
-    let hi = split(inputs.locations, lo, count, end);
-    let digest = match child(
+    let hi = lo + inputs.locations[lo..count].partition_point(move |&loc| loc < end);
+    let Some(digest) = child(
         nodes,
         peak.position,
         peak.height,
@@ -212,9 +143,8 @@ where
         lo,
         hi,
         hi - lo != count,
-    ) {
-        Some(digest) => digest,
-        None => return false,
+    ) else {
+        return false;
     };
     list.push(digest);
     multi_peaks(nodes, peaks, k + 1, inputs, hi, list)
@@ -241,7 +171,7 @@ pub(crate) fn multi_list<N: Nodes, E: AsRef<[u8]>>(
 where
     N::Digest: AsRef<[u8]>,
 {
-    if inputs.locations.len() == 0
+    if inputs.locations.is_empty()
         || inputs.locations.len() != inputs.elements.len()
         || inputs.positions.len() != inputs.digests.len()
         || !ascending(inputs.locations, 0)
@@ -249,10 +179,7 @@ where
     {
         return None;
     }
-    let peaks = match nodes.peaks(leaves) {
-        Some(peaks) => peaks,
-        None => return None,
-    };
+    let peaks = nodes.peaks(leaves)?;
     if peaks.len() > 64 || !valid_peaks(&peaks, 0, 0, leaves) {
         return None;
     }
@@ -274,13 +201,7 @@ pub(crate) fn multi_root<N: Nodes, E: AsRef<[u8]>>(
 where
     N::Digest: AsRef<[u8]>,
 {
-    let list = match multi_list(nodes, leaves, inputs) {
-        Some(list) => list,
-        None => return None,
-    };
-    let folded = match fold_peaks(nodes, inactive, &list) {
-        Some(folded) => folded,
-        None => return None,
-    };
+    let list = multi_list(nodes, leaves, inputs)?;
+    let folded = fold_peaks(nodes, inactive, &list)?;
     Some(nodes.commit(leaves, inactive, &folded))
 }

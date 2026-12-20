@@ -97,10 +97,10 @@ theorem rebuild_collect (pos : Std.U64) (height : Std.U32) (first : Std.U64)
     clear hpos
     simp [h0, treeN, belowN, elemOf, digest_post, s_post, t_post, hi, hlt]
   all_goals
-    rw [r_post] at ‹r = core.result.Result.Ok result›
-    rename_i hr'
-    simp only [core.result.Result.Ok.injEq] at hr'
-    subst hr'
+    subst r_post
+    rw [‹cf = core.ops.control_flow.ControlFlow.Continue val›] at cf_post
+    simp only [core.ops.control_flow.ControlFlow.Continue.injEq] at cf_post
+    subst cf_post
     try simp only
     have hp3 : 2 ^ (i.val + 1) = 2 ^ i.val + 2 ^ i.val := by rw [Nat.pow_succ]; omega
     have hp4 : 2 ^ (height.val + 1) = 2 ^ height.val + 2 ^ height.val := by
@@ -110,10 +110,10 @@ theorem rebuild_collect (pos : Std.U64) (height : Std.U32) (first : Std.U64)
     have hroom : collected.val.length + 2 ^ (height.val + 1) ≤ Usize.max := room
     have hpi := Nat.two_pow_pos i.val
     step*
-  rw [r1_post] at ‹r1 = core.result.Result.Ok result1›
-  rename_i hr'
-  simp only [core.result.Result.Ok.injEq] at hr'
-  subst hr'
+  subst r1_post
+  rw [‹cf1 = core.ops.control_flow.ControlFlow.Continue val1›] at cf1_post
+  simp only [core.ops.control_flow.ControlFlow.Continue.injEq] at cf1_post
+  subst cf1_post
   try simp only
   have hl2 := congrArg List.length r1_post1
   simp only [List.length_append, belowN_length, hp3] at hl2
@@ -205,6 +205,10 @@ the peaks from `k` on to `list` and their nodes to `collected`, and reads no sib
   have hroomC' : collected.val.length + 2 * (n - x) ≤ Usize.max := room
   have hroomL' : list.val.length + (peaks.length - k.val) < Usize.max := roomL
   step*
+  rw [‹cf = core.ops.control_flow.ControlFlow.Continue val›] at cf_post
+  simp only [core.ops.control_flow.ControlFlow.Continue.injEq] at cf_post
+  subst cf_post
+  step*
   case x => exact x + 2 ^ peaks.val[k.val].height.val
   case n => exact n
   case h => omega
@@ -280,7 +284,7 @@ theorem total_siblings_full (peaks : Slice element.Peak) (last : Std.Usize) (s e
     · rw [p_post, hstart]; exact hle
     · rw [show i1.val = k.val + 1 by scalar_tac, p_post]; exact hrest
     subst o_post count_post
-    simp only
+    simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch_some, Std.bind_ok, bind_tc_ok]
     step*
     all_goals first
       | (simp only [Option.some.injEq]; scalar_tac)
@@ -313,6 +317,28 @@ omit law ae in
   · exfalso; scalar_tac
   · simp
 
+omit law ae in
+/-- The error of a failed `ok_or` then `?`. -/
+theorem ok_or_try_err {α ε : Type _} (o : Option α) (e : ε) (r : core.result.Result α ε)
+    (cf : core.ops.control_flow.ControlFlow (core.result.Result Never ε) α)
+    (res : core.result.Result Never ε)
+    (post : match r with
+      | .Ok v => cf = core.ops.control_flow.ControlFlow.Continue v
+      | .Err e => cf = core.ops.control_flow.ControlFlow.Break (core.result.Result.Err e))
+    (hp : ∀ v, r = .Ok v ↔ o = some v) (h1 : o = none → r = .Err e)
+    (h : cf = core.ops.control_flow.ControlFlow.Break res) : res = .Err e := by
+  rcases r with v | e'
+  · simp_all
+  · have hn : o = none := by
+      rcases o with _ | w
+      · rfl
+      · have := (hp w).mpr rfl
+        simp at this
+    have h2 := h1 hn
+    simp only [core.result.Result.Err.injEq] at h2
+    subst h2
+    simp_all
+
 set_option maxHeartbeats 4000000 in
 include law ae in
 /-- Over every location of the structure, with no digest, `range_list`, collecting, lists the
@@ -336,10 +362,12 @@ theorem range_list_full (n : Std.U64) (inactive : Std.Usize) (els : Slice E)
       range.total_siblings peaks k last 0#u64 e ⦃ r => r = some 0#usize ⦄ :=
     fun peaks k last e x v => total_siblings_full peaks last 0#u64 e rfl _ k x rfl v
   step*
+  rename' val => peaks, val1 => layout
   have hvalid : ValidFrom peaks.val 0 n.val := by simpa [deref_val] using b_post.mp ‹b = true›
   have hend : «end».val = n.val := by omega
   have hplen : peaks.deref.length = peaks.val.length := by simp [Slice.length, deref_val]
-  obtain ⟨hl1, hl2, hl3, hl4, hl5, hl6, hl7, hl8, hl9⟩ := o1_post layout ‹_›
+  obtain ⟨hl1, hl2, hl3, hl4, hl5, hl6, hl7, hl8, hl9⟩ :=
+    o1_post layout ((r1_post _).mp (try_cont r1 cf1 _ cf1_post ‹_›))
   simp only [hplen, deref_val] at hl2 hl3 hl4 hl5 hl6 hl7 hl8 hl9
   have hfirst : layout.first.val = 0 := by
     by_contra hne
@@ -370,7 +398,8 @@ theorem range_list_full (n : Std.U64) (inactive : Std.Usize) (els : Slice E)
   case x => exact 0
   case a => rw [hend]; simpa [deref_val] using hvalid
   subst o2_post
-  simp only
+  simp only [core.option.Option.ok_or_some, Std.bind_ok, bind_tc_ok,
+    core.result.Result.Insts.CoreOpsTry.branch]
   step*
   case x => exact 0
   case n => exact n.val
@@ -378,17 +407,25 @@ theorem range_list_full (n : Std.U64) (inactive : Std.Usize) (els : Slice E)
   case valid => simpa [deref_val] using hvalid
   case inside => simp only; omega
   case room => rw [collected1_post]; simpa using room
-  subst r_post
-  simp only [show ¬(0#usize = 1#usize) by decide, ↓reduceIte]
+  subst r3_post
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, bind_tc_ok,
+    show ¬(0#usize = 1#usize) by decide, ↓reduceIte]
   step*
-  refine ⟨peaks, by rw [← o_post]; assumption,
+  refine ⟨peaks, by rw [← o_post]; exact (r_post _).mp (try_cont r cf _ cf_post ‹_›),
     by have := ‹¬peaks.len > 64#usize›; scalar_tac, hvalid, ?_, ?_, ?_⟩
   · subst_vars
-    simpa [deref_val, alloc.vec.Vec.new] using r_post2
+    simpa [deref_val, alloc.vec.Vec.new] using r3_post2
   · apply UScalar.eq_of_val_eq
     simpa [foldCountN] using i13_post
   · subst_vars
-    simpa [deref_val] using r_post1
+    simpa [deref_val] using r3_post1
+  all_goals first
+    | (have hres := ok_or_try_err o1 _ r1 cf1 _ cf1_post r1_post r1_post1 ‹_›
+       subst r3_post
+       simp_all)
+    | (have hres := ok_or_try_err o _ r cf _ cf_post r_post r_post1 ‹_›
+       subst r3_post
+       simp_all)
 
 /-- The fold and commitment of the honest peak digests: the honest root. -/
 noncomputable def honestRootN (el : Nat → Slice Std.U8) (n : Std.U64) (inactive : Std.Usize)
@@ -415,14 +452,32 @@ theorem range_root_full (n : Std.U64) (inactive : Std.Usize) (els : Slice E)
   step with range_list_full law ae n inactive els digests collected hn pos hd room
     as ⟨ r, collected1, hr ⟩
   cases r with
-  | Err e => simp only at hr ⊢; simp [hr]
+  | Err e =>
+    simp only at hr ⊢
+    subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   | Ok listed =>
     simp only at hr ⊢
     obtain ⟨peaks, hpk, hsmall, hvalid, hlist, hfold, hcol⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, bind_tc_ok]
     step*
-    refine ⟨peaks, hpk, hsmall, hvalid, ?_, hcol⟩
-    simp only [honestRootN]
-    rw [← hlist, ← hfold, ← deref_val, ← o_post, ‹o = some folded›]
-    simp [t_post, hfold]
+    rcases r1 with v | e
+    · have hv : o = some v := (r1_post v).mp rfl
+      simp only [Std.bind_ok, bind_tc_ok]
+      step*
+      refine ⟨peaks, hpk, hsmall, hvalid, ?_, hcol⟩
+      simp only [honestRootN]
+      rw [← hlist, ← hfold, ← deref_val, ← o_post, hv]
+      simp [t_post, hfold]
+    · have ho : o = none := by
+        rcases o with _ | w
+        · rfl
+        · have := (r1_post w).mpr rfl
+          simp at this
+      have h2 := r1_post1 ho
+      simp only [core.result.Result.Err.injEq] at h2
+      subst h2
+      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end commonware_storage.merkle.formal

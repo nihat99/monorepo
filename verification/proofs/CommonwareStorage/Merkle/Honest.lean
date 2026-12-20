@@ -64,7 +64,7 @@ whose leaves are among the elements. -/
 theorem full_ok (p : Std.U64) (height : Std.U32) (first : Std.U64)
     (all : range.Inputs E D) (cursor : Nat) (full : Full all) (bound : height.val < 64)
     (inside : first.val + 2 ^ height.val ≤ all.elements.length)
-    (r : core.result.Result (D × Std.Usize) element.Error)
+    (r : core.result.Result (D × Std.Usize) merkle.proof.ReconstructionError)
     (post : okOf r = rebuildN law ae all.start.val all.end.val all.elements.val
       all.siblings.val p height.val first.val cursor) :
     ∃ c, r = .Ok (treeN law (elemOf ae all.elements.val) p height.val first.val, c) := by

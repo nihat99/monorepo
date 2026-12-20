@@ -197,7 +197,8 @@ theorem multi_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
       obtain ⟨e, he, he1⟩ := List.mem_map.mp hq'
       exact ⟨e.2, he1 ▸ hlook e ((peakReadsN_sublist law el L peaks.val 0).subset he)⟩
     step with surface.honest_multi_proof.spec HI.commonware_cryptographyDigestInst leaves inactive
-      chosen sorted_positions.deref sorted_digests.deref S hSv ps hr0 hall as ⟨ o, ds, ho, hds ⟩
+      chosen sorted_positions.deref sorted_digests.deref S hSv ps hr0 (sorted_of_asc _ hasc) hall
+      as ⟨ o, ds, ho, hds ⟩
     rw [ho]
     simp only
     -- the proof's digests

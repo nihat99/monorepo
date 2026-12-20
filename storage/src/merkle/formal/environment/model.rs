@@ -11,7 +11,6 @@ use super::super::super::{
     Family, Location, Position,
     proof::{
         Proof,
-        multi::{find, split},
         multi_proof_positions,
     },
 };
@@ -32,7 +31,7 @@ pub(crate) fn sort_nodes<D: Copy>(
         return;
     }
     let (position, digest) = nodes[i];
-    let at = split(out_positions, 0, out_positions.len(), position);
+    let at = out_positions.partition_point(move |&pos| pos < position);
     if at >= out_positions.len() || at >= out_digests.len() {
         out_positions.push(position);
         out_digests.push(digest);
@@ -95,7 +94,7 @@ fn honest_digests<F: Family, D: Copy>(
     if i >= selected.len() {
         return true;
     }
-    match find(positions, *selected[i], 0, positions.len()) {
+    match positions.binary_search(&*selected[i]).ok() {
         Some(index) => {
             if index >= digests.len() {
                 return false;
@@ -110,7 +109,7 @@ fn honest_digests<F: Family, D: Copy>(
 /// The digest of the honest node at `position`: the one `sort_nodes` placed at `position` in
 /// `positions`, or `None` if `positions` does not hold it.
 pub(crate) fn honest_node<D: Copy>(positions: &[u64], digests: &[D], position: u64) -> Option<D> {
-    match find(positions, position, 0, positions.len()) {
+    match positions.binary_search(&position).ok() {
         Some(index) => {
             if index < digests.len() {
                 Some(digests[index])

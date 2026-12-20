@@ -507,9 +507,11 @@ theorem rh_total (peaks : Slice element.Peak) (last : Std.Usize) (s e : Std.U64)
     all_goals try subst p_post
     all_goals try (have hi1 : i1.val = k.val + 1 := i1_post)
     all_goals try rw [hi1] at o_post1
-    all_goals try (have hrv : rest = v := by simp_all)
+    have hv : val = v := by
+      rw [o_post, ‹cf = core.ops.control_flow.ControlFlow.Continue val›] at cf_post
+      simpa using cf_post
+    subst hv
     refine ⟨_, rfl, ?_⟩
-    subst hrv
     rw [hdec, List.flatMap_cons, List.length_append, i3_post, count_post, o_post1]
 
 /-! ## The layout -/
@@ -563,6 +565,28 @@ theorem rh_layout_digests (el : Nat → Slice Std.U8) (s e I n : Nat) (peaks : L
 
 /-! ## `range_list` returns -/
 
+omit law ae in
+/-- A `?` on an `ok_or` that broke out: the option was `None`. -/
+theorem ok_or_break_none {α ε : Type _} (o : Option α) (r : core.result.Result α ε)
+    (cf : core.ops.control_flow.ControlFlow (core.result.Result Never ε) α)
+    (res : core.result.Result Never ε)
+    (post : match r with
+      | .Ok v => cf = core.ops.control_flow.ControlFlow.Continue v
+      | .Err e => cf = core.ops.control_flow.ControlFlow.Break (core.result.Result.Err e))
+    (hp : ∀ v, r = .Ok v ↔ o = some v)
+    (h : cf = core.ops.control_flow.ControlFlow.Break res) : o = none := by
+  rcases r with v | e'
+  · simp_all
+  · rcases o with _ | w
+    · rfl
+    · have := (hp w).mpr rfl
+      simp at this
+
+omit law ae in
+theorem branch_ok_eq {T E : Type _} (v : T) :
+    core.result.Result.Insts.CoreOpsTry.branch (.Ok v : core.result.Result T E) =
+      ok (.Continue v) := rfl
+
 set_option maxHeartbeats 4000000 in
 include law ae in
 theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els : Slice E)
@@ -600,10 +624,18 @@ theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els 
     rh_total law (alloc.vec.Vec.deref peaks) last s e hl (by simpa [deref_val] using hgeo)
       (last.val - first.val) first rfl hfl hlen
   unfold range.range_list
-  simp only [hpeaks]
+  simp only [hpeaks, core.option.Option.ok_or_some, branch_ok_eq, Std.bind_ok, bind_tc_ok]
   step*
   case h2 => exact absurd (b_post.mpr (by simpa using hvalid)) ‹¬b = true›
-  obtain ⟨hl1, hl2, hl3, hl4, hl5, hl6, hl7, hl8, hl9⟩ := o1_post1 layout ‹_›
+  obtain ⟨layout, hlay⟩ := Option.ne_none_iff_exists'.mp o1_post
+  have hr1 := (r1_post layout).mpr hlay
+  subst hr1
+  rw [‹cf1 = core.ops.control_flow.ControlFlow.Continue val1›] at cf1_post
+  simp only [core.ops.control_flow.ControlFlow.Continue.injEq] at cf1_post
+  have e := cf1_post.symm
+  subst e
+  step*
+  obtain ⟨hl1, hl2, hl3, hl4, hl5, hl6, hl7, hl8, hl9⟩ := o1_post1 layout hlay
   simp only [Slice.length, deref_val, b1_post] at hl2 hl3 hl4 hl5 hl6 hl7 hl8 hl9
   simp only [end_post] at hl6 hl7
   have hla : layout.listed_after.val ≤ peaks.val.length - layout.last.val := by
@@ -634,6 +666,12 @@ theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els 
   split <;> step*
   all_goals try (split <;> step*)
   all_goals try (split <;> step*)
+  all_goals try (exfalso; exact o1_post (ok_or_break_none o1 r1 cf1 _ cf1_post r1_post ‹_›))
+  all_goals try (have ho2 := ok_or_break_none o2 r2 cf2 _ cf2_post r2_post ‹_›; rw [o2_post] at ho2; cases ho2)
+  all_goals try (rename' val2 => siblings)
+  all_goals try (rename' val3 => result)
+  all_goals try (have key := try_cont r3 cf3 _ cf3_post ‹_›; subst key)
+  all_goals try (have key := try_break r3 cf3 _ cf3_post ‹_›; obtain ⟨error, hr⟩ := key; subst hr)
   all_goals
     have hendv : «end».val = s.val + count.val := end_post
   -- The side conditions about the layout and the sibling count.
@@ -642,7 +680,7 @@ theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els 
     | (simp only [hendv, deref_val]; omega)
   all_goals try
     (have hsv : siblings = v := by
-       have h1 := ‹o2 = some siblings›
+       have h1 := (r2_post _).mp (try_cont r2 cf2 _ cf2_post ‹_›)
        rw [o2_post] at h1
        exact (Option.some.inj h1).symm
      have hsib : siblings.val = (((peaks.val.drop layout.first.val).take
@@ -660,8 +698,8 @@ theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els 
        rw [hd, List.length_append, hSlen, hhead, hsib])
   all_goals try
     (have hs3 : s3.val = digests.val.drop P.length := by rw [s3_post, hhead])
-  all_goals try simp only [‹r = core.result.Result.Ok result›] at r_post
-  all_goals try (obtain ⟨ds, hds, hlist1⟩ := r_post)
+  all_goals try simp only at r3_post
+  all_goals try (obtain ⟨ds, hds, hlist1⟩ := r3_post)
   all_goals try rw [hs3, hendv, deref_val] at hds
   all_goals try (have hds2 := hds.symm.trans hrb)
   all_goals try simp only [Option.some.injEq, Prod.mk.injEq] at hds2
@@ -670,9 +708,9 @@ theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els 
     (have hdsl : ds.length ≤ 64 := by
        rw [hds1]; simp only [List.length_map, List.length_take, List.length_drop]; omega)
   all_goals try
-    (simp only [‹r = core.result.Result.Err error›] at r_post
-     rw [hs3, hendv, deref_val] at r_post
-     have h2 := r_post.symm.trans hrb
+    (try simp only at r3_post
+     rw [hs3, hendv, deref_val] at r3_post
+     have h2 := r3_post.symm.trans hrb
      cases h2)
   all_goals try (have hcast : i11.val = count.val := by rw [i11_post, cast_len_u64]; exact hels)
   all_goals try (have hlist := congrArg List.length collected1_post1; simp at hlist)
@@ -681,6 +719,8 @@ theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els 
   all_goals try simp only [vec_length]
   all_goals try clear htot hgeo hel helem hrb hd hl4 hl5 hl6 hl7 valid hvalid hdl
   all_goals try (have hdlv : digests.len.val = digests.val.length := Slice.len_val digests)
+  all_goals try (have hpl := len_val peaks)
+  all_goals try (have hpv := vec_length peaks)
   all_goals try simp only [Slice.length] at s3_post1
   all_goals first
     | (exfalso; have h := ‹digests.len < head›; rw [UScalar.lt_equiv] at h; omega)
@@ -700,6 +740,8 @@ theorem rh_range_list_ok (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els 
     | (have h0 : (0#usize).val = 0 := by simp
        rw [h0]; omega)
     | omega
+    | (simp only [vec_length, Slice.length, deref_val] at *; omega)
+    | scalar_tac
 
 /-! ## `range_root` returns the honest root -/
 
@@ -860,14 +902,24 @@ theorem range_root_honest (n : Std.U64) (I : Std.Usize) (s count : Std.U64) (els
   rcases x with ⟨r, u⟩
   simp only at hL
   subst hL
-  simp only [bind_tc_ok, Std.bind_tc_eq, Std.bind_ok]
+  simp only [bind_tc_ok, Std.bind_tc_eq, Std.bind_ok, branch_ok_eq]
   step*
-  all_goals rw [deref_val, hfold'] at o_post
+  all_goals
+    have hv : val = L := by
+      have := (‹cf = core.ops.control_flow.ControlFlow.Continue val›).symm.trans cf_post
+      simpa using this
+    have e := hv.symm
+    subst e
+    rw [deref_val, hfold'] at o_post
   all_goals first
-    | (have h := ‹o = none›; rw [o_post] at h; cases h)
-    | (have h := ‹o = some folded›
-       rw [o_post] at h
-       cases h
+    | (have ho1 : o = some val1 := (r1_post _).mp (try_cont r1 cf1 _ cf1_post ‹_›)
+       rw [o_post] at ho1
+       have e := Option.some.inj ho1
+       subst e
        rw [t_post, hcommit])
+    | (exfalso
+       have ho := ok_or_break_none o r1 cf1 _ cf1_post r1_post ‹_›
+       rw [o_post] at ho
+       cases ho)
 
 end commonware_storage.merkle.formal.range_complete

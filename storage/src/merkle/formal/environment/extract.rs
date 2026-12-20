@@ -24,7 +24,7 @@ pub(crate) mod single;
 use super::super::{
     super::proof::{
         element::{Nodes, Peak, bag_back, fold_from},
-        multi::{Multi, child, multi_list, split},
+        multi::{Multi, child, multi_list},
         range::{Inputs, Listed, range_layout, range_list, rebuild, rebuild_peaks},
     },
     claims::terms::Collision,
@@ -523,7 +523,8 @@ where
     if half > u64::MAX - first {
         return false;
     }
-    let mid = split(inputs.locations, lo, hi, first + half);
+    let bound = first + half;
+    let mid = lo + inputs.locations[lo..hi].partition_point(move |&loc| loc < bound);
     if location < first || location - first < half {
         if !open_multi(
             nodes,
@@ -620,8 +621,9 @@ where
     }
     let peak = &peaks[k];
     let end = peak.start + (1u64 << peak.height);
-    let lo = split(inputs.locations, 0, inputs.locations.len(), peak.start);
-    let hi = split(inputs.locations, 0, inputs.locations.len(), end);
+    let start = peak.start;
+    let lo = inputs.locations.partition_point(move |&loc| loc < start);
+    let hi = inputs.locations.partition_point(move |&loc| loc < end);
     if !open_multi(
         nodes,
         peak.position,

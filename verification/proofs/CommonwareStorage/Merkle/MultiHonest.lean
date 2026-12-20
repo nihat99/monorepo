@@ -35,41 +35,6 @@ structure Lists (inputs : multi.Multi E D) (entries : List (Std.U64 × D)) : Pro
   asc : AscFrom inputs.positions.val 0
 
 omit law ae in
-/-- On a strictly ascending list, `findN` finds an index of the value it is asked for. -/
-theorem findN_complete (l : List Std.U64) (s : Sorted l) (v lo hi i : Nat) (hlo : lo ≤ i)
-    (hih : i < hi) (hl : hi ≤ l.length) (hv : (l[i]'(by omega)).val = v) :
-    findN l v lo hi = some i := by
-  induction hn : hi - lo using Nat.strong_induction_on generalizing lo hi with
-  | _ n ih =>
-    rw [findN, dif_pos ⟨by omega, hl⟩]
-    have hm : lo + (hi - lo) / 2 < l.length := by omega
-    by_cases h2 : (l[lo + (hi - lo) / 2]'hm).val = v
-    · simp only [h2, if_true]
-      congr 1
-      by_contra hne
-      rcases Nat.lt_or_gt_of_ne hne with h | h
-      · have := s _ i h (by omega)
-        omega
-      · have := s i _ h hm
-        omega
-    · simp only [h2, if_false]
-      by_cases h3 : (l[lo + (hi - lo) / 2]'hm).val < v
-      · simp only [h3, if_true]
-        have hgt : lo + (hi - lo) / 2 < i := by
-          by_contra hc
-          have := sorted_mono l s (show i ≤ lo + (hi - lo) / 2 by omega) hm
-          omega
-        exact ih (hi - (lo + (hi - lo) / 2 + 1)) (by omega) (lo + (hi - lo) / 2 + 1) hi
-          (by omega) hih hl hv rfl
-      · simp only [h3, if_false]
-        have hlt : i < lo + (hi - lo) / 2 := by
-          by_contra hc
-          have := sorted_mono l s (show lo + (hi - lo) / 2 ≤ i by omega) (by omega)
-          omega
-        exact ih ((lo + (hi - lo) / 2) - lo) (by omega) lo (lo + (hi - lo) / 2)
-          hlo hlt (by omega) hv rfl
-
-omit law ae in
 /-- A node listed in `entries` is read back from the proof by its position. -/
 theorem witnessN_entry (inputs : multi.Multi E D) (entries : List (Std.U64 × D))
     (h : Lists inputs entries) (p : Std.U64) (d : D) (hm : (p, d) ∈ entries) :

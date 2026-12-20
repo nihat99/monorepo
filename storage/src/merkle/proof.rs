@@ -548,8 +548,7 @@ impl<F: Family, D: Digest> Proof<F, D> {
             &self.digests,
             collected.is_some(),
             &mut nodes,
-        )
-        .map_err(element_error)?;
+        )?;
         if let Some(collected) = collected {
             collected.extend(
                 nodes
@@ -558,17 +557,6 @@ impl<F: Family, D: Digest> Proof<F, D> {
             );
         }
         Ok(root)
-    }
-}
-
-/// The reconstruction error for an error of `range.rs`.
-const fn element_error(error: element::Error) -> ReconstructionError {
-    match error {
-        element::Error::InvalidSize => ReconstructionError::InvalidSize,
-        element::Error::MissingDigests => ReconstructionError::MissingDigests,
-        element::Error::ExtraDigests => ReconstructionError::ExtraDigests,
-        element::Error::MissingElements => ReconstructionError::MissingElements,
-        element::Error::Outside | element::Error::InvalidProof => ReconstructionError::InvalidProof,
     }
 }
 

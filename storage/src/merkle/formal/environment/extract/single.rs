@@ -8,7 +8,8 @@
 //! two proofs in lockstep. No review is needed, for the reason `extract.rs` gives.
 
 use crate::merkle::proof::{
-    element::{Error, Nodes, fold_peaks},
+    ReconstructionError as Error,
+    element::{Nodes, fold_peaks},
     range::{range_layout, to_fold, valid_peaks},
 };
 use alloc::vec::Vec;
@@ -162,7 +163,7 @@ pub(crate) fn opened_peaks<N: Nodes>(
         || location < layout.start
         || location - layout.start >= 1u64 << layout.height
     {
-        return Err(Error::Outside);
+        return Err(Error::InvalidProof);
     }
     match reconstruct(
         nodes,
@@ -195,7 +196,7 @@ pub(crate) fn root_folded<N: Nodes>(
     digests: &[N::Digest],
 ) -> Result<N::Digest, Error> {
     if location >= leaves {
-        return Err(Error::Outside);
+        return Err(Error::InvalidProof);
     }
     let layout = match single_layout(nodes, leaves, inactive, location) {
         Some(layout) => layout,

@@ -1,6 +1,6 @@
 module
 
-public import CommonwareStorage.Merkle.MultiBase
+public import CommonwareStorage.Merkle.MultiSort
 
 /-! # Rebuilding the peaks of a multi-proof
 
@@ -77,26 +77,33 @@ include law ae in
 /-- `rebuild_multi` and `child` compute `rebuildMN` and `childMN`. -/
 theorem multi_specs (n : Nat) :
     (∀ (p : Std.U64) (height : Std.U32) (first : Std.U64) (inputs : multi.Multi E D)
-        (lo hi : Std.Usize), height.val = n →
+        (lo hi : Std.Usize), WfInputs inputs → height.val = n →
       multi.rebuild_multi H AE A nodes p height first inputs lo hi ⦃ o =>
         o = rebuildMN law ae inputs p n first.val lo.val hi.val ⦄) ∧
     (∀ (p : Std.U64) (height : Std.U32) (first : Std.U64) (inputs : multi.Multi E D)
-        (lo hi : Std.Usize) (sib : Bool), height.val = n →
+        (lo hi : Std.Usize) (sib : Bool), WfInputs inputs → height.val = n →
       multi.child H AE A nodes p height first inputs lo hi sib ⦃ o =>
         o = childMN law ae inputs p n first.val lo.val hi.val sib ⦄) := by
   induction n using Nat.strong_induction_on with
   | _ n ih =>
   have hr : ∀ (p : Std.U64) (height : Std.U32) (first : Std.U64) (inputs : multi.Multi E D)
-      (lo hi : Std.Usize), height.val = n →
+      (lo hi : Std.Usize), WfInputs inputs → height.val = n →
       multi.rebuild_multi H AE A nodes p height first inputs lo hi ⦃ o =>
         o = rebuildMN law ae inputs p n first.val lo.val hi.val ⦄ := by
-    intro p height first inputs lo hi hn
+    intro p height first inputs lo hi wf hn
     subst hn
+    have sL := wf.locs
+    have sP := wf.pos
+    have hlen := wf.len
     unfold multi.rebuild_multi
     step*
     all_goals first
       | ((try simp only [u64_max_val, u64_rmax] at *); scalar_tac; done)
       | skip
+    all_goals first
+      | ((try simp only [u64_max_val, u64_rmax] at *); scalar_tac; done)
+      | skip
+    · exact fun x => decide (x < bound)
     · rw [rebuildMN, dif_pos (by scalar_tac)]
     · rw [rebuildMN, dif_pos (by scalar_tac)]
     · rw [rebuildMN, dif_pos (by simp only [Slice.length]; scalar_tac)]
@@ -107,43 +114,63 @@ theorem multi_specs (n : Nat) :
       rw [t1_post, s_post, t_post]
     · rw [rebuildMN, dif_neg (by simp only [Slice.length]; scalar_tac), if_neg (by scalar_tac),
         if_pos (by rw [← i1_post, ← half_post]; simp only [u64_max_val, u64_rmax] at *; scalar_tac)]
+    · intro x _
+      rfl
+    · exact partition_part inputs.locations.val sL lo.val hi.val s.val
+        (by rw [s_post]; rfl) bound
+    step*
     have hlt : i1.val < height.val := by scalar_tac
-    step with (ih i1.val hlt).2 left i1 first inputs lo mid (decide (mid < hi)) rfl
+    step with (ih i1.val hlt).2 left i1 first inputs lo mid (decide (mid < hi)) wf rfl
     have hh : height.val - 1 = i1.val := by scalar_tac
     have hc : childrenN law p height.val = (left, right) := by rw [childrenN_eq, left_post]
     have hm : splitN inputs.locations.val lo.val hi.val (first.val + 2 ^ (height.val - 1)) =
-        mid.val := by rw [mid_post, i3_post, half_post, hh]
+        mid.val := by
+      have hsv : s.val = (inputs.locations.val.drop lo.val).take (hi.val - lo.val) := by
+        rw [s_post]; rfl
+      have := takeWhile_len_splitN inputs.locations.val sL lo.val hi.val bound.val (by scalar_tac)
+        (by scalar_tac) s.val hsv (fun x => decide (x < bound)) (by
+          intro x; apply decide_eq_decide.mpr; constructor <;> intro h <;> scalar_tac)
+      rw [← i3_post] at this
+      rw [bound_post, half_post] at this
+      have bd := splitN_bounds inputs.locations.val lo.val hi.val (first.val + 2 ^ i1.val)
+        (by scalar_tac)
+      rw [hh, mid_post]
+      scalar_tac
     have hR : rebuildMN law ae inputs p height.val first.val lo.val hi.val =
         match childMN law ae inputs left i1.val first.val lo.val mid.val (decide (mid < hi)) with
         | none => none
         | some l =>
-          match childMN law ae inputs right i1.val i3.val mid.val hi.val (decide (lo < mid)) with
+          match childMN law ae inputs right i1.val bound.val mid.val hi.val (decide (lo < mid)) with
           | none => none
           | some r => some (nodeF law p l r) := by
       rw [rebuildMN, dif_neg (by simp only [Slice.length]; scalar_tac), if_neg (by scalar_tac),
         if_neg (by rw [hh, ← half_post]; simp only [u64_max_val, u64_rmax] at *; scalar_tac)]
       simp only [hc, hm, hh, childMN]
-      have e3 : first.val + 2 ^ i1.val = i3.val := by rw [i3_post, half_post]
-      rw [e3, ← mid_post]
+      have e3 : first.val + 2 ^ i1.val = bound.val := by rw [bound_post, half_post]
+      have hm2 : splitN inputs.locations.val lo.val hi.val bound.val = mid.val := by
+        rw [← e3, ← hh]; exact hm
+      rw [e3, hm2]
       rfl
     rw [hR, ← o_post]
     cases o with
     | none => simp
     | some l =>
-      simp only
-      step with (ih i1.val hlt).2 right i1 i3 inputs mid hi (decide (lo < mid)) rfl
+      simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch_some, Std.bind_ok, bind_tc_ok]
+      step with (ih i1.val hlt).2 right i1 bound inputs mid hi (decide (lo < mid)) wf rfl
       rw [← o1_post]
       cases o1 with
       | none => simp
       | some r => step*
   refine ⟨hr, ?_⟩
-  intro p height first inputs lo hi sib hn
+  intro p height first inputs lo hi sib wf hn
+  have sL := wf.locs
+  have sP := wf.pos
   unfold multi.child
   split
   · step*
     simp only [childMN, pickN, decide_eq_true (show hi.val ≤ lo.val by scalar_tac), if_true]
     assumption
-  · step with hr p height first inputs lo hi hn
+  · step with hr p height first inputs lo hi wf hn
     have he : decide (hi.val ≤ lo.val) = false := by simp; scalar_tac
     simp only [childMN, pickN, he, Bool.false_eq_true, if_false, ← o_post]
     cases o with
@@ -155,21 +182,23 @@ theorem multi_specs (n : Nat) :
       | true =>
         simp only [if_true]
         step*
-        all_goals simp_all
+        all_goals try (intro e; exact ⟨viewF law e, view_eq law e⟩)
+        all_goals try simp only [elemF_view law] at *
+        all_goals (cases hw : witnessN inputs p.val <;> simp_all)
 
 include law ae in
 @[step] theorem rebuild_multi.spec (p : Std.U64) (height : Std.U32) (first : Std.U64)
-    (inputs : multi.Multi E D) (lo hi : Std.Usize) :
+    (inputs : multi.Multi E D) (lo hi : Std.Usize) (wf : WfInputs inputs) :
     multi.rebuild_multi H AE A nodes p height first inputs lo hi ⦃ o =>
       o = rebuildMN law ae inputs p height.val first.val lo.val hi.val ⦄ :=
-  (multi_specs law ae height.val).1 p height first inputs lo hi rfl
+  (multi_specs law ae height.val).1 p height first inputs lo hi wf rfl
 
 include law ae in
 @[step] theorem child.spec (p : Std.U64) (height : Std.U32) (first : Std.U64)
-    (inputs : multi.Multi E D) (lo hi : Std.Usize) (sib : Bool) :
+    (inputs : multi.Multi E D) (lo hi : Std.Usize) (sib : Bool) (wf : WfInputs inputs) :
     multi.child H AE A nodes p height first inputs lo hi sib ⦃ o =>
       o = childMN law ae inputs p height.val first.val lo.val hi.val sib ⦄ :=
-  (multi_specs law ae height.val).2 p height first inputs lo hi sib rfl
+  (multi_specs law ae height.val).2 p height first inputs lo hi sib wf rfl
 
 /-- `multi_peaks` as a pure function: the digests of `peaks[k..]`, the selected elements from
 `lo` on going to the peaks that hold them. -/
@@ -246,15 +275,14 @@ include law ae in
     (inputs : multi.Multi E D) (lo : Std.Usize) (list : alloc.vec.Vec D) (x n : Nat)
     (valid : ValidFrom (peaks.val.drop k.val) x n) (small : peaks.length ≤ 64)
     (room : list.length + (peaks.length - k.val) ≤ 64)
-    (hlo : lo.val ≤ inputs.locations.length) :
+    (hlo : lo.val ≤ inputs.locations.length) (wf : WfInputs inputs) :
     multi.multi_peaks H AE A nodes peaks k inputs lo list ⦃ r =>
       match multiPeaksN law ae inputs peaks.val k.val lo.val with
       | some ds => r.1 = true ∧ r.2.val = list.val ++ ds
       | none => r.1 = false ⦄ := by
   unfold multi.multi_peaks
   step*
-  · exact x + 2 ^ peak.height.val
-  · exact n
+  · exact fun x => decide (x < «end»)
   · -- no peaks left
     rw [multiPeaksN_nil law ae inputs peaks.val k.val lo.val (by scalar_tac)]
     have e : (lo = inputs.locations.len) ↔ lo.val = inputs.locations.length := by
@@ -272,45 +300,45 @@ include law ae in
     have hk : k.val < peaks.val.length := by scalar_tac
     have hv := validFrom_head peaks.val k.val x n hk valid
     rw [i1_post, peak_post]; omega
-  · -- lo <= hi
-    have := (multiPeaks_splitN_bounds inputs.locations.val lo.val inputs.locations.length
-      «end».val (by simpa using hlo)).1
-    scalar_tac
+  · intro x _
+    rfl
+  · exact partition_part inputs.locations.val wf.locs lo.val inputs.locations.length s.val
+      (by rw [s_post]; rfl) «end»
+  step*
+  · exact x + 2 ^ peak.height.val
+  · exact n
+  all_goals try (have hhi : hi.val = splitN inputs.locations.val lo.val inputs.locations.length (peak.start.val + 2 ^ peak.height.val) := by rw [hi_post, partition_split inputs.locations.val wf.locs lo.val hlo s.val (by rw [s_post]; rfl) «end» i2.val i2_post, end_post, i1_post])
   · -- the peak has no digest
     have hk : k.val < peaks.val.length := by scalar_tac
-    have hb : (i2 != inputs.locations.len) = true ↔ hi.val - lo.val ≠ inputs.locations.length := by
+    have hb : (i3 != inputs.locations.len) = true ↔ hi.val - lo.val ≠ inputs.locations.length := by
       simp only [bne_iff_ne, ne_eq]
       constructor
       · intro h h2; apply h; apply UScalar.eq_of_val_eq; scalar_tac
       · intro h h2; apply h; have := congrArg UScalar.val h2; rw [Slice.len_val] at this; omega
     have hstep := multiPeaksN_succ law ae inputs peaks.val k.val lo.val hk peak peak_post.symm
-      hi.val (by rw [hi_post, end_post, i1_post, Slice.len_val]) (i2 != inputs.locations.len) hb
+      hi.val hhi (i3 != inputs.locations.len) hb
     rw [hstep, ← o_post, ‹o = none›]
     simp
   · -- valid
     have hk : k.val < peaks.val.length := by scalar_tac
     have hv := validFrom_head peaks.val k.val x n hk valid
-    rw [i3_post, peak_post]; exact hv.2.2.2
+    rw [i4_post, peak_post]; exact hv.2.2.2
   · -- room
     have hk : k.val < peaks.val.length := by scalar_tac
     have : list1.length = list.length + 1 := by rw [vec_length, vec_length, list1_post]; simp
     scalar_tac
-  · -- hi <= count
-    have := (multiPeaks_splitN_bounds inputs.locations.val lo.val inputs.locations.length
-      «end».val (by simpa using hlo)).2
-    scalar_tac
   · have hk : k.val < peaks.val.length := by scalar_tac
-    have hb : (i2 != inputs.locations.len) = true ↔ hi.val - lo.val ≠ inputs.locations.length := by
+    have hb : (i3 != inputs.locations.len) = true ↔ hi.val - lo.val ≠ inputs.locations.length := by
       simp only [bne_iff_ne, ne_eq]
       constructor
       · intro h h2; apply h; apply UScalar.eq_of_val_eq; scalar_tac
       · intro h h2; apply h; have := congrArg UScalar.val h2; rw [Slice.len_val] at this; omega
     have hstep := multiPeaksN_succ law ae inputs peaks.val k.val lo.val hk peak peak_post.symm
-      hi.val (by rw [hi_post, end_post, i1_post, Slice.len_val]) (i2 != inputs.locations.len) hb
+      hi.val hhi (i3 != inputs.locations.len) hb
     rw [hstep, ← o_post, ‹o = some digest›]
     simp only
-    rw [← i3_post]
-    cases hm : multiPeaksN law ae inputs peaks.val i3.val hi.val with
+    rw [← i4_post]
+    cases hm : multiPeaksN law ae inputs peaks.val i4.val hi.val with
     | none => simp only [hm] at r_post ⊢; exact r_post
     | some ds =>
       simp only [hm] at r_post ⊢
@@ -381,12 +409,12 @@ theorem multiListN_eq (leaves : Std.U64) (inputs : multi.Multi E D)
 
 open Classical in
 include law ae in
-theorem multiListN_eq' (leaves : Std.U64) (inputs : multi.Multi E D) {b b1 : Bool}
-    (hz : ¬inputs.locations.len = 0#usize)
+theorem multiListN_eq' (leaves : Std.U64) (inputs : multi.Multi E D) {b b1 b2 : Bool}
+    (hb : (b = true) = (inputs.locations.length = 0)) (hnb : ¬b = true)
     (hne1 : ¬(inputs.locations.len != inputs.elements.len) = true)
     (hne2 : ¬(inputs.positions.len != inputs.digests.len) = true)
-    (hb : b = true ↔ AscFrom inputs.locations.val 0)
-    (hb1 : b1 = true ↔ AscFrom inputs.positions.val 0) (hbt : b = true) (hb1t : b1 = true) :
+    (hb1 : b1 = true ↔ AscFrom inputs.locations.val 0)
+    (hb2 : b2 = true ↔ AscFrom inputs.positions.val 0) (hb1t : b1 = true) (hb2t : b2 = true) :
     multiListN law ae leaves inputs =
       match peaksF law leaves with
       | none => none
@@ -394,9 +422,9 @@ theorem multiListN_eq' (leaves : Std.U64) (inputs : multi.Multi E D) {b b1 : Boo
         if peaks.length ≤ 64 ∧ ValidFrom peaks.val 0 leaves.val then
           multiPeaksN law ae inputs peaks.val 0 0
         else none :=
-  multiListN_eq law ae leaves inputs (fun h => hz ((slice_len_zero _).mpr h))
+  multiListN_eq law ae leaves inputs (fun h => hnb (by rw [hb]; exact h))
     (by by_contra h; exact hne1 ((slice_len_bne _ _).mpr h))
-    (by by_contra h; exact hne2 ((slice_len_bne _ _).mpr h)) (hb.mp hbt) (hb1.mp hb1t)
+    (by by_contra h; exact hne2 ((slice_len_bne _ _).mpr h)) (hb1.mp hb1t) (hb2.mp hb2t)
 
 include law ae in
 @[step] theorem multi_list.spec (leaves : Std.U64) (inputs : multi.Multi E D) :
@@ -408,79 +436,86 @@ include law ae in
   · exact leaves.val
   · -- no selected locations
     show none = _
-    rw [multiListN, if_pos (Or.inl ((slice_len_zero _).mp ‹_›))]
+    rw [multiListN, if_pos (Or.inl (by have h := ‹b = true›; rw [b_post] at h; exact h))]
   · -- locations and elements differ in number
     show none = _
     rw [multiListN, if_pos (Or.inr (Or.inl ((slice_len_bne _ _).mp ‹_›)))]
   · -- positions and digests differ in number
     show none = _
     rw [multiListN, if_pos (Or.inr (Or.inr (Or.inl ((slice_len_bne _ _).mp ‹_›))))]
-  · -- no peaks
-    show none = _
-    rw [multiListN_eq' law ae leaves inputs ‹_› ‹_› ‹_› b_post b1_post ‹_› ‹_›, ← o_post,
-      ‹o = none›]
-    try rfl
   · -- too many peaks
     show none = _
-    rw [multiListN_eq' law ae leaves inputs ‹_› ‹_› ‹_› b_post b1_post ‹_› ‹_›, ← o_post,
-      ‹o = some peaks›]
+    have ho := opt_cont _ cf _ cf_post ‹cf = _›
+    have hE := multiListN_eq' law ae leaves inputs b_post ‹¬b = true› ‹_› ‹_› b1_post b2_post ‹_› ‹_›
+    rw [hE, ← ‹_ = peaksF law leaves›, ho]
     simp only
     rw [if_neg]
     intro h
-    have e := len_val peaks
-    have := ‹peaks.len > 64#usize›
-    have h64 : peaks.val.length ≤ 64 := h.1
+    have e := len_val val
+    have := ‹val.len > 64#usize›
+    have h64 : val.val.length ≤ 64 := h.1
     scalar_tac
   · -- valid
-    simpa using b2_post.mp ‹b2 = true›
+    simpa using b3_post.mp ‹b3 = true›
   · -- small
     simp only [Slice.length, deref_val]
-    have e := len_val peaks
-    have := ‹¬peaks.len > 64#usize›
+    have e := len_val val
+    have := ‹¬val.len > 64#usize›
     scalar_tac
   · -- room
     simp only [vec_length, Slice.length, deref_val]
     simp [alloc.vec.Vec.new]
-    have e := len_val peaks
-    have := ‹¬peaks.len > 64#usize›
+    have e := len_val val
+    have := ‹¬val.len > 64#usize›
     scalar_tac
+  · -- the inputs are well formed
+    refine ⟨sorted_of_asc _ (b1_post.mp ‹b1 = true›), sorted_of_asc _ (b2_post.mp ‹b2 = true›), ?_⟩
+    by_contra h
+    exact ‹¬(inputs.locations.len != inputs.elements.len) = true› ((slice_len_bne _ _).mpr h)
   · -- the list
-    have h64 : peaks.val.length ≤ 64 := by
-      have e := len_val peaks
-      have := ‹¬peaks.len > 64#usize›
+    have ho := opt_cont _ cf _ cf_post ‹cf = _›
+    have h64 : val.val.length ≤ 64 := by
+      have e := len_val val
+      have := ‹¬val.len > 64#usize›
       scalar_tac
-    have hv : ValidFrom peaks.val 0 leaves.val := by
-      simpa [deref_val] using b2_post.mp ‹b2 = true›
-    rw [multiListN_eq' law ae leaves inputs ‹_› ‹_› ‹_› b_post b1_post ‹_› ‹_›, ← o_post,
-      ‹o = some peaks›]
+    have hv : ValidFrom val.val 0 leaves.val := by
+      simpa [deref_val] using b3_post.mp ‹b3 = true›
+    have hE := multiListN_eq' law ae leaves inputs b_post ‹¬b = true› ‹_› ‹_› b1_post b2_post ‹_› ‹_›
+    rw [hE, ← ‹_ = peaksF law leaves›, ho]
     simp only
-    rw [if_pos (show peaks.length ≤ 64 ∧ ValidFrom peaks.val 0 leaves.val from ⟨h64, hv⟩)]
-    simp only [deref_val] at b3_post
-    cases hm : multiPeaksN law ae inputs peaks.val 0 0 with
+    rw [if_pos (show val.val.length ≤ 64 ∧ ValidFrom val.val 0 leaves.val from ⟨h64, hv⟩)]
+    simp only [deref_val] at b4_post
+    cases hm : multiPeaksN law ae inputs val.val 0 0 with
     | none =>
-      simp only [hm] at b3_post
-      simp [b3_post]
+      simp only [hm] at b4_post
+      simp [b4_post]
     | some ds =>
-      simp only [hm] at b3_post
-      simp [b3_post.1, b3_post.2, alloc.vec.Vec.new]
+      simp only [hm] at b4_post
+      simp [b4_post.1, b4_post.2, alloc.vec.Vec.new]
   · -- peaks are not valid
     show none = _
-    rw [multiListN_eq' law ae leaves inputs ‹_› ‹_› ‹_› b_post b1_post ‹_› ‹_›, ← o_post,
-      ‹o = some peaks›]
+    have ho := opt_cont _ cf _ cf_post ‹cf = _›
+    have hE := multiListN_eq' law ae leaves inputs b_post ‹¬b = true› ‹_› ‹_› b1_post b2_post ‹_› ‹_›
+    rw [hE, ← ‹_ = peaksF law leaves›, ho]
     simp only
     rw [if_neg]
     intro h
-    apply ‹¬b2 = true›
-    apply b2_post.mpr
+    apply ‹¬b3 = true›
+    apply b3_post.mpr
     simpa [deref_val] using h.2
+  · -- no peaks
+    have ho := opt_break _ cf _ cf_post ‹cf = _›
+    have hE := multiListN_eq' law ae leaves inputs b_post ‹¬b = true› ‹_› ‹_› b1_post b2_post ‹_› ‹_›
+    rw [hE, ← ‹_ = peaksF law leaves›, ho, o_post]
+    rfl
   · -- positions are not ascending
     show none = _
     rw [multiListN, if_pos (Or.inr (Or.inr (Or.inr (Or.inr
-      (fun h => ‹¬b1 = true› (b1_post.mpr h))))))]
+      (fun h => ‹¬b2 = true› (b2_post.mpr h))))))]
   · -- locations are not ascending
     show none = _
     rw [multiListN, if_pos (Or.inr (Or.inr (Or.inr (Or.inl
-      (fun h => ‹¬b = true› (b_post.mpr h))))))]
+      (fun h => ‹¬b1 = true› (b1_post.mpr h))))))]
 
 include law ae in
 @[step] theorem multi_root.spec (leaves : Std.U64) (inactive : Std.Usize)
@@ -490,17 +525,23 @@ include law ae in
         (foldPeaksN law l inactive.val).map (commitF law leaves inactive)) ⦄ := by
   unfold multi.multi_root
   step*
-  · rw [← o_post, ‹o = none›]
-    rfl
-  · rw [← o_post, ‹o = some list›]
-    simp only [Option.map_some, Option.bind_some]
-    rw [deref_val] at o1_post
-    rw [← o1_post, ‹o1 = none›]
-    rfl
-  · rw [← o_post, ‹o = some list›]
-    simp only [Option.map_some, Option.bind_some]
-    rw [deref_val] at o1_post
-    rw [← o1_post, ‹o1 = some folded›, t_post]
-    rfl
+  all_goals first
+    | (have h1 := opt_cont _ cf _ cf_post ‹_›
+       have h2 := opt_cont _ cf1 _ cf1_post ‹_›
+       rw [← ‹Option.map _ _ = multiListN law ae leaves inputs›, h1]
+       simp only [Option.map_some, Option.bind_some]
+       rw [deref_val] at o1_post
+       rw [← o1_post, h2, t_post]
+       rfl)
+    | (have h1 := opt_cont _ cf _ cf_post ‹_›
+       have h2 := opt_break _ cf1 _ cf1_post ‹_›
+       rw [o_post, ← ‹Option.map _ _ = multiListN law ae leaves inputs›, h1]
+       simp only [Option.map_some, Option.bind_some]
+       rw [deref_val] at o1_post
+       rw [← o1_post, h2]
+       rfl)
+    | (have h1 := opt_break _ cf _ cf_post ‹_›
+       rw [o_post, ← ‹Option.map _ _ = multiListN law ae leaves inputs›, h1]
+       rfl)
 
 end commonware_storage.merkle.formal

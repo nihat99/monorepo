@@ -16,7 +16,8 @@ use super::{
         hasher::Hasher,
         proof::{
             FamilyNodes, RangePlan,
-            element::{Error, Nodes},
+            ReconstructionError as Error,
+            element::Nodes,
             multi::{Multi, multi_root},
             range::range_root,
         },

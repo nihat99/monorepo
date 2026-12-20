@@ -23,6 +23,18 @@ variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Sli
 variable (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
   (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
 
+/-- What a successful `multiListN` checked about the inputs. -/
+theorem multiListN_wf (leaves : Std.U64) (inputs : multi.Multi E D) (l : List D)
+    (h : multiListN law ae leaves inputs = some l) : WfInputs inputs := by
+  unfold multiListN at h
+  by_cases h1 : inputs.locations.length = 0 ∨ inputs.locations.length ≠ inputs.elements.length ∨
+      inputs.positions.length ≠ inputs.digests.length ∨ ¬AscFrom inputs.locations.val 0 ∨
+      ¬AscFrom inputs.positions.val 0
+  · rw [if_pos h1] at h; cases h
+  · simp only [not_or, not_not] at h1
+    obtain ⟨h1, h2, h3, h4, h5⟩ := h1
+    exact ⟨sorted_of_asc _ h4, sorted_of_asc _ h5, h2⟩
+
 /-- What a successful `multiListN` checked. -/
 theorem multiListN_some (leaves : Std.U64) (inputs : multi.Multi E D) (l : List D)
     (h : multiListN law ae leaves inputs = some l) :
@@ -137,6 +149,7 @@ theorem single_of_multi.spec (location n : Std.U64) (iv : Std.Usize) (a : multi.
       ds.val.length < Usize.max ∧ location.val < n.val ∧
       Accepts law n iv location (elemF ae (a.elements.val[ka]'hea)) ds.deref
         (commitF law n iv f) ⦄ := by
+  have hwf := multiListN_wf law ae _ _ _ hla
   obtain ⟨_, alen, asorted, pk, hpk, h64, hv, hma⟩ := multiListN_some law ae _ _ _ hla
   have hla_len := multiPeaksN_length law ae _ _ _ _ _ hma
   obtain ⟨hka1, hka2⟩ := hka
@@ -178,6 +191,15 @@ theorem single_of_multi.spec (location n : Std.U64) (iv : Std.Usize) (a : multi.
   simp only [e1, hnn, ↓reduceIte, bind_tc_ok, Std.bind_tc_eq, Std.bind_ok, bind_ite,
     Std.bind_assoc]
   step*
+  all_goals try (intro x _; rfl)
+  all_goals try (exact partition_part a.locations.val hwf.locs 0 a.locations.length a.locations.val (by simp) _)
+  all_goals try step*
+  all_goals try (intro x _; rfl)
+  all_goals try (exact partition_part a.locations.val hwf.locs 0 a.locations.length a.locations.val (by simp) _)
+  all_goals try step*
+  all_goals try (rw [takeWhile_len_splitN_full a.locations.val hwf.locs] at lo_post)
+  all_goals try (rw [takeWhile_len_splitN_full a.locations.val hwf.locs] at hi_post)
+  all_goals try (rw [lo_post, hi_post]; exact splitN_mono a.locations.val hwf.locs 0 a.locations.length _ _ (Nat.zero_le _) (le_refl _) (by rw [end_post, i2_post]; omega))
   -- The list is the one the proof folds.
   all_goals first
     | (exfalso; rw [‹o = none›, hla] at o_post; cases o_post; done)
@@ -244,7 +266,7 @@ theorem single_of_multi.spec (location n : Std.U64) (iv : Std.Usize) (a : multi.
   -- The proof selects the location in the peak, and rebuilds the peak to its listed digest.
   all_goals
     have ha_len : a.locations.len.val = a.locations.length := rfl
-    rw [ha_len] at lo_post hi_post
+    rw [show a.locations.val.length = a.locations.length from rfl] at lo_post hi_post
     have hend : «end».val = pk.val[kk].start.val + 2 ^ pk.val[kk].height.val := by
       rw [end_post, i2_post]
     have shA : SelectsAt a location.val lo.val hi.val ka := by
@@ -300,6 +322,7 @@ theorem single_of_multi.spec (location n : Std.U64) (iv : Std.Usize) (a : multi.
               list.val.length := by rw [← eτ]; simpa using ‹¬tail < list.len›)
       simp only [hc0, htr, ↓reduceIte, ↓reduceDIte, List.append_assoc, List.nil_append,
         List.append_nil]
+
 
 set_option maxHeartbeats 4000000 in
 include law ae in

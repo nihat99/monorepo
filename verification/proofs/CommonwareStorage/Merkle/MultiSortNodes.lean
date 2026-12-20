@@ -89,14 +89,18 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
     exact he
   have hdrop : nodes.val.drop i.val = (position, digest) :: nodes.val.drop (i.val + 1) := by
     rw [List.drop_eq_getElem_cons hiN, ← p_post]
-  step*
+  step with core.slice.Slice.partition_point.spec_le_length
+    (formal.environment.model.sort_nodes.closure.Insts.CoreOpsFunctionFnMutTupleShared0U64Bool C)
+    _ _ (by
+      intro p x _
+      simp [formal.environment.model.sort_nodes.closure.Insts.CoreOpsFunctionFnMutTupleShared0U64Bool.call_mut]) as ⟨«at», at_post⟩
   by_cases h1 : «at» ≥ out_positions.len
   · rw [if_pos h1]
     step*
     all_goals have hxp : _ = out_positions.val ++ [position] := ‹_›
     · rw [vec_length, vec_length, hxp, x_post]
       simp [hl]
-    · rw [vec_length, hxp, i4_post]
+    · rw [vec_length, hxp, i3_post]
       simp only [List.length_append, List.length_singleton, Slice.length]
       omega
     · refine ⟨r_post, ?_, ?_, ?_⟩
@@ -110,10 +114,10 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
           rw [hxp, x_post]
           exact mem_zip_push _ _ _ _ hl e (Or.inl h)
         · apply r_post2
-          rw [i4_post]
+          rw [i3_post]
           exact h
       · refine r_post3.trans ?_
-        rw [hxp, x_post, zip_push_eq _ _ _ _ hl, i4_post, hdrop]
+        rw [hxp, x_post, zip_push_eq _ _ _ _ hl, i3_post, hdrop]
         simp
   · rw [if_neg h1]
     have h2 : ¬ «at» ≥ out_digests.len := by
@@ -128,7 +132,7 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
     all_goals have hxp : _ = out_positions.val.insertIdx «at».val position := ‹_›
     · rw [vec_length, vec_length, hxp, x_post, List.length_insertIdx_of_le_length (by omega),
         List.length_insertIdx_of_le_length (by omega), hl]
-    · rw [vec_length, hxp, i4_post, List.length_insertIdx_of_le_length (by omega)]
+    · rw [vec_length, hxp, i3_post, List.length_insertIdx_of_le_length (by omega)]
       simp only [Slice.length]
       omega
     · refine ⟨r_post, ?_, ?_, ?_⟩
@@ -142,10 +146,10 @@ theorem mem_zip_push {α β : Type _} (ps : List α) (ds : List β) (p : α) (d 
           rw [hxp, x_post]
           exact mem_zip_insert _ _ _ _ hl _ hk' e (Or.inl h)
         · apply r_post2
-          rw [i4_post]
+          rw [i3_post]
           exact h
       · refine r_post3.trans ?_
-        rw [hxp, x_post, zip_insertIdx_eq _ _ _ _ hl _ hk', i4_post, hdrop]
+        rw [hxp, x_post, zip_insertIdx_eq _ _ _ _ hl _ hk', i3_post, hdrop]
         refine ((List.perm_insertIdx _ _ (by simp [List.length_zip]; omega)).append_right _).trans ?_
         exact List.perm_middle.symm
 termination_by nodes.length - i.val

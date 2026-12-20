@@ -1,12 +1,5 @@
 //! The geometry and hashing that range and multi-proof verification share: [`Nodes`], [`Peak`],
-//! the reasons a proof is rejected ([`Error`]), and the bagging of the peak list
-//! ([`fold_peaks`]). Like `range.rs` and `multi.rs`, the file depends on nothing else in the
-//! crate, so that `verification/merkle` can extract it to Lean with Aeneas. It uses plain
-//! integers, explicit matches instead of `?`, and no iterator adapters, which Aeneas translates
-//! without hand-written models.
-
-// Explicit matches keep the code in the subset Aeneas translates.
-#![allow(clippy::question_mark)]
+//! and the bagging of the peak list ([`fold_peaks`]).
 
 use alloc::vec::Vec;
 
@@ -50,23 +43,6 @@ pub(crate) struct Peak {
     pub(crate) height: u32,
     /// Location of the peak's first leaf.
     pub(crate) start: u64,
-}
-
-/// Why a single-element opening of a peak was rejected.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Error {
-    /// The location is not one of the peak's leaves.
-    Outside,
-    /// The opening has fewer sibling digests than the path needs.
-    MissingDigests,
-    /// The opening has more sibling digests than the path needs.
-    ExtraDigests,
-    /// The structure has no layout for the proof.
-    InvalidSize,
-    /// The peak list is too short to fold.
-    InvalidProof,
-    /// A range proof has fewer elements than its range.
-    MissingElements,
 }
 
 /// Folds `peaks[i..end]` into `acc`, oldest first, or `None` if `peaks` ends before `end`.
@@ -115,10 +91,7 @@ pub(crate) fn fold_peaks<N: Nodes>(
     if !nodes.backward() {
         return fold_from(nodes, peaks[0], peaks, 1, peaks.len());
     }
-    let acc = match fold_from(nodes, peaks[0], peaks, 1, prefix) {
-        Some(acc) => acc,
-        None => return None,
-    };
+    let acc = fold_from(nodes, peaks[0], peaks, 1, prefix)?;
     if prefix >= peaks.len() {
         return Some(acc);
     }

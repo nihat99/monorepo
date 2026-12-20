@@ -139,7 +139,7 @@ termination_by n
 decreasing_by all_goals omega
 
 /-- The digest and cursor of a result of `rebuild`, or `none` for an error. -/
-def okOf : core.result.Result (D × Std.Usize) element.Error → Option (D × Nat)
+def okOf : core.result.Result (D × Std.Usize) merkle.proof.ReconstructionError → Option (D × Nat)
   | .Ok (d, c) => some (d, c.val)
   | .Err _ => none
 
@@ -158,6 +158,31 @@ theorem outside_eq (first s e : Std.U64) (height : Std.U32) (h : height.val < 64
   · step*
   · simp only [WP.spec_ok]; symm; rw [decide_eq_false_iff_not]; scalar_tac
 
+/-- The `?` on a `Result` that continued: the result was an `Ok`. -/
+theorem try_cont {α ε : Type _} (r : core.result.Result α ε)
+    (cf : core.ops.control_flow.ControlFlow (core.result.Result Never ε) α) (v : α)
+    (post : match r with
+      | .Ok v => cf = core.ops.control_flow.ControlFlow.Continue v
+      | .Err e => cf = core.ops.control_flow.ControlFlow.Break (core.result.Result.Err e))
+    (h : cf = core.ops.control_flow.ControlFlow.Continue v) : r = .Ok v := by
+  cases r <;> simp_all
+
+/-- The `?` on a `Result` that broke out: the result was an `Err`. -/
+theorem try_break {α ε : Type _} (r : core.result.Result α ε)
+    (cf : core.ops.control_flow.ControlFlow (core.result.Result Never ε) α)
+    (res : core.result.Result Never ε)
+    (post : match r with
+      | .Ok v => cf = core.ops.control_flow.ControlFlow.Continue v
+      | .Err e => cf = core.ops.control_flow.ControlFlow.Break (core.result.Result.Err e))
+    (h : cf = core.ops.control_flow.ControlFlow.Break res) : ∃ e, r = .Err e := by
+  cases r <;> simp_all
+
+omit law ae in
+/-- `Option::ok_or` gives an `Ok` of exactly the payload of a `Some`. -/
+@[step] theorem ok_or.spec {T ε : Type _} (x : Option T) (e : ε) :
+    core.option.Option.ok_or x e ⦃ r => (∀ v, r = .Ok v ↔ x = some v) ∧ (x = none → r = .Err e) ⦄ := by
+  cases x <;> simp [core.option.Option.ok_or]
+
 set_option maxHeartbeats 4000000 in
 include law ae in
 /-- `rebuild` computes `rebuildN` and, without collection, leaves `collected` alone. -/
@@ -175,9 +200,13 @@ include law ae in
   all_goals first
     | ((try simp only [u64_max_val, u64_rmax] at *); scalar_tac; done)
     | skip
-  all_goals try rcases result with ⟨l, c1⟩
+  all_goals try (have key := try_break r cf _ cf_post ‹_›; obtain ⟨e', hr⟩ := key; subst hr; subst_vars)
+  all_goals try (have key := try_cont r cf _ cf_post ‹_›; subst key)
+  all_goals try rcases val with ⟨l, c1⟩
   all_goals try step*
-  all_goals try rcases result1 with ⟨r, c2⟩
+  all_goals try (have key := try_break r1 cf1 _ cf1_post ‹_›; obtain ⟨e', hr⟩ := key; subst hr; subst_vars)
+  all_goals try (have key := try_cont r1 cf1 _ cf1_post ‹_›; subst key)
+  all_goals try rcases val1 with ⟨r, c2⟩
   all_goals try simp only at *
   all_goals try step*
   all_goals first
@@ -272,7 +301,7 @@ theorem rebuildPeaksN_length (s e : Nat) (els : List E) (sibs : List D)
 
 /-- The sibling index and appended digests of a result of `rebuild_peaks`, or `none` for an
 error. -/
-def cursorOf : core.result.Result Std.Usize element.Error → Option Nat
+def cursorOf : core.result.Result Std.Usize merkle.proof.ReconstructionError → Option Nat
   | .Ok c => some c.val
   | .Err _ => none
 
@@ -294,8 +323,10 @@ include law ae in
   step*
   · exact ⟨[], by rw [rebuildPeaksN, dif_pos (Or.inl (by scalar_tac))], by simp⟩
   · exact ⟨[], by rw [rebuildPeaksN, dif_pos (Or.inr (by scalar_tac))], by simp⟩
-  · rcases result with ⟨d, c1⟩
-    simp only [okOf, ‹r = core.result.Result.Ok (d, c1)›] at r_post
+  · have key := try_cont r cf _ cf_post ‹_›
+    subst key
+    rcases val with ⟨d, c1⟩
+    simp only [okOf] at r_post
     have hk : k.val < peaks.val.length := by scalar_tac
     have hp : peaks.val[k.val] = peak := by rw [peak_post]
     have hd := r_post
@@ -315,6 +346,7 @@ include law ae in
       rw [rebuildPeaksN, dif_neg (by scalar_tac)]
       simp only [hp, ← hd]
       rw [show k.val + 1 = i1.val by scalar_tac]
+      try rfl
     rw [hstep]
     cases h : r.1 with
     | Ok c =>
@@ -325,12 +357,15 @@ include law ae in
     | Err e =>
       simp only [h] at hrec ⊢
       rw [hrec]
-  · refine ⟨by simp_all, ?_⟩
+  · have key := try_break r cf _ cf_post ‹_›
+    obtain ⟨e', hr⟩ := key
+    subst hr
+    subst_vars
+    refine ⟨by simp_all, ?_⟩
     have hk : k.val < peaks.val.length := by scalar_tac
-    have hp : peaks.val[k.val] = peak := by rw [peak_post]
     rw [rebuildPeaksN, dif_neg (by scalar_tac)]
-    simp only [okOf, ‹r = core.result.Result.Err error›] at r_post
-    simp only [hp, ← r_post]
+    simp only [okOf] at r_post
+    simp only [← r_post]
 termination_by peaks.length - k.val
 decreasing_by all_goals scalar_decr_tac
 
@@ -569,15 +604,16 @@ include law ae in
       r.2 = collected ∧ ∀ L, r.1 = .Ok L → Listing law ae n i s count els digests L ⦄ := by
   unfold range.range_list
   step*
-  all_goals try (have hlay := o1_post _ (by assumption))
+  all_goals try (have hlay := o1_post _ ((r1_post _).mp (try_cont r1 cf1 _ cf1_post ‹_›)))
   all_goals try (obtain ⟨hl1, hl2, hl3, hl4, hl5, hl6, hl7, hl8, hl9⟩ := hlay)
   all_goals try (split <;> step*)
   all_goals try (split <;> step*)
   all_goals try (split <;> step*)
   all_goals try (split <;> step*)
   all_goals try (split <;> step*)
-  all_goals try simp only [‹r = core.result.Result.Ok _›] at r_post
-  all_goals try (obtain ⟨ds, hds, hds1⟩ := r_post)
+  all_goals try (have key := try_cont r3 cf3 _ cf3_post ‹_›; subst key)
+  all_goals try (simp only at r3_post)
+  all_goals try (obtain ⟨ds, hds, hds1⟩ := r3_post)
   all_goals try (have hdsl := rebuildPeaksN_length law ae _ _ _ _ _ _ _ _ _ _ _ rfl hds)
   all_goals try (have hlist := congrArg List.length ‹list.val = _›)
   all_goals try (have hlist1 := congrArg List.length ‹list1.val = _›)
@@ -588,7 +624,7 @@ include law ae in
   all_goals try simp at hlist
   all_goals try simp at hlist1
   all_goals try simp at hlist2
-  all_goals try (have h64 : peaks.val.length ≤ 64 := (by scalar_tac))
+  all_goals try (have h64 : val.val.length ≤ 64 := (by scalar_tac))
   all_goals first
     | ((try simp only [usize_max_val, u64_max_val, u64_rmax] at *); scalar_tac; done)
     | (cases b1 <;> simp only [↓reduceIte, Bool.false_eq_true] at hl8 hl9 <;>
@@ -600,11 +636,12 @@ include law ae in
     subst hL
     have hv := b_post.mp ‹_›
     have hel := cast_len_u64 els
-    have hres : result.val = s3.val.length := by
-      have := ‹¬(result != s3.len) = true›; simp only [bne_iff_ne, ne_eq, not_not] at this
+    have hres : val3.val = s3.val.length := by
+      have := ‹¬(val3 != s3.len) = true›; simp only [bne_iff_ne, ne_eq, not_not] at this
       rw [this]; simp
     simp only [b1_post] at hl8 hl9
-    refine ⟨peaks, layout.last.val, ds, by rw [← o_post]; assumption, h64, by simpa using hv,
+    refine ⟨val, val1.last.val, ds,
+      by rw [← o_post]; exact (r_post _).mp (try_cont r cf _ cf_post ‹_›), h64, by simpa using hv,
       by scalar_tac, by scalar_tac, by scalar_tac, hl3, hl1, hl2, hl4, hl5,
       fun j h a b => by have := hl6 j h a b; scalar_tac,
       fun h => by have := hl7 h; scalar_tac, hl8,

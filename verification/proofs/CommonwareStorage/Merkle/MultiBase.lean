@@ -27,7 +27,40 @@ variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Sli
 
 /-! ## Binary searches -/
 
-/-- `split` as a pure function. -/
+/-- The `?` on an `Option` that continued: the option was a `Some`. -/
+theorem opt_cont {α : Type _} (o : Option α)
+    (cf : core.ops.control_flow.ControlFlow (Option Never) α) (v : α)
+    (post : match o with
+      | some v => cf = core.ops.control_flow.ControlFlow.Continue v
+      | none => cf = core.ops.control_flow.ControlFlow.Break none)
+    (h : cf = core.ops.control_flow.ControlFlow.Continue v) : o = some v := by
+  cases o <;> simp_all
+
+/-- The `?` on an `Option` that broke out: the option was `None`. -/
+theorem opt_break {α : Type _} (o : Option α)
+    (cf : core.ops.control_flow.ControlFlow (Option Never) α)
+    (res : Option Never)
+    (post : match o with
+      | some v => cf = core.ops.control_flow.ControlFlow.Continue v
+      | none => cf = core.ops.control_flow.ControlFlow.Break none)
+    (h : cf = core.ops.control_flow.ControlFlow.Break res) : o = none := by
+  cases o <;> simp_all
+
+
+
+/-- Two byte slices differ, as `<[u8] as PartialEq>::ne` decides. -/
+@[step] theorem shared_ne_slice_spec (a b : Slice Std.U8) :
+    core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) a b
+      ⦃ r => r = decide (a ≠ b) ⦄ := by
+  simp only [core.cmp.impls.PartialEqShared.ne, Slice.Insts.CoreCmpPartialEqSlice,
+    core.cmp.PartialEq.ne.trait_default]
+  have := core.cmp.PartialEq.ne.default.spec (core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8)
+    a b (by rw [LawfulCheck.slice_eq_u8_ok]; simp)
+  apply WP.spec_mono this
+  intro r hr
+  by_cases h : a = b <;> simp_all
+
+/-- `slice::partition_point` of a bound on the locations `lo..hi`, as a pure function. -/
 def splitN (l : List Std.U64) (lo hi bound : Nat) : Nat :=
   if h : lo < hi ∧ hi ≤ l.length then
     if (l[lo + (hi - lo) / 2]'(by omega)).val < bound then splitN l (lo + (hi - lo) / 2 + 1) hi bound
@@ -36,23 +69,7 @@ def splitN (l : List Std.U64) (lo hi bound : Nat) : Nat :=
 termination_by hi - lo
 decreasing_by all_goals omega
 
-@[step] theorem split.spec (l : Slice Std.U64) (lo hi : Std.Usize) (bound : Std.U64) :
-    multi.split l lo hi bound ⦃ r => r.val = splitN l.val lo.val hi.val bound.val ⦄ := by
-  unfold multi.split
-  step*
-  · rw [splitN, dif_neg (by intro ⟨a, b⟩; scalar_tac)]
-  · rw [splitN, dif_neg (by intro ⟨a, b⟩; scalar_tac)]
-  all_goals
-    have hm : mid.val = lo.val + (hi.val - lo.val) / 2 := by scalar_tac
-    have e : ∀ h, l.val[lo.val + (hi.val - lo.val) / 2]'h = i3 := by
-      intro h; rw [i3_post]; simp only [hm]
-    rw [splitN, dif_pos ⟨by scalar_tac, by scalar_tac⟩]
-  · rw [e, if_pos (by scalar_tac), r_post, i4_post, hm]
-  · rw [e, if_neg (by scalar_tac), r_post, hm]
-termination_by hi.val - lo.val
-decreasing_by all_goals scalar_decr_tac
-
-/-- `find` as a pure function. -/
+/-- `slice::binary_search` of a value in the values `lo..hi`, as a pure function. -/
 def findN (l : List Std.U64) (v lo hi : Nat) : Option Nat :=
   if h : lo < hi ∧ hi ≤ l.length then
     if (l[lo + (hi - lo) / 2]'(by omega)).val = v then some (lo + (hi - lo) / 2)
@@ -61,23 +78,6 @@ def findN (l : List Std.U64) (v lo hi : Nat) : Option Nat :=
   else none
 termination_by hi - lo
 decreasing_by all_goals omega
-
-@[step] theorem find.spec (l : Slice Std.U64) (v : Std.U64) (lo hi : Std.Usize) :
-    multi.find l v lo hi ⦃ r => r.map UScalar.val = findN l.val v.val lo.val hi.val ⦄ := by
-  unfold multi.find
-  step*
-  · rw [findN, dif_neg (by intro ⟨a, b⟩; scalar_tac)]; rfl
-  · rw [findN, dif_neg (by intro ⟨a, b⟩; scalar_tac)]; rfl
-  all_goals
-    have hm : mid.val = lo.val + (hi.val - lo.val) / 2 := by scalar_tac
-    have e : ∀ h, l.val[lo.val + (hi.val - lo.val) / 2]'h = i3 := by
-      intro h; rw [i3_post]; simp only [hm]
-    rw [findN, dif_pos ⟨by scalar_tac, by scalar_tac⟩, e]
-  · rw [if_pos (by scalar_tac)]; simp [hm]
-  · rw [if_neg (by scalar_tac), if_pos (by scalar_tac), r_post, i4_post, hm]
-  · rw [if_neg (by scalar_tac), if_neg (by scalar_tac), r_post, hm]
-termination_by hi.val - lo.val
-decreasing_by all_goals scalar_decr_tac
 
 /-- The entries from `i` on are strictly ascending. -/
 def AscFrom (l : List Std.U64) (i : Nat) : Prop :=
@@ -111,88 +111,23 @@ def AscFrom (l : List Std.U64) (i : Nat) : Prop :=
 termination_by l.length - i.val
 decreasing_by all_goals scalar_decr_tac
 
-/-- `bytes_equal` from index `i` decides equality of the tails. -/
-theorem bytes_equal.spec (a b : Slice Std.U8) (i : Std.Usize) (len : a.length = b.length) :
-    multi.bytes_equal a b i ⦃ r => (r = true ↔ a.val.drop i.val = b.val.drop i.val) ⦄ := by
-  unfold multi.bytes_equal
-  step*
-  · have h1 : a.val.length ≤ i.val := by scalar_tac
-    have h2 : b.val.length ≤ i.val := by scalar_tac
-    rw [List.drop_of_length_le h1, List.drop_of_length_le h2]
-    exact ⟨fun _ => rfl, fun _ => trivial⟩
-  · have lt : i.val < a.val.length := by scalar_tac
-    have ltb : i.val < b.val.length := by scalar_tac
-    constructor
-    · intro h; cases h
-    · intro H
-      rw [List.drop_eq_getElem_cons lt, List.drop_eq_getElem_cons ltb] at H
-      have : a.val[i.val] = b.val[i.val] := (List.cons.inj H).1
-      have : i2 = i3 := by rw [i2_post, i3_post]; exact this
-      subst this
-      simp at *
-  · have lt : i.val < a.val.length := by scalar_tac
-    have ltb : i.val < b.val.length := by scalar_tac
-    have same : i2 = i3 := UScalar.eq_of_val_eq (by simpa using ‹¬(i2 != i3) = true›)
-    have ea := List.drop_eq_getElem_cons lt
-    have eb := List.drop_eq_getElem_cons ltb
-    rw [i4_post] at r_post
-    have : a.val[i.val] = b.val[i.val] := by rw [← i2_post, ← i3_post, same]
-    rw [r_post]
-    simp only [ea, eb, this, List.cons.injEq, true_and]
-termination_by a.length - i.val
-decreasing_by scalar_decr_tac
-
 /-! ## Comparing digests and looking them up -/
 
 variable (law : Lawful H A nodes)
 
-include law in
-@[step] theorem digests_equal.spec (a b : D) :
-    multi.digests_equal A a b ⦃ r => r = decide (viewF law a = viewF law b) ⦄ := by
-  unfold multi.digests_equal
-  rw [view_eq law a, view_eq law b]
-  simp only [bind_ok]
-  split
-  · rename_i hl
-    have hl' : (viewF law a).length = (viewF law b).length := by
-      have := congrArg UScalar.val hl; simpa using this
-    obtain ⟨r, hr, hp⟩ := spec_exists (bytes_equal.spec (viewF law a) (viewF law b) 0#usize hl')
-    rw [hr]
-    have hp : r = true ↔ (viewF law a).val = (viewF law b).val := by simpa using hp
-    by_cases hab : viewF law a = viewF law b
-    · have : r = true := hp.mpr (by rw [hab])
-      simp [this, hab]
-    · have : r = false := by
-        cases r
-        · rfl
-        · exfalso; apply hab; exact Slice.ext _ _ (hp.mp rfl)
-      simp [this, hab]
-  · rename_i hl
-    have : viewF law a ≠ viewF law b := by
-      intro h; apply hl; rw [h]
-    simp [this]
+omit law in
+/-- The bytes that `as_ref` gives for a digest are its view. -/
+theorem elemF_view (law : Lawful H A nodes) (ae : ∀ e, ∃ s, A.as_ref e = ok s) (d : D) :
+    elemF ae d = viewF law d := by
+  have h1 : A.as_ref d = ok (elemF ae d) := Classical.choose_spec (ae d)
+  rw [view_eq law d] at h1
+  simp only [Std.Result.ok.injEq] at h1
+  exact h1.symm
 
 /-- `witness` as a pure function. -/
 def witnessN (inputs : multi.Multi E D) (p : Nat) : Option D :=
   match findN inputs.positions.val p 0 inputs.positions.length with
   | some i => if h : i < inputs.digests.length then some (inputs.digests.val[i]'h) else none
   | none => none
-
-@[step] theorem witness.spec (C : core.marker.Copy D) (inputs : multi.Multi E D) (p : Std.U64) :
-    multi.witness C inputs p ⦃ o => o = witnessN inputs p.val ⦄ := by
-  unfold multi.witness
-  step*
-  all_goals
-    have hlen : (inputs.positions.len).val = inputs.positions.length := by scalar_tac
-    rw [hlen] at o_post
-    unfold witnessN
-    rw [← o_post]
-  · subst ‹o = none›; simp
-  · subst ‹o = some index1›
-    have : index1.val < inputs.digests.length := by scalar_tac
-    simp only [Option.map_some, this, dif_pos, t_post]
-  · subst ‹o = some index1›
-    have : ¬index1.val < inputs.digests.length := by scalar_tac
-    simp [this]
 
 end commonware_storage.merkle.formal

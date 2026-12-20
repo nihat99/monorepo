@@ -386,10 +386,8 @@ theorem verify_range_inclusion.spec (ret : Returns FI HI) {AE : core.convert.AsR
           subst hxu
           cases xr with
           | Err e =>
-            cases e <;> simp [core.result.Result.map_err,
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-              P.Insts.CoreOpsFunctionFnOnceTupleErrorReconstructionError.call_once,
-              merkle.proof.element_error]
+            simp [core.result.Result.map_err,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
           | Ok t =>
             obtain ⟨b, hb⟩ := ret.eq root t
             simp [core.result.Result.map_err, hb]

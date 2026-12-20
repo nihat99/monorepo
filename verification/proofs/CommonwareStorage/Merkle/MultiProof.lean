@@ -69,6 +69,7 @@ theorem honest_digests.spec (C : core.marker.Copy D)
     (selected : Slice (merkle.position.Position F)) (positions : Slice Std.U64)
     (digests : Slice D) (i : Std.Usize) (out : alloc.vec.Vec D)
     (room : out.length + (selected.length - i.val) ≤ Std.Usize.max)
+    (hs : Sorted positions.val)
     (hall : ∀ q ∈ selected.val, ∃ d, lookupN positions digests q.1.val = some d) :
     formal.environment.model.honest_digests FI C selected positions digests i out ⦃ b out' =>
       b = true ∧ out'.val = out.val ++
@@ -80,10 +81,12 @@ theorem honest_digests.spec (C : core.marker.Copy D)
   · have hi : i.val < selected.val.length := by scalar_tac
     step as ⟨ p, hp ⟩
     step as ⟨ i2, hi2 ⟩
+    step with bsearch.spec positions hs i2 as ⟨ r, hr ⟩
     step as ⟨ o, ho ⟩
     obtain ⟨d, hd⟩ := hall p (by rw [hp]; exact List.getElem_mem _)
     have hf : findN positions.val p.1.val 0 positions.length = o.map UScalar.val := by
-      rw [← hi2, show positions.length = positions.len.val by scalar_tac]; exact ho.symm
+      rw [← hi2]
+      cases r <;> simp_all
     cases o with
     | none => simp [lookupN, hf] at hd
     | some index =>
@@ -102,7 +105,7 @@ theorem honest_digests.spec (C : core.marker.Copy D)
             have := congrArg List.length hout1
             simp only [List.length_append, List.length_singleton] at this
             simp only [alloc.vec.Vec.length, Slice.length] at *
-            omega) hall as ⟨ b, out', hb, hout' ⟩
+            omega) hs hall as ⟨ b, out', hb, hout' ⟩
         refine ⟨hb, ?_⟩
         have hl : lookupN positions digests p.1.val = some t := by
           rw [hlk]; simp [hlt, ht]
@@ -119,6 +122,7 @@ theorem honest_multi_proof.spec (DI : commonware_cryptography.Digest D) (leaves 
     (positions : Slice Std.U64) (digests : Slice D) (S : Slice (merkle.location.Location F))
     (hS : S.val = chosen.val.map Prod.fst) (ps : alloc.vec.Vec (merkle.position.Position F))
     (hps : merkle.proof.multi_proof_positions FI (leaves, ()) S = ok (.Ok ps))
+    (hs : Sorted positions.val)
     (hall : ∀ q ∈ ps.val, ∃ d, lookupN positions digests q.1.val = some d) :
     formal.environment.model.honest_multi_proof FI DI leaves inactive chosen positions digests
       ⦃ o => ∃ ds : alloc.vec.Vec D,
@@ -131,7 +135,7 @@ theorem honest_multi_proof.spec (DI : commonware_cryptography.Digest D) (leaves 
     Slice.ext _ _ (by rw [deref_val, hlocs, hS]; simp [alloc.vec.Vec.new])
   simp only [location_new_eq, hd, hps, Std.bind_ok]
   step with honest_digests.spec DI.coremarkerCopyInst ps.deref positions digests 0#usize
-    (alloc.vec.Vec.new _) (by simp [alloc.vec.Vec.length])
+    (alloc.vec.Vec.new _) (by simp [alloc.vec.Vec.length]) hs
     (by rw [deref_val]; exact hall) as ⟨ b, ds, hb, hds ⟩
   rw [hb]
   simp only [ite_true, Std.WP.spec_ok]

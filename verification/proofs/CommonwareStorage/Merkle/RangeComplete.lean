@@ -108,14 +108,30 @@ theorem try_from_le (l : merkle.location.Location F) (size : merkle.position.Pos
   simp [this] at h
 
 /-- `honest_node` reads the digest at a position as a multi-proof's `witness` does. -/
-theorem honest_node_eq (C : core.marker.Copy D) (ps : Slice Std.U64) (ds : Slice D) (p : Std.U64) :
+theorem honest_node_eq (C : core.marker.Copy D) (ps : Slice Std.U64) (ds : Slice D) (p : Std.U64)
+    (hs : Sorted ps.val) :
     environment.model.honest_node C ps ds p =
       ok (witnessN ({ locations := ps, elements := ps, positions := ps, digests := ds } :
         multi.Multi Std.U64 D) p.val) := by
-  obtain ⟨o, ho, hp⟩ := spec_exists (witness.spec C
-    ({ locations := ps, elements := ps, positions := ps, digests := ds } : multi.Multi Std.U64 D) p)
-  rw [← hp, ← ho]
-  rfl
+  unfold environment.model.honest_node witnessN
+  obtain ⟨r, hr, hp⟩ := spec_exists (bsearch.spec ps hs p)
+  rw [hr]
+  simp only [Std.bind_ok]
+  rcases r with i | i
+  · simp only [core.result.Result.ok, Std.bind_ok, bind_tc_ok] at hp ⊢
+    simp only [hp]
+    split
+    · rename_i hlt
+      have h2 : ¬ i ≥ ds.len := by scalar_tac
+      simp [h2]
+      apply LawfulCheck.ok_of_spec
+      step*
+    · rename_i hlt
+      have h2 : i ≥ ds.len := by scalar_tac
+      simp [h2]
+      scalar_tac
+  · simp only [core.result.Result.ok, Std.bind_ok, bind_tc_ok] at hp ⊢
+    simp only [hp]
 
 /-- The nodes of a peak are among the nodes of the peaks. -/
 theorem entries_mem {N : Type _} {H' : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
@@ -215,6 +231,7 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
         (sorted_positions.val.zip sorted_digests.val) :=
       ⟨by rw [List.map_fst_zip (le_of_eq hlenS), deref_val],
         by rw [List.map_snd_zip (le_of_eq hlenS.symm), deref_val], hasc⟩
+    have hsrt : Sorted sorted_positions.deref.val := sorted_of_asc _ hasc
     have hent : ∀ e ∈ peakEntriesN law (elemOf ae elements.val) peaks.val,
         e ∈ sorted_positions.val.zip sorted_digests.val := by
       intro e he
@@ -228,9 +245,9 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
       simp only [claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption,
         claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption.call,
         surface.position_deref.spec, merkle.position.Position.Insts.CoreOpsDerefDerefU64.deref,
-        Std.bind_ok, honest_node_eq]
+        Std.bind_ok, honest_node_eq _ _ _ _ hsrt]
       simp
-      exact witnessN_entry _ _ hlists p d (hent _ hm)
+      rw [honest_node_eq _ _ _ _ hsrt, witnessN_entry _ _ hlists p d (hent _ hm)]
     have hI : inactive.val ≤ peaks.length := by
       simp only [honestRootN, Option.map_eq_some_iff] at hroot
       obtain ⟨f, hf, -⟩ := hroot

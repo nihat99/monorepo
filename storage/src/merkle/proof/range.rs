@@ -1,21 +1,17 @@
 //! Reconstruction of the root from a range of consecutive elements, the sibling digests of their
 //! paths and the digests of the other peaks.
 //!
-//! Range verification runs this, for single elements too. It lays out the proof's digests from the structure's peaks as
-//! `Blueprint` does, rebuilds every peak that overlaps the range, and folds and commits the peak
-//! list with [`fold_peaks`] and `commit` as `Hasher::root_with_folded_peaks` does. Like
-//! `element.rs`, the file depends on nothing else in the crate, so that `verification/merkle`
-//! can compile it unchanged and extract it to Lean with Aeneas.
+//! Range verification runs this, for single elements too. It lays out the proof's digests from the
+//! structure's peaks as `Blueprint` does, rebuilds every peak that overlaps the range, and folds
+//! and commits the peak list with [`fold_peaks`] and `commit` as `Hasher::root_with_folded_peaks`
+//! does.
 
-// Explicit matches and plain functions keep the code in the subset Aeneas translates.
-#![allow(
-    clippy::missing_const_for_fn,
-    clippy::option_if_let_else,
-    clippy::question_mark,
-    clippy::implicit_saturating_sub
-)]
+#![allow(clippy::missing_const_for_fn, clippy::implicit_saturating_sub)]
 
-use super::element::{Error, Nodes, Peak, fold_peaks};
+use super::{
+    ReconstructionError,
+    element::{Nodes, Peak, fold_peaks},
+};
 use alloc::vec::Vec;
 
 /// Where the digests of a range proof go, given the structure's peaks.
@@ -150,10 +146,7 @@ pub(crate) fn total_siblings(
         return Some(0);
     }
     let count = sibling_count(peaks[k].height, peaks[k].start, start, end);
-    let rest = match total_siblings(peaks, k + 1, last, start, end) {
-        Some(rest) => rest,
-        None => return None,
-    };
+    let rest = total_siblings(peaks, k + 1, last, start, end)?;
     if count > usize::MAX - rest {
         return None;
     }
@@ -187,15 +180,15 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
     cursor: usize,
     collect: bool,
     collected: &mut Vec<(u64, N::Digest)>,
-) -> Result<(N::Digest, usize), Error> {
+) -> Result<(N::Digest, usize), ReconstructionError> {
     if height >= 64 {
-        return Err(Error::InvalidSize);
+        return Err(ReconstructionError::InvalidSize);
     }
     let outside =
         first >= inputs.end || (first < inputs.start && inputs.start - first >= 1u64 << height);
     if outside {
         if cursor >= inputs.siblings.len() {
-            return Err(Error::MissingDigests);
+            return Err(ReconstructionError::MissingDigests);
         }
         return Ok((inputs.siblings[cursor], cursor + 1));
     }
@@ -203,7 +196,7 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
         // A leaf inside the range: its location is at least `start`.
         let index = first - inputs.start;
         if index >= inputs.elements.len() as u64 {
-            return Err(Error::MissingElements);
+            return Err(ReconstructionError::MissingElements);
         }
         let digest = nodes.leaf_digest(position, inputs.elements[index as usize].as_ref());
         return Ok((digest, cursor));
@@ -212,9 +205,9 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
     let half = 1u64 << (height - 1);
     // Leaf locations past `u64::MAX` do not exist.
     if half > u64::MAX - first {
-        return Err(Error::InvalidSize);
+        return Err(ReconstructionError::InvalidSize);
     }
-    let (left_digest, cursor) = match rebuild(
+    let (left_digest, cursor) = rebuild(
         nodes,
         left,
         height - 1,
@@ -223,11 +216,8 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
         cursor,
         collect,
         collected,
-    ) {
-        Ok(result) => result,
-        Err(error) => return Err(error),
-    };
-    let (right_digest, cursor) = match rebuild(
+    )?;
+    let (right_digest, cursor) = rebuild(
         nodes,
         right,
         height - 1,
@@ -236,10 +226,7 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
         cursor,
         collect,
         collected,
-    ) {
-        Ok(result) => result,
-        Err(error) => return Err(error),
-    };
+    )?;
     if collect {
         collected.push((left, left_digest));
         collected.push((right, right_digest));
@@ -265,12 +252,12 @@ pub(crate) fn rebuild_peaks<N: Nodes, E: AsRef<[u8]>>(
     collect: bool,
     collected: &mut Vec<(u64, N::Digest)>,
     list: &mut Vec<N::Digest>,
-) -> Result<usize, Error> {
+) -> Result<usize, ReconstructionError> {
     if k >= last || k >= peaks.len() {
         return Ok(cursor);
     }
     let peak = &peaks[k];
-    let (digest, cursor) = match rebuild(
+    let (digest, cursor) = rebuild(
         nodes,
         peak.position,
         peak.height,
@@ -279,10 +266,7 @@ pub(crate) fn rebuild_peaks<N: Nodes, E: AsRef<[u8]>>(
         cursor,
         collect,
         collected,
-    ) {
-        Ok(result) => result,
-        Err(error) => return Err(error),
-    };
+    )?;
     if collect {
         collected.push((peak.position, digest));
     }
@@ -334,23 +318,20 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
     digests: &[N::Digest],
     collect: bool,
     collected: &mut Vec<(u64, N::Digest)>,
-) -> Result<Listed<N::Digest>, Error> {
+) -> Result<Listed<N::Digest>, ReconstructionError> {
     if count == 0 || start >= leaves || count > leaves - start {
-        return Err(Error::Outside);
+        return Err(ReconstructionError::InvalidProof);
     }
     let end = start + count;
-    let peaks = match nodes.peaks(leaves) {
-        Some(peaks) => peaks,
-        None => return Err(Error::InvalidSize),
-    };
+    let peaks = nodes
+        .peaks(leaves)
+        .ok_or(ReconstructionError::InvalidSize)?;
     // A family has at most 64 peaks (`MAX_PINNED_NODES`).
     if peaks.len() > 64 || !valid_peaks(&peaks, 0, 0, leaves) {
-        return Err(Error::InvalidSize);
+        return Err(ReconstructionError::InvalidSize);
     }
-    let layout = match range_layout(&peaks, inactive, nodes.backward(), start, end) {
-        Some(layout) => layout,
-        None => return Err(Error::InvalidSize),
-    };
+    let layout = range_layout(&peaks, inactive, nodes.backward(), start, end)
+        .ok_or(ReconstructionError::InvalidSize)?;
 
     // The digests: the leading accumulator, the other peaks before the range, the listed peaks
     // after it, the trailing accumulator, then the siblings.
@@ -359,15 +340,13 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
     let trailing = if layout.listed_after < after { 1 } else { 0 };
     let listed_before = layout.first - layout.folded;
     let head = leading + listed_before + layout.listed_after + trailing;
-    let siblings = match total_siblings(&peaks, layout.first, layout.last, start, end) {
-        Some(siblings) => siblings,
-        None => return Err(Error::MissingDigests),
-    };
+    let siblings = total_siblings(&peaks, layout.first, layout.last, start, end)
+        .ok_or(ReconstructionError::MissingDigests)?;
     if digests.len() < head || digests.len() - head < siblings {
-        return Err(Error::MissingDigests);
+        return Err(ReconstructionError::MissingDigests);
     }
     if digests.len() - head > siblings {
-        return Err(Error::ExtraDigests);
+        return Err(ReconstructionError::ExtraDigests);
     }
 
     let mut list = Vec::new();
@@ -385,7 +364,7 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
         elements,
         siblings: &digests[head..],
     };
-    let cursor = match rebuild_peaks(
+    let cursor = rebuild_peaks(
         nodes,
         &peaks,
         layout.first,
@@ -395,10 +374,7 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
         collect,
         collected,
         &mut list,
-    ) {
-        Ok(result) => result,
-        Err(error) => return Err(error),
-    };
+    )?;
     let mut j = 0;
     while j < layout.listed_after {
         let digest = digests[leading + listed_before + j];
@@ -412,10 +388,10 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
         list.push(digests[head - 1]);
     }
     if elements.len() as u64 > count {
-        return Err(Error::ExtraDigests);
+        return Err(ReconstructionError::ExtraDigests);
     }
     if cursor != inputs.siblings.len() {
-        return Err(Error::ExtraDigests);
+        return Err(ReconstructionError::ExtraDigests);
     }
     Ok(Listed {
         list,
@@ -442,15 +418,11 @@ pub(crate) fn range_root<N: Nodes, E: AsRef<[u8]>>(
     digests: &[N::Digest],
     collect: bool,
     collected: &mut Vec<(u64, N::Digest)>,
-) -> Result<N::Digest, Error> {
-    let listed = match range_list(
+) -> Result<N::Digest, ReconstructionError> {
+    let listed = range_list(
         nodes, leaves, inactive, start, count, elements, digests, collect, collected,
-    ) {
-        Ok(listed) => listed,
-        Err(error) => return Err(error),
-    };
-    match fold_peaks(nodes, listed.to_fold, &listed.list) {
-        None => Err(Error::InvalidProof),
-        Some(folded) => Ok(nodes.commit(leaves, inactive, &folded)),
-    }
+    )?;
+    let folded =
+        fold_peaks(nodes, listed.to_fold, &listed.list).ok_or(ReconstructionError::InvalidProof)?;
+    Ok(nodes.commit(leaves, inactive, &folded))
 }

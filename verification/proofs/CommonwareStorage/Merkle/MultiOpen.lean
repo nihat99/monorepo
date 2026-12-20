@@ -195,7 +195,8 @@ include law ae in
 /-- `open_multi` computes `openMN` and appends its digests to `out`. -/
 theorem open_multi.spec (pos : Std.U64) (height : Std.U32) (first location : Std.U64)
     (inputs : multi.Multi E D) (lo hi : Std.Usize) (out : alloc.vec.Vec D)
-    (room : out.val.length + height.val < Usize.max) :
+    (room : out.val.length + height.val < Usize.max) (wf : WfInputs inputs)
+    (hhi : hi.val ≤ inputs.locations.length) (hle : lo.val ≤ hi.val) :
     open_multi H AE A nodes pos height first location inputs lo hi out ⦃ r =>
       (openMN law ae inputs location.val pos height.val first.val lo.val hi.val = none ∧
         r.1 = false) ∨
@@ -203,6 +204,16 @@ theorem open_multi.spec (pos : Std.U64) (height : Std.U32) (first location : Std
         r.1 = true ∧ r.2.val = out.val ++ l ∧ l.length = height.val ⦄ := by
   unfold open_multi
   step*
+  case p => exact fun x => decide (x < bound)
+  case hf =>
+    intro x _
+    rfl
+  case hpart =>
+    exact partition_part inputs.locations.val wf.locs lo.val hi.val s.val
+      (by rw [s_post]; rfl) bound
+  step*
+  all_goals try (split <;> step*)
+  all_goals try (split <;> step*)
   all_goals first
     | (subst ‹height = 0#u32›; simp [openMN]; done)
     | (obtain ⟨n, hn⟩ : ∃ n, height.val = n + 1 := ⟨height.val - 1, by scalar_tac⟩
@@ -235,9 +246,10 @@ theorem open_multi.spec (pos : Std.U64) (height : Std.U32) (first location : Std
        rw [if_pos hd])
     | (have hd : ¬location.val - first.val < 2 ^ i.val := by rw [← half_post]; scalar_tac
        rw [if_neg hd])
+  all_goals try (have hmid : splitN inputs.locations.val lo.val hi.val bound.val = mid.val := by rw [mid_post, partition_split_hi inputs.locations.val wf.locs lo.val hi.val (by scalar_tac) hhi s.val (by rw [s_post]; rfl) bound i2.val i2_post])
   all_goals simp only [← half_post]
-  all_goals simp only [← i2_post]
-  all_goals simp only [← mid_post]
+  all_goals simp only [← bound_post]
+  all_goals try simp only [hmid]
   -- The path goes left.
   all_goals try (
     rcases b_post with ⟨ho, hb⟩ | ⟨l, ho, hb, ho1, hlen⟩
@@ -248,10 +260,10 @@ theorem open_multi.spec (pos : Std.U64) (height : Std.U32) (first location : Std
       simp only
       first
         | exact absurd hb ‹¬b = true›
-        | (have hch : childMN law ae inputs right i.val i2.val mid.val hi.val
+        | (have hch : childMN law ae inputs right i.val bound.val mid.val hi.val
                (decide (lo.val < mid.val)) = o := by rw [o_post]; rfl
            rw [hch, ‹o = none›]; simp; done)
-        | (have hch : childMN law ae inputs right i.val i2.val mid.val hi.val
+        | (have hch : childMN law ae inputs right i.val bound.val mid.val hi.val
                (decide (lo.val < mid.val)) = o := by rw [o_post]; rfl
            rw [hch, ‹o = some digest›]; simp [out2_post, ho1, hlen]; done))
   -- The path goes right.
