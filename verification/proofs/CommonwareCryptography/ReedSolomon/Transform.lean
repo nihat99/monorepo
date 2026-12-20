@@ -244,11 +244,11 @@ theorem coef_ne (l : Nat) (h : l ≠ 65535) : coef l = gx l := by simp [coef, h]
 
 /-- An FFT butterfly of the schedule: an XOR when the coefficient is zero. -/
 def fbf (e : Elements) (x y : Std.Usize) (l : Std.U16) : RustM Elements :=
-  if l = engine.field.GF_MODULUS then BInst.xor e y x else BInst.fft_butterfly e x y l
+  if l = engine.GF_MODULUS then BInst.xor e y x else BInst.fft_butterfly e x y l
 
 /-- An IFFT butterfly of the schedule: an XOR when the coefficient is zero. -/
 def ibf (e : Elements) (x y : Std.Usize) (l : Std.U16) : RustM Elements :=
-  if l = engine.field.GF_MODULUS then BInst.xor e y x else BInst.ifft_butterfly e x y l
+  if l = engine.GF_MODULUS then BInst.xor e y x else BInst.ifft_butterfly e x y l
 
 theorem u16_modulus (l : Std.U16) : l = 65535#u16 ↔ l.val = 65535 := by
   constructor
@@ -259,7 +259,7 @@ theorem fbf.spec (e : Elements) (x y : Std.Usize) (l : Std.U16)
     (ht : TableSpec e.exp e.log) (hxy : x.val < y.val) (hy : y.val < e.data.val.length) :
     fbf e x y l ⦃ r => Bfly (coef l.val) x.val y.val e r ⦄ := by
   unfold fbf
-  simp only [engine.field.GF_MODULUS]
+  simp only [engine.GF_MODULUS]
   split
   · have hl : l.val = 65535 := (u16_modulus l).mp (by assumption)
     step with xor.spec e y x hy (by omega) as ⟨r, hs, h1, h2⟩
@@ -280,7 +280,7 @@ theorem ibf.spec (e : Elements) (x y : Std.Usize) (l : Std.U16)
     (ht : TableSpec e.exp e.log) (hxy : x.val < y.val) (hy : y.val < e.data.val.length) :
     ibf e x y l ⦃ r => IBfly (coef l.val) x.val y.val e r ⦄ := by
   unfold ibf
-  simp only [engine.field.GF_MODULUS]
+  simp only [engine.GF_MODULUS]
   split
   · have hl : l.val = 65535 := (u16_modulus l).mp (by assumption)
     step with xor.spec e y x hy (by omega) as ⟨r, hs, h1, h2⟩
@@ -381,7 +381,7 @@ theorem fft_two_layers_eq (e : Elements) (pos dist : Std.Usize) (l01 l23 l02 : S
       let e3 ← fbf e2 pos s1 l01
       fbf e3 s2 s3 l23) := by
   unfold engine.transform.fft_two_layers fbf
-  by_cases h : l02 = engine.field.GF_MODULUS <;> simp only [h, ↓reduceIte, Std.bind_assoc]
+  by_cases h : l02 = engine.GF_MODULUS <;> simp only [h, ↓reduceIte, Std.bind_assoc]
 
 theorem ifft_two_layers_eq (e : Elements) (pos dist : Std.Usize) (l01 l23 l02 : Std.U16) :
     engine.transform.ifft_two_layers BInst e pos dist l01 l23 l02 = (do
@@ -393,7 +393,7 @@ theorem ifft_two_layers_eq (e : Elements) (pos dist : Std.Usize) (l01 l23 l02 : 
       let e3 ← ibf e2 pos s2 l02
       ibf e3 s1 s3 l02) := by
   unfold engine.transform.ifft_two_layers ibf
-  by_cases h : l02 = engine.field.GF_MODULUS <;> simp only [h, ↓reduceIte]
+  by_cases h : l02 = engine.GF_MODULUS <;> simp only [h, ↓reduceIte]
 
 theorem Same.tables {e r : Elements} (h : Same e r) (ht : TableSpec e.exp e.log) :
     TableSpec r.exp r.log := by
@@ -982,14 +982,14 @@ theorem fft_last_layer_loop.spec (e : Elements) (skew : SkewT)
       intro k hk
       rw [hfo k (by omega), hf1 k (by omega) (by omega)]
     split
-    · have hmod : l = engine.field.GF_MODULUS := by assumption
+    · have hmod : l = engine.GF_MODULUS := by assumption
       step as ⟨i1, hi1⟩
       rw [show Commonware_cryptographyReed_solomonEngineTransformButterflies.xor e i1 x =
         fbf e x i1 l by simp only [fbf, hmod, ↓reduceIte]]
       step with fbf.spec e x i1 l ht (by omega) (by omega) as ⟨e1, hb⟩
       rw [hi1] at hb
       exact tail e1 hb
-    · have hmod : ¬ l = engine.field.GF_MODULUS := by assumption
+    · have hmod : ¬ l = engine.GF_MODULUS := by assumption
       step as ⟨i1, hi1⟩
       rw [show Commonware_cryptographyReed_solomonEngineTransformButterflies.fft_butterfly
         e x i1 l = fbf e x i1 l by simp only [fbf, hmod, ↓reduceIte]]
@@ -1525,8 +1525,8 @@ theorem ifft_last_layer.spec (e : Elements) (skew : SkewT) (pos dist delta : Std
       exact novEval_congr _ _ _ _ (fun j _ => g_congr e (by omega))
   split
   · have hmod : l.val = 65535 := (u16_modulus l).mp (by
-      have h : l = engine.field.GF_MODULUS := by assumption
-      simpa only [engine.field.GF_MODULUS] using h)
+      have h : l = engine.GF_MODULUS := by assumption
+      simpa only [engine.GF_MODULUS] using h)
     step as ⟨i2, hi2⟩
     step with xor_within.spec e i2 pos dist (by omega) (by omega) as ⟨o, hso, hv, hf⟩
     apply fin o hso
@@ -1542,9 +1542,9 @@ theorem ifft_last_layer.spec (e : Elements) (skew : SkewT) (pos dist delta : Std
     · intro k hk
       exact hf k (by omega)
   · have hmod : l.val ≠ 65535 := fun h => by
-      have hne : ¬ l = engine.field.GF_MODULUS := by assumption
+      have hne : ¬ l = engine.GF_MODULUS := by assumption
       apply hne
-      simp only [engine.field.GF_MODULUS]
+      simp only [engine.GF_MODULUS]
       exact (u16_modulus l).mpr h
     step with ifft_last_layer_loop.spec e pos dist l 0#usize ht (by omega) (by simp) (by omega)
       as ⟨o, hso, hv, hf⟩

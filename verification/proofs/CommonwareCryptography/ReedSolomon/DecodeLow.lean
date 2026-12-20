@@ -168,7 +168,7 @@ theorem reveal_missing_loop.spec (e : Work) (er : Slice Std.U16)
           else transform.gx (65535 - sget er j) * gw e j) ∧
       ∀ j, (j < i.val ∨ stop.val ≤ j) → gw o j = gw e j ⦄ := by
   unfold rate.schedule.reveal_missing_loop
-  simp only [engine.field.GF_MODULUS]
+  simp only [engine.GF_MODULUS]
   split
   · have hlt : i.val < stop.val := by scalar_tac
     step as ⟨b, hb⟩
@@ -567,7 +567,7 @@ decreasing_by all_goals scalar_decr_tac
 
 /-- The harness computes the logarithms of the erasure locator by either path. -/
 theorem erasures_low.spec (oc rc c size : Std.Usize) (f : formal.environment.model.rate.Flags)
-    (t : engine.field.ExpLog) (k : Nat) (ht : TableSpec t.exp t.log) (hk : k ≤ 16)
+    (t : engine.tables.ExpLog) (k : Nat) (ht : TableSpec t.exp t.log) (hk : k ≤ 16)
     (hsize : size.val = 2 ^ k) (hc : c.val = np2 oc.val) (hoc : oc.val ≤ 65536)
     (hend : c.val + rc.val ≤ 2 ^ k) :
     formal.environment.harness.erasures_low oc rc c size f t ⦃ r =>

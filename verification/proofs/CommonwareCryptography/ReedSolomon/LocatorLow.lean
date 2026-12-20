@@ -184,7 +184,7 @@ theorem negate_logs_loop.spec (logs0 logs : Slice Std.U16) (stop i : Std.Usize)
       ∀ x < logs0.val.length, sget r x
         = if x < stop.val then 65535 - sget logs0 x else sget logs0 x ⦄ := by
   unfold rate.schedule.negate_logs_loop
-  simp only [engine.field.GF_MODULUS]
+  simp only [engine.GF_MODULUS]
   split
   · have hlt : i.val < stop.val := by scalar_tac
     step as ⟨value, hvalue⟩
@@ -461,7 +461,7 @@ theorem direct_sums_loop.spec (L : Nat) (erasures : Slice Std.U16) (known : Slic
     rate.schedule.direct_sums_loop0 erasures known log i ⦃ r =>
       r.val.length = L ∧ ∀ x < L, sget r x = 65535 - lsum log known.val x % 65535 ⦄ := by
   unfold rate.schedule.direct_sums_loop0
-  simp only [engine.field.GF_MODULUS]
+  simp only [engine.GF_MODULUS]
   split
   · have hlt : i.val < L := by scalar_tac
     step with direct_sums_inner.spec known log i 0#u32 0#usize hlen hmem (by omega)

@@ -135,7 +135,7 @@ theorem log_one (exp log : Table) (h : TableSpec exp log) : get log 1 = 0 := by
 
 /-- `mul`, stated with `gmul`. -/
 theorem mul.gspec (x log_m : Std.U16) (exp log : Table) (h : TableSpec exp log) :
-    engine.field.mul x log_m exp log ⦃ r => r.val = gmul x.val (gexp log_m.val) ⦄ := by
+    engine.tables.mul x log_m exp log ⦃ r => r.val = gmul x.val (gexp log_m.val) ⦄ := by
   have e : ∀ r : Std.U16,
       (r.val = gmul x.val (gexp log_m.val)) = (r.val = fmul x.val log_m.val) :=
     fun r => by rw [fmul_eq_gmul]

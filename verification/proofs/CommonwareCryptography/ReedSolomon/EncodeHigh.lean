@@ -253,7 +253,7 @@ theorem high_supports.spec (O R : Std.Usize) :
     rate.schedule.high_supports O R ⦃ b => b = true →
       ∃ mu, ∃ c : Std.Usize, Chunk O.val R.val c.val mu ⦄ := by
   unfold rate.schedule.high_supports
-  simp only [engine.field.GF_ORDER]
+  simp only [engine.GF_ORDER]
   split
   · split
     · split
@@ -618,7 +618,7 @@ theorem encode_high.spec (wk : Work) (O R : Std.Usize) (mu kappa P : Nat) (f : P
 /-! ## The claims about the encoder -/
 
 /-- The work buffer the claims build. -/
-abbrev mkWork (data : alloc.vec.Vec Std.U16) (t : engine.field.ExpLog) (skew : SkewT) : Work :=
+abbrev mkWork (data : alloc.vec.Vec Std.U16) (t : engine.tables.ExpLog) (skew : SkewT) : Work :=
   ⟨⟨data, t.exp, t.log⟩, skew⟩
 
 theorem expected.spec (orig : Slice Std.U16) (j O : Std.Usize) (hO : O.val ≤ orig.val.length) :

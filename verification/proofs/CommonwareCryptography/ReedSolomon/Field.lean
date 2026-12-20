@@ -14,15 +14,15 @@ open commonware_cryptography.reed_solomon.tables
 @[expose] public section
 
 @[step] theorem tables.spec :
-    engine.field.new_exp_log ⦃ t => TableSpec t.exp t.log ⦄ := by
-  unfold engine.field.new_exp_log
+    engine.tables.new_exp_log ⦃ t => TableSpec t.exp t.log ⦄ := by
+  unfold engine.tables.new_exp_log
   step as ⟨e, l, h⟩
   exact h
 
 @[step] theorem add_mod.spec (x y : Std.U16) :
-    engine.field.add_mod x y ⦃ r => r.val % 65535 = (x.val + y.val) % 65535 ⦄ := by
-  unfold engine.field.add_mod
-  simp only [engine.field.GF_BITS]
+    engine.utils.add_mod x y ⦃ r => r.val % 65535 = (x.val + y.val) % 65535 ⦄ := by
+  unfold engine.utils.add_mod
+  simp only [engine.GF_BITS]
   have hnb := numBits_ge
   step*
   have hx : x.val < 65536 := by scalar_tac
@@ -66,8 +66,8 @@ theorem tx_iter_congr (p m n : Nat) (hp : p < 65536) (h : m % 65535 = n % 65535)
 theorem u16_lt (x : Std.U16) : x.val < 65536 := by scalar_tac
 
 @[step] theorem mul.spec (x log_m : Std.U16) (exp log : Table) (h : TableSpec exp log) :
-    engine.field.mul x log_m exp log ⦃ r => r.val = fmul x.val log_m.val ⦄ := by
-  unfold engine.field.mul
+    engine.tables.mul x log_m exp log ⦃ r => r.val = fmul x.val log_m.val ⦄ := by
+  unfold engine.tables.mul
   step*
   · have hx : x = 0#u16 := by assumption
     subst hx
@@ -101,9 +101,9 @@ theorem mul_is_polynomial_mul_true (input : formal.claims.inputs.MulIsPolynomial
     tables_post.exp_pw _ (u16_lt _), pmul_pw _ _ (toPoly_lt _)]
 
 @[step] theorem sub_mod.spec (x y : Std.U16) :
-    engine.field.sub_mod x y ⦃ r => (r.val + y.val) % 65535 = x.val % 65535 ⦄ := by
-  unfold engine.field.sub_mod
-  simp only [engine.field.GF_BITS]
+    engine.utils.sub_mod x y ⦃ r => (r.val + y.val) % 65535 = x.val % 65535 ⦄ := by
+  unfold engine.utils.sub_mod
+  simp only [engine.GF_BITS]
   have hnb := numBits_ge
   step*
   have hx := u16_lt x

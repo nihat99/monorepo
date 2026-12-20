@@ -6,9 +6,7 @@
 //! engines implement the traits on chunks of bytes, and `reed_solomon/formal` on one field
 //! element per shard.
 //!
-//! This file depends only on `field.rs`. `verification/reed_solomon` compiles it unchanged.
-
-use super::field::{GF_MODULUS, GF_ORDER, GfElement, Skew};
+use super::{GF_MODULUS, GF_ORDER, GfElement, tables::Skew};
 
 /// Whether shards `pos..pos + size` out of `len` can be transformed: the preconditions of
 /// `Engine::fft` and `Engine::ifft`.

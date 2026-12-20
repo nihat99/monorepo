@@ -1,7 +1,7 @@
 use crate::reed_solomon::engine::{
     Engine, GfElement, SHARD_CHUNK_BYTES, ShardsRefMut,
-    field::{self, Mul16Entry},
-    tables::{self, Mul16, Skew},
+
+    tables::{self, Mul16, Mul16Entry, Skew},
     transform::{self, Butterflies, Quads, ShardXor},
     utils,
 };
@@ -80,7 +80,7 @@ impl Engine for Scalar {
         let lut = &self.mul16[log_m as usize];
 
         for x_chunk in x.iter_mut() {
-            field::mul16_chunk(lut, x_chunk);
+            mul16_chunk(lut, x_chunk);
         }
     }
 }
@@ -94,9 +94,48 @@ impl Default for Scalar {
 /// Computes `x ^= y * m` for each chunk, where `m` is the multiplier of `lut`.
 ///
 /// Processes `min(x.len(), y.len())` chunks.
+/// Multiplies the element with low byte `lo` and high byte `hi` by the multiplier of `lut`,
+/// with one lookup per nibble.
+#[inline(always)]
+pub(crate) const fn mul16(lut: &Mul16Entry, lo: u8, hi: u8) -> GfElement {
+    lut[0][(lo & 15) as usize]
+        ^ lut[1][(lo >> 4) as usize]
+        ^ lut[2][(hi & 15) as usize]
+        ^ lut[3][(hi >> 4) as usize]
+}
+
+/// Multiplies every element of the chunk `x` by the multiplier of `lut`.
+#[inline(always)]
+pub(crate) const fn mul16_chunk(lut: &Mul16Entry, x: &mut [u8; SHARD_CHUNK_BYTES]) {
+    let mut i = 0;
+    while i < SHARD_CHUNK_BYTES / 2 {
+        let prod = mul16(lut, x[i], x[i + SHARD_CHUNK_BYTES / 2]);
+        x[i] = prod as u8;
+        x[i + SHARD_CHUNK_BYTES / 2] = (prod >> 8) as u8;
+        i += 1;
+    }
+}
+
+/// Adds to every element of the chunk `x` the product of the element of `y` at the same position
+/// and the multiplier of `lut`.
+#[inline(always)]
+pub(crate) const fn mul16_add_chunk(
+    lut: &Mul16Entry,
+    x: &mut [u8; SHARD_CHUNK_BYTES],
+    y: &[u8; SHARD_CHUNK_BYTES],
+) {
+    let mut i = 0;
+    while i < SHARD_CHUNK_BYTES / 2 {
+        let prod = mul16(lut, y[i], y[i + SHARD_CHUNK_BYTES / 2]);
+        x[i] ^= prod as u8;
+        x[i + SHARD_CHUNK_BYTES / 2] ^= (prod >> 8) as u8;
+        i += 1;
+    }
+}
+
 fn mul_add(lut: &Mul16Entry, x: &mut [[u8; SHARD_CHUNK_BYTES]], y: &[[u8; SHARD_CHUNK_BYTES]]) {
     for (x_chunk, y_chunk) in zip(x.iter_mut(), y.iter()) {
-        field::mul16_add_chunk(lut, x_chunk, y_chunk);
+        mul16_add_chunk(lut, x_chunk, y_chunk);
     }
 }
 

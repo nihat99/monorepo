@@ -3,7 +3,7 @@
 //! [`Engine`]: crate::reed_solomon::engine::Engine
 
 use crate::reed_solomon::engine::{
-    GF_ORDER, GfElement, SHARD_CHUNK_BYTES, ShardsRefMut, fwht, tables, transform,
+    GF_BITS, GF_ORDER, GfElement, SHARD_CHUNK_BYTES, ShardsRefMut, fwht, tables, transform,
 };
 #[cfg(target_arch = "x86")]
 use core::arch::x86::{_mm512_loadu_si512, _mm512_storeu_si512, _mm512_xor_si512};
@@ -54,6 +54,20 @@ pub fn xor(xs: &mut [[u8; SHARD_CHUNK_BYTES]], ys: &[[u8; SHARD_CHUNK_BYTES]]) {
 pub fn xor_within(data: &mut ShardsRefMut<'_>, x: usize, y: usize, count: usize) {
     let (xs, ys) = data.flat2_mut(x, y, count);
     xor(xs, ys);
+}
+
+/// Addition modulo 65535, allowing both 0 and 65535 to represent zero.
+#[inline(always)]
+pub(crate) const fn add_mod(x: GfElement, y: GfElement) -> GfElement {
+    let sum = x as u32 + y as u32;
+    (sum + (sum >> GF_BITS)) as GfElement
+}
+
+/// Subtraction modulo 65535, allowing both 0 and 65535 to represent zero.
+#[inline(always)]
+pub(crate) const fn sub_mod(x: GfElement, y: GfElement) -> GfElement {
+    let dif = (x as u32).wrapping_sub(y as u32);
+    dif.wrapping_add(dif >> GF_BITS) as GfElement
 }
 
 /// XOR-convolve `data` with the field logarithm table over its first `data.len()` positions.

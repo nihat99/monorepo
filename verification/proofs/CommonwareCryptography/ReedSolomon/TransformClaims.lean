@@ -54,7 +54,7 @@ theorem novel_basis_term_loop.spec (j : Std.Usize) (x : Std.U16) (exp log : Tabl
     formal.environment.model.reference.novel_basis_term_loop j x exp log term i ⦃ r =>
       w r.val = c * xb j.val x.val ⦄ := by
   unfold formal.environment.model.reference.novel_basis_term_loop
-  simp only [engine.field.GF_BITS]
+  simp only [engine.GF_BITS]
   have hnb := numBits_ge
   split
   · have hlt : i.val < 16 := by scalar_tac
@@ -150,7 +150,7 @@ theorem zero_block_values (data v : alloc.vec.Vec Std.U16) (s s1 : Slice Std.U16
 
 /-- Running a program on the work buffer that `ElementWork::new` builds runs it on the record of
 its arguments. -/
-theorem bind_element_work_new {β : Type} (d : alloc.vec.Vec Std.U16) (t : engine.field.ExpLog)
+theorem bind_element_work_new {β : Type} (d : alloc.vec.Vec Std.U16) (t : engine.tables.ExpLog)
     (s : Array Std.U16 65535#usize)
     (f : formal.environment.model.rate.ElementWork → Result β) :
     (do let w ← formal.environment.model.rate.ElementWork.new d t s; f w) =

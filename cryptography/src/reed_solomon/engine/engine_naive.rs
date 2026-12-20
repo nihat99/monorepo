@@ -1,5 +1,5 @@
 use crate::reed_solomon::engine::{
-    Engine, GfElement, SHARD_CHUNK_BYTES, ShardsRefMut, field,
+    Engine, GfElement, SHARD_CHUNK_BYTES, ShardsRefMut, element,
     tables::{self, Exp, Log, Skew},
     transform::{self, Butterflies, ShardXor},
     utils,
@@ -88,7 +88,7 @@ impl Engine for Naive {
     fn mul(&self, x: &mut [[u8; SHARD_CHUNK_BYTES]], log_m: GfElement) {
         for chunk in x.iter_mut() {
             for i in 0..SHARD_CHUNK_BYTES / 2 {
-                let prod = tables::mul(field::element(chunk, i), log_m, self.exp, self.log);
+                let prod = tables::mul(element(chunk, i), log_m, self.exp, self.log);
                 chunk[i] = prod as u8;
                 chunk[i + SHARD_CHUNK_BYTES / 2] = (prod >> 8) as u8;
             }
@@ -119,7 +119,7 @@ fn mul_add(
 
     for (x_chunk, y_chunk) in core::iter::zip(x.iter_mut(), y.iter()) {
         for i in 0..SHARD_CHUNK_BYTES / 2 {
-            let prod = tables::mul(field::element(y_chunk, i), log_m, exp, log);
+            let prod = tables::mul(element(y_chunk, i), log_m, exp, log);
             x_chunk[i] ^= prod as u8;
             x_chunk[i + SHARD_CHUNK_BYTES / 2] ^= (prod >> 8) as u8;
         }

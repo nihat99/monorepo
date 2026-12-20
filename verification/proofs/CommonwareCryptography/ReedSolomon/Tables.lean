@@ -36,10 +36,10 @@ theorem get_set (a : Table) (i : Std.Usize) (x : Std.U16) (k : Nat) (hi : i.val 
 
 theorem fill_polynomial_logarithms_loop.spec (exp : Table) (state : Std.Usize) (i : Std.U16)
     (hs : state.val = pw i.val) (hinv : ∀ j < i.val, get exp (pw j) = j) :
-    engine.field.fill_polynomial_logarithms_loop exp state i ⦃ r =>
+    engine.tables.fill_polynomial_logarithms_loop exp state i ⦃ r =>
       ∀ j < 65535, get r (pw j) = j ⦄ := by
-  unfold engine.field.fill_polynomial_logarithms_loop
-  simp only [engine.field.GF_MODULUS]
+  unfold engine.tables.fill_polynomial_logarithms_loop
+  simp only [engine.GF_MODULUS]
   have hnb := numBits_ge
   have hst : state.val < 65536 := by rw [hs]; exact pw_lt _
   step*
@@ -58,18 +58,18 @@ theorem fill_polynomial_logarithms_loop.spec (exp : Table) (state : Std.Usize) (
   split
   · rename_i hge
     have hge' : 65536 ≤ 2 * state.val := by
-      have : engine.field.GF_ORDER.val ≤ state1.val := by scalar_tac
-      simp [engine.field.GF_ORDER] at this
+      have : engine.GF_ORDER.val ≤ state1.val := by scalar_tac
+      simp [engine.GF_ORDER] at this
       omega
     step as ⟨i1, hi1⟩
     have hi1' : i1.val = i.val + 1 := by scalar_tac
     exact fill_polynomial_logarithms_loop.spec a _ i1 (by
       rw [UScalar.val_xor, hs1, hi1', hnext, tx_rust _ hst]
-      simp [hge', engine.field.GF_POLYNOMIAL]) (by rw [hi1']; exact hinv')
+      simp [hge', engine.GF_POLYNOMIAL]) (by rw [hi1']; exact hinv')
   · rename_i hge
     have hge' : ¬ 65536 ≤ 2 * state.val := by
-      have : ¬ engine.field.GF_ORDER.val ≤ state1.val := by scalar_tac
-      simp [engine.field.GF_ORDER] at this
+      have : ¬ engine.GF_ORDER.val ≤ state1.val := by scalar_tac
+      simp [engine.GF_ORDER] at this
       omega
     step as ⟨i1, hi1⟩
     have hi1' : i1.val = i.val + 1 := by scalar_tac
@@ -83,8 +83,8 @@ decreasing_by all_goals scalar_decr_tac
 def IsDlog (exp : Table) : Prop := (∀ j < 65535, get exp (pw j) = j) ∧ get exp 0 = 65535
 
 @[step] theorem fill_polynomial_logarithms.spec (exp : Table) :
-    engine.field.fill_polynomial_logarithms exp ⦃ r => IsDlog r ⦄ := by
-  unfold engine.field.fill_polynomial_logarithms
+    engine.tables.fill_polynomial_logarithms exp ⦃ r => IsDlog r ⦄ := by
+  unfold engine.tables.fill_polynomial_logarithms
   step with fill_polynomial_logarithms_loop.spec as ⟨exp1, h1⟩
   · simp [pw]
   · step as ⟨r, hr⟩
@@ -95,7 +95,7 @@ def IsDlog (exp : Table) : Prop := (∀ j < 65535, get exp (pw j) = j) ∧ get e
       have := pw_ne_zero j
       simp [this]; exact h1 j hj
     · rw [get_set _ _ _ _ (by simp)]
-      simp [engine.field.GF_MODULUS]
+      simp [engine.GF_MODULUS]
 
 /-- The polynomial with Cantor coordinates `k`, from the first `i` basis elements. -/
 abbrev cpoly (k i : Nat) : Nat := xsum (fun k => cantor[k]!) k i
@@ -104,9 +104,9 @@ theorem fill_cantor_polynomials_loop0_loop0.spec (log : Table) (basis : Std.U16)
     (width j : Std.Usize) (n : Nat) (hn : n < 16) (hw : width.val = 2 ^ n)
     (hb : basis.val = cantor[n]!) (hj : j.val ≤ width.val)
     (hinv : ∀ k < width.val + j.val, get log k = cpoly k (n + 1)) :
-    engine.field.fill_cantor_polynomials_loop0_loop0 log basis width j ⦃ r =>
+    engine.tables.fill_cantor_polynomials_loop0_loop0 log basis width j ⦃ r =>
       ∀ k < 2 ^ (n + 1), get r k = cpoly k (n + 1) ⦄ := by
-  unfold engine.field.fill_cantor_polynomials_loop0_loop0
+  unfold engine.tables.fill_cantor_polynomials_loop0_loop0
   have hw' : width.val ≤ 32768 := by
     rw [hw]; exact Nat.pow_le_pow_right (by decide) (by omega) |>.trans (by decide : 2 ^ 15 ≤ 32768)
   step*
@@ -127,10 +127,10 @@ decreasing_by all_goals scalar_decr_tac
 
 theorem fill_cantor_polynomials_loop0.spec (log : Table) (i : Std.Usize) (hi : i.val ≤ 16)
     (hinv : ∀ k < 2 ^ i.val, get log k = cpoly k i.val) :
-    engine.field.fill_cantor_polynomials_loop0 log i ⦃ r =>
+    engine.tables.fill_cantor_polynomials_loop0 log i ⦃ r =>
       ∀ k < 65536, get r k = toPoly k ⦄ := by
-  unfold engine.field.fill_cantor_polynomials_loop0
-  simp only [engine.field.GF_BITS]
+  unfold engine.tables.fill_cantor_polynomials_loop0
+  simp only [engine.GF_BITS]
   have hnb := numBits_ge
   have hsz := usize_size_ge
   step*
@@ -158,8 +158,8 @@ termination_by 16 - i.val
 decreasing_by all_goals scalar_decr_tac
 
 @[step] theorem fill_cantor_polynomials.spec (log : Table) :
-    engine.field.fill_cantor_polynomials log ⦃ r => ∀ k < 65536, get r k = toPoly k ⦄ := by
-  unfold engine.field.fill_cantor_polynomials
+    engine.tables.fill_cantor_polynomials log ⦃ r => ∀ k < 65536, get r k = toPoly k ⦄ := by
+  unfold engine.tables.fill_cantor_polynomials
   step as ⟨a, ha⟩
   apply fill_cantor_polynomials_loop0.spec a 0#usize (by simp)
   intro k hk
@@ -171,10 +171,10 @@ decreasing_by all_goals scalar_decr_tac
 theorem fill_logarithms_loop.spec (exp log : Table) (i : Std.Usize) (hi : i.val ≤ 65536)
     (hdone : ∀ k < i.val, get log k = get exp (toPoly k))
     (htodo : ∀ k, i.val ≤ k → k < 65536 → get log k = toPoly k) :
-    engine.field.fill_logarithms_loop exp log i ⦃ r =>
+    engine.tables.fill_logarithms_loop exp log i ⦃ r =>
       ∀ k < 65536, get r k = get exp (toPoly k) ⦄ := by
-  unfold engine.field.fill_logarithms_loop
-  simp only [engine.field.GF_ORDER]
+  unfold engine.tables.fill_logarithms_loop
+  simp only [engine.GF_ORDER]
   step*
   · intro k hk
     rw [a_post, get_set _ _ _ _ (by scalar_tac)]
@@ -193,17 +193,17 @@ termination_by 65536 - i.val
 decreasing_by all_goals scalar_decr_tac
 
 @[step] theorem fill_logarithms.spec (exp log : Table) (h : ∀ k < 65536, get log k = toPoly k) :
-    engine.field.fill_logarithms exp log ⦃ r => ∀ k < 65536, get r k = get exp (toPoly k) ⦄ := by
-  unfold engine.field.fill_logarithms
+    engine.tables.fill_logarithms exp log ⦃ r => ∀ k < 65536, get r k = get exp (toPoly k) ⦄ := by
+  unfold engine.tables.fill_logarithms
   exact fill_logarithms_loop.spec exp log 0#usize (by simp) (by simp) (fun k _ hk => h k hk)
 
 theorem fill_exponentials_loop.spec (exp log : Table) (i : Std.Usize) (hi : i.val ≤ 65536)
     (hinj : ∀ a b, a < 65536 → b < 65536 → get log a = get log b → a = b)
     (hinv : ∀ k < i.val, get exp (get log k) = k) :
-    engine.field.fill_exponentials_loop exp log i ⦃ r =>
+    engine.tables.fill_exponentials_loop exp log i ⦃ r =>
       ∀ k < 65536, get r (get log k) = k ⦄ := by
-  unfold engine.field.fill_exponentials_loop
-  simp only [engine.field.GF_ORDER]
+  unfold engine.tables.fill_exponentials_loop
+  simp only [engine.GF_ORDER]
   step*
   · intro k hk
     have hi2 : i2.val = get log i.val := by
@@ -223,17 +223,17 @@ decreasing_by all_goals scalar_decr_tac
 
 @[step] theorem fill_exponentials.spec (exp log : Table)
     (hinj : ∀ a b, a < 65536 → b < 65536 → get log a = get log b → a = b) :
-    engine.field.fill_exponentials exp log ⦃ r => ∃ e : Table,
+    engine.tables.fill_exponentials exp log ⦃ r => ∃ e : Table,
       (∀ k < 65536, get e (get log k) = k) ∧
       ∀ n, get r n = if n = 65535 then get e 0 else get e n ⦄ := by
-  unfold engine.field.fill_exponentials
+  unfold engine.tables.fill_exponentials
   step with fill_exponentials_loop.spec exp log 0#usize (by simp) hinj (by simp) as ⟨e, he⟩
   step*
   refine ⟨e, he, ?_⟩
   intro n
-  rw [r_post, get_set _ _ _ _ (by rw [i1_post]; simp [engine.field.GF_MODULUS])]
+  rw [r_post, get_set _ _ _ _ (by rw [i1_post]; simp [engine.GF_MODULUS])]
   rw [i1_post, i_post]
-  simp [engine.field.GF_MODULUS, get]
+  simp [engine.GF_MODULUS, get]
 
 /-- What the tables hold: every element but zero is the power of `x` that its logarithm names,
 and the exponentiation table lists the powers of `x`, in Cantor coordinates. -/
@@ -244,8 +244,8 @@ structure TableSpec (exp log : Table) : Prop where
   exp_pw : ∀ n < 65536, toPoly (get exp n) = pw n
 
 @[step] theorem fill_exp_log.spec (exp log : Table) :
-    engine.field.fill_exp_log exp log ⦃ r => TableSpec r.1 r.2 ⦄ := by
-  unfold engine.field.fill_exp_log
+    engine.tables.fill_exp_log exp log ⦃ r => TableSpec r.1 r.2 ⦄ := by
+  unfold engine.tables.fill_exp_log
   step as ⟨d, hd⟩
   step as ⟨log1, hlog1⟩
   step as ⟨l, hl⟩

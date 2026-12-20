@@ -8,7 +8,8 @@
 use super::{
     super::super::super::{
         engine::{
-            field::{ExpLog, GfElement, Skew, mul},
+            GfElement,
+            tables::{ExpLog, Skew, mul},
             transform::{self, ShardXor},
         },
         rate::schedule::{Received, Work},

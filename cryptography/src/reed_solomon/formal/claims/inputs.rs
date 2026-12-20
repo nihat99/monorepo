@@ -4,7 +4,7 @@
 //! One struct per claim, named for it. Each field is a value the claim holds for every choice of,
 //! and the claim's doc comment names it in backticks.
 
-use super::super::super::engine::field::{GfElement, SHARD_CHUNK_BYTES};
+use super::super::super::engine::{GfElement, SHARD_CHUNK_BYTES};
 
 /// The input of [`mul_is_polynomial_mul`](super::mul_is_polynomial_mul).
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]

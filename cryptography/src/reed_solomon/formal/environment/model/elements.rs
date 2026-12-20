@@ -6,7 +6,8 @@
 //! element of their chunks what the schedules do to these shards. That step is not proved.
 
 use super::super::super::super::engine::{
-    field::{Exp, GfElement, Log, mul},
+    GfElement,
+    tables::{Exp, Log, mul},
     transform::{Butterflies, Quads, ShardXor, fft_two_layers, ifft_two_layers},
 };
 

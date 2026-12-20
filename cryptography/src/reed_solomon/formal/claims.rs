@@ -18,10 +18,9 @@ pub mod inputs;
 use super::{
     super::{
         engine::{
-            field::{
-                GfElement, SHARD_CHUNK_BYTES, element, mul, mul16_add_chunk, mul16_chunk,
-                mul16_entry, new_exp_log, new_skew,
-            },
+            GfElement, SHARD_CHUNK_BYTES, element,
+            engine_scalar::{mul16_add_chunk, mul16_chunk},
+            tables::{mul, mul16_entry, new_exp_log, new_skew},
             fwht::{convolve, new_log_walsh},
         },
         rate::schedule::{

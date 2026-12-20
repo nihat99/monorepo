@@ -242,7 +242,7 @@ theorem low_supports.spec (oc rc : Std.Usize) :
       ∃ c : Std.Usize, 1 ≤ oc.val ∧ 1 ≤ rc.val ∧ c.val = np2 oc.val ∧
         c.val + rc.val ≤ 65536 ⦄ := by
   unfold rate.schedule.low_supports
-  simp only [engine.field.GF_ORDER]
+  simp only [engine.GF_ORDER]
   split
   · split
     · split

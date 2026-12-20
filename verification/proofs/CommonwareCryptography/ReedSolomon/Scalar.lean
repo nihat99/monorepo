@@ -72,8 +72,8 @@ theorem mul16_entry_loop.spec (lut : Lut) (log_m : Std.U16) (exp log : Table)
     (i : Std.Usize) (h : TableSpec exp log) (hi : i.val ≤ 16)
     (hinv : ∀ k < i.val, ent lut 0 k = fmul k log_m.val ∧ ent lut 1 k = fmul (16 * k) log_m.val ∧
       ent lut 2 k = fmul (256 * k) log_m.val ∧ ent lut 3 k = fmul (4096 * k) log_m.val) :
-    engine.field.mul16_entry_loop log_m exp log lut i ⦃ r => LutSpec r log_m.val ⦄ := by
-  unfold engine.field.mul16_entry_loop
+    engine.tables.mul16_entry_loop log_m exp log lut i ⦃ r => LutSpec r log_m.val ⦄ := by
+  unfold engine.tables.mul16_entry_loop
   have hnb := numBits_ge
   have hsz := usize_size_ge
   step*
@@ -150,13 +150,13 @@ termination_by 16 - i.val
 decreasing_by all_goals scalar_decr_tac
 
 @[step] theorem mul16_entry.spec (log_m : Std.U16) (exp log : Table) (h : TableSpec exp log) :
-    engine.field.mul16_entry log_m exp log ⦃ r => LutSpec r log_m.val ⦄ := by
-  unfold engine.field.mul16_entry
+    engine.tables.mul16_entry log_m exp log ⦃ r => LutSpec r log_m.val ⦄ := by
+  unfold engine.tables.mul16_entry
   exact mul16_entry_loop.spec _ log_m exp log 0#usize h (by simp) (by simp)
 
 @[step] theorem mul16.spec (lut : Lut) (lo hi : Std.U8) (n : Nat) (h : LutSpec lut n) :
-    engine.field.mul16 lut lo hi ⦃ r => r.val = fmul (lo.val + 256 * hi.val) n ⦄ := by
-  unfold engine.field.mul16
+    engine.engine_scalar.mul16 lut lo hi ⦃ r => r.val = fmul (lo.val + 256 * hi.val) n ⦄ := by
+  unfold engine.engine_scalar.mul16
   step*
   have hlo : lo.val < 256 := by scalar_tac
   have hhi : hi.val < 256 := by scalar_tac

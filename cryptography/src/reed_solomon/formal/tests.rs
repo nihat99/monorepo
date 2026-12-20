@@ -8,7 +8,7 @@ use super::{
 use crate::reed_solomon::engine::{
     self, Engine, GF_BITS, GF_MODULUS, GF_ORDER, GfElement, Naive, SHARD_CHUNK_BYTES, Scalar,
     ShardsRefMut,
-    field::{mul16_entry, new_exp_log},
+    tables::{mul16_entry, new_exp_log},
     fwht::{self, new_log_walsh},
     tables::{get_exp_log, get_log_walsh, get_short_log_walsh, get_skew},
     transform::{fft, fft_radix2, formal_derivative, ifft, ifft_radix2},
@@ -87,7 +87,7 @@ fn scalar_engine_uses_the_proved_chunk_multiplication() {
         let mut expected = chunks;
         let lut = mul16_entry(log_m, &tables.exp, &tables.log);
         for chunk in &mut expected {
-            crate::reed_solomon::engine::field::mul16_chunk(&lut, chunk);
+            crate::reed_solomon::engine::engine_scalar::mul16_chunk(&lut, chunk);
         }
         Scalar::new().mul(&mut chunks, log_m);
         assert_eq!(chunks, expected);
@@ -172,7 +172,7 @@ fn elements_at(
     let (chunk, i) = (k / (SHARD_CHUNK_BYTES / 2), k % (SHARD_CHUNK_BYTES / 2));
     chunks
         .chunks(shard_chunks)
-        .map(|shard| engine::field::element(&shard[chunk], i))
+        .map(|shard| engine::element(&shard[chunk], i))
         .collect()
 }
 

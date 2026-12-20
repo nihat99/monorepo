@@ -6,7 +6,10 @@
 
 use super::{
     super::super::super::{
-        engine::field::{CANTOR_BASIS, Exp, GF_BITS, GF_ORDER, GF_POLYNOMIAL, GfElement, Log, mul},
+        engine::{
+            CANTOR_BASIS, GF_BITS, GF_ORDER, GF_POLYNOMIAL, GfElement,
+            tables::{Exp, Log, mul},
+        },
         rate::schedule::Received as _,
     },
     rate::Flags,

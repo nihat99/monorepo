@@ -454,7 +454,7 @@ theorem reveal_missing_loop.spec (wk : Work) (er : Slice Std.U16) (fl : Flags)
           then fmul (wv wk p) (65535 - sget er p)
         else wv wk p ⦄ := by
   unfold rate.schedule.reveal_missing_loop
-  simp only [engine.field.GF_MODULUS]
+  simp only [engine.GF_MODULUS]
   split
   · have hlt : i.val < stop.val := by scalar_tac
     have tail : ∀ w1 : Work, WSame wk w1 →

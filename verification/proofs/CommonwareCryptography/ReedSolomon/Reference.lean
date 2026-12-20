@@ -42,20 +42,20 @@ theorem shift_val (i shifted : Std.Usize) (hi : i.val < 65536)
       rw [i_post]; simp [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
     have hs := shift_val i shifted (by omega) shifted_post
     have hge : 65536 ≤ 2 * a.val := by
-      have : engine.field.GF_ORDER.val ≤ shifted.val := by scalar_tac
-      simp [engine.field.GF_ORDER] at this
+      have : engine.GF_ORDER.val ≤ shifted.val := by scalar_tac
+      simp [engine.GF_ORDER] at this
       omega
     have h1 : i1.val = tx a.val := by
       rw [i1_post, UScalar.val_xor, hs, hi, tx_rust _ ha]
-      simp [hge, engine.field.GF_POLYNOMIAL]
+      simp [hge, engine.GF_POLYNOMIAL]
     rw [UScalar.cast_val_eq, h1]
     exact Nat.mod_eq_of_lt (tx_lt _)
   · have hi : i.val = a.val := by
       rw [i_post]; simp [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
     have hs := shift_val i shifted (by omega) shifted_post
     have hlt : ¬ 65536 ≤ 2 * a.val := by
-      have : ¬ engine.field.GF_ORDER.val ≤ shifted.val := by scalar_tac
-      simp [engine.field.GF_ORDER] at this
+      have : ¬ engine.GF_ORDER.val ≤ shifted.val := by scalar_tac
+      simp [engine.GF_ORDER] at this
       omega
     have h1 : shifted.val = tx a.val := by
       rw [hs, hi, tx_rust _ ha]
@@ -78,7 +78,7 @@ theorem polynomial_mul_loop.spec (b product shifted : Std.U16) (i : Std.Usize) (
     (hp : product.val = xsum (fun k => tx^[k] a) b.val i.val) :
     formal.environment.model.reference.polynomial_mul_loop b product shifted i ⦃ r => r.val = pmul a b.val ⦄ := by
   unfold formal.environment.model.reference.polynomial_mul_loop
-  simp only [engine.field.GF_BITS]
+  simp only [engine.GF_BITS]
   step*
   · have hbit := bit_test b i1 i2 i.val i1_post i2_post
     have hlt : i.val < 16 := by scalar_tac
@@ -111,14 +111,14 @@ decreasing_by all_goals scalar_decr_tac
   unfold formal.environment.model.reference.polynomial_mul
   exact polynomial_mul_loop.spec b 0#u16 a 0#usize a.val (by simp) (by simp) (by simp [xsum])
 
-theorem cantor_basis_val : engine.field.CANTOR_BASIS.val.map (fun x => x.val) = cantor := by
-  unfold engine.field.CANTOR_BASIS
+theorem cantor_basis_val : engine.CANTOR_BASIS.val.map (fun x => x.val) = cantor := by
+  unfold engine.CANTOR_BASIS
   rfl
 
 theorem cantor_basis_get (k : Nat) (hk : k < 16) :
-    (engine.field.CANTOR_BASIS.val[k]!).val = cantor[k]! := by
+    (engine.CANTOR_BASIS.val[k]!).val = cantor[k]! := by
   rw [← cantor_basis_val]
-  have hlen : engine.field.CANTOR_BASIS.val.length = 16 := by simp
+  have hlen : engine.CANTOR_BASIS.val.length = 16 := by simp
   simp [hk, hlen]
 
 theorem cantor_to_polynomial_loop.spec (value polynomial : Std.U16) (i : Std.Usize)
@@ -126,7 +126,7 @@ theorem cantor_to_polynomial_loop.spec (value polynomial : Std.U16) (i : Std.Usi
     formal.environment.model.reference.cantor_to_polynomial_loop value polynomial i ⦃ r =>
       r.val = toPoly value.val ⦄ := by
   unfold formal.environment.model.reference.cantor_to_polynomial_loop
-  simp only [engine.field.GF_BITS]
+  simp only [engine.GF_BITS]
   step*
   · have hbit := bit_test value i1 i2 i.val i1_post i2_post
     have hlt : i.val < 16 := by scalar_tac

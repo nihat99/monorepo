@@ -83,9 +83,9 @@ theorem fill_skew_layer_loop0_loop0.spec (skew : SkewT) (basis : Basis)
     (hi : i.val = m + d) (hstep : step.val = 2 * 2 ^ m) (hs : s.val = 2 * (2 ^ m * 2 ^ d))
     (ht : t ≤ 2 ^ d) (hj : j.val = idx m t) (hb : aget basis i.val = 2 * 2 ^ d)
     (hinv : Upto m (2 ^ d + t) a0 skew) :
-    engine.field.fill_skew_layer_loop0_loop0 skew basis step i s j ⦃ r =>
+    engine.tables.fill_skew_layer_loop0_loop0 skew basis step i s j ⦃ r =>
       Upto m (2 * 2 ^ d) a0 r ⦄ := by
-  unfold engine.field.fill_skew_layer_loop0_loop0
+  unfold engine.tables.fill_skew_layer_loop0_loop0
   have hA : 0 < 2 ^ m := by positivity
   have hD : 0 < 2 ^ d := by positivity
   have hAD : 2 ^ m * 2 ^ d ≤ 16384 := by
@@ -163,10 +163,10 @@ theorem fill_skew_layer_loop0.spec (skew : SkewT) (basis : Basis) (m step i : St
     (hstep : step.val = 2 * 2 ^ m.val)
     (hb : ∀ k, m.val ≤ k → k < 15 → aget basis k = 2 * 2 ^ (k - m.val))
     (hinv : Upto m.val (2 ^ d) a0 skew) :
-    engine.field.fill_skew_layer_loop0 skew basis m step i ⦃ r =>
+    engine.tables.fill_skew_layer_loop0 skew basis m step i ⦃ r =>
       Upto m.val (2 ^ (15 - m.val)) a0 r ⦄ := by
-  unfold engine.field.fill_skew_layer_loop0
-  simp only [engine.field.GF_BITS]
+  unfold engine.tables.fill_skew_layer_loop0
+  simp only [engine.GF_BITS]
   have hnb := numBits_ge
   have hA : 0 < 2 ^ m.val := by positivity
   step as ⟨i1, hi1⟩
@@ -200,9 +200,9 @@ decreasing_by scalar_decr_tac
 
 @[step] theorem fill_skew_layer.spec (skew : SkewT) (basis : Basis) (m : Std.Usize)
     (hm : m.val < 15) (hb : ∀ k, m.val ≤ k → k < 15 → aget basis k = 2 * 2 ^ (k - m.val)) :
-    engine.field.fill_skew_layer skew basis m ⦃ r =>
+    engine.tables.fill_skew_layer skew basis m ⦃ r =>
       Upto m.val (2 ^ (15 - m.val)) skew r ⦄ := by
-  unfold engine.field.fill_skew_layer
+  unfold engine.tables.fill_skew_layer
   have hnb := numBits_ge
   have hA : 0 < 2 ^ m.val := by positivity
   have hA' : 2 ^ m.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) (by omega)
@@ -239,9 +239,9 @@ theorem shl_u16 (n : Nat) (hn : n < 16) : 1 <<< n % U16.size = 2 ^ n := by
 
 theorem fill_skew_basis_loop.spec (basis : Basis) (i : Std.Usize) (hi : i.val ≤ 15)
     (hinv : ∀ k < i.val, aget basis k = 2 * 2 ^ k) :
-    engine.field.fill_skew_basis_loop basis i ⦃ r => ∀ k < 15, aget r k = 2 * 2 ^ k ⦄ := by
-  unfold engine.field.fill_skew_basis_loop
-  simp only [engine.field.GF_BITS]
+    engine.tables.fill_skew_basis_loop basis i ⦃ r => ∀ k < 15, aget r k = 2 * 2 ^ k ⦄ := by
+  unfold engine.tables.fill_skew_basis_loop
+  simp only [engine.GF_BITS]
   have hnb := numBits_ge
   step as ⟨i1, hi1⟩
   split
@@ -267,8 +267,8 @@ termination_by 15 - i.val
 decreasing_by scalar_decr_tac
 
 @[step] theorem fill_skew_basis.spec (basis : Basis) :
-    engine.field.fill_skew_basis basis ⦃ r => ∀ k < 15, aget r k = 2 * 2 ^ k ⦄ := by
-  unfold engine.field.fill_skew_basis
+    engine.tables.fill_skew_basis basis ⦃ r => ∀ k < 15, aget r k = 2 * 2 ^ k ⦄ := by
+  unfold engine.tables.fill_skew_basis
   exact fill_skew_basis_loop.spec basis 0#usize (by simp) (by simp)
 
 theorem xor_one_even (p : Nat) : (2 * p) ^^^ 1 = 2 * p + 1 := by
@@ -282,10 +282,10 @@ theorem advance_skew_basis_loop.spec (basis : Basis) (m : Std.Usize) (exp log : 
     (hm : aget basis m.val = 65535)
     (htodo : ∀ k, i.val ≤ k → k < 15 → aget basis k = 2 * 2 ^ (k - m.val))
     (hdone : ∀ k, m.val < k → k < i.val → aget basis k = 2 * 2 ^ (k - (m.val + 1))) :
-    engine.field.advance_skew_basis_loop basis m exp log i ⦃ r =>
+    engine.tables.advance_skew_basis_loop basis m exp log i ⦃ r =>
       ∀ k, m.val < k → k < 15 → aget r k = 2 * 2 ^ (k - (m.val + 1)) ⦄ := by
-  unfold engine.field.advance_skew_basis_loop
-  simp only [engine.field.GF_BITS]
+  unfold engine.tables.advance_skew_basis_loop
+  simp only [engine.GF_BITS]
   step as ⟨i1, hi1⟩
   split
   · have hlt : i.val < 15 := by scalar_tac
@@ -340,10 +340,10 @@ decreasing_by scalar_decr_tac
 @[step] theorem advance_skew_basis.spec (basis : Basis) (m : Std.Usize) (exp log : Table)
     (h : TableSpec exp log) (hm : m.val < 15)
     (hb : ∀ k, m.val ≤ k → k < 15 → aget basis k = 2 * 2 ^ (k - m.val)) :
-    engine.field.advance_skew_basis basis m exp log ⦃ r =>
+    engine.tables.advance_skew_basis basis m exp log ⦃ r =>
       ∀ k, m.val < k → k < 15 → aget r k = 2 * 2 ^ (k - (m.val + 1)) ⦄ := by
-  unfold engine.field.advance_skew_basis
-  simp only [engine.field.GF_MODULUS]
+  unfold engine.tables.advance_skew_basis
+  simp only [engine.GF_MODULUS]
   step as ⟨i, hi⟩
   have h0 : i.val = 2 := by
     rw [hi, aget_index _ _ (by scalar_tac), hb _ (Nat.le_refl _) hm, Nat.sub_self]
@@ -386,11 +386,11 @@ theorem fill_skew_loop.spec (skew : SkewT) (exp log : Table) (basis : Basis) (m 
     (hb : ∀ k, m.val ≤ k → k < 15 → aget basis k = 2 * 2 ^ (k - m.val))
     (hdone : ∀ n < m.val, Layer n skew)
     (hframe : ∀ k, (∀ n q, n < 15 → k ≠ idx n q) → aget skew k = aget a0 k) :
-    engine.field.fill_skew_loop skew exp log basis m ⦃ r =>
+    engine.tables.fill_skew_loop skew exp log basis m ⦃ r =>
       (∀ n < 15, Layer n r) ∧
       ∀ k, (∀ n q, n < 15 → k ≠ idx n q) → aget r k = aget a0 k ⦄ := by
-  unfold engine.field.fill_skew_loop
-  simp only [engine.field.GF_BITS]
+  unfold engine.tables.fill_skew_loop
+  simp only [engine.GF_BITS]
   step as ⟨i, hi⟩
   split
   · have hlt : m.val < 15 := by scalar_tac
@@ -422,10 +422,10 @@ decreasing_by scalar_decr_tac
 theorem fill_skew_logarithms_loop.spec (skew : SkewT) (log : Table) (i : Std.Usize)
     (s0 : SkewT) (hi : i.val ≤ 65535) (hdone : ∀ k < i.val, aget skew k = get log (aget s0 k))
     (htodo : ∀ k, i.val ≤ k → k < 65535 → aget skew k = aget s0 k) :
-    engine.field.fill_skew_logarithms_loop skew log i ⦃ r =>
+    engine.tables.fill_skew_logarithms_loop skew log i ⦃ r =>
       ∀ k < 65535, aget r k = get log (aget s0 k) ⦄ := by
-  unfold engine.field.fill_skew_logarithms_loop
-  simp only [engine.field.GF_MODULUS]
+  unfold engine.tables.fill_skew_logarithms_loop
+  simp only [engine.GF_MODULUS]
   step as ⟨i1, hi1⟩
   have h1 : i1.val = 65535 := by rw [hi1]; simp
   split
@@ -458,9 +458,9 @@ termination_by 65535 - i.val
 decreasing_by scalar_decr_tac
 
 @[step] theorem fill_skew_logarithms.spec (skew : SkewT) (log : Table) :
-    engine.field.fill_skew_logarithms skew log ⦃ r =>
+    engine.tables.fill_skew_logarithms skew log ⦃ r =>
       ∀ k < 65535, aget r k = get log (aget skew k) ⦄ := by
-  unfold engine.field.fill_skew_logarithms
+  unfold engine.tables.fill_skew_logarithms
   exact fill_skew_logarithms_loop.spec skew log 0#usize skew (by simp) (by simp)
     (fun _ _ _ => rfl)
 
@@ -478,9 +478,9 @@ theorem idx_lt (m q : Nat) (hm : m ≤ 15) (hq : q < 2 ^ (15 - m)) : idx m q < 6
 `idx m q` is the logarithm of `2 q`. -/
 @[step] theorem fill_skew.spec (skew : SkewT) (exp log : Table) (h : TableSpec exp log)
     (h0 : aget skew 32767 = 0) :
-    engine.field.fill_skew skew exp log ⦃ r =>
+    engine.tables.fill_skew skew exp log ⦃ r =>
       ∀ m ≤ 15, ∀ q < 2 ^ (15 - m), aget r (idx m q) = get log (2 * q) ⦄ := by
-  unfold engine.field.fill_skew
+  unfold engine.tables.fill_skew
   step as ⟨basis1, hb1⟩
   step with fill_skew_loop.spec skew exp log basis1 0#usize skew h (by simp)
     (fun k _ hk => hb1 k hk) (by simp) (fun _ _ => rfl) as ⟨skew1, hl, hf⟩
@@ -503,9 +503,9 @@ theorem aget_repeat (n : Std.Usize) (k : Nat) : aget (Array.repeat n 0#u16) k = 
   · simp [Array.repeat, hk]
 
 @[step] theorem new_skew.spec (exp log : Table) (h : TableSpec exp log) :
-    engine.field.new_skew exp log ⦃ r =>
+    engine.tables.new_skew exp log ⦃ r =>
       ∀ m ≤ 15, ∀ q < 2 ^ (15 - m), aget r (idx m q) = get log (2 * q) ⦄ := by
-  unfold engine.field.new_skew
+  unfold engine.tables.new_skew
   exact fill_skew.spec _ _ _ h (aget_repeat _ _)
 
 end

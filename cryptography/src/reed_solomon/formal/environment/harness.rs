@@ -3,7 +3,8 @@
 use super::{
     super::super::{
         engine::{
-            field::{ExpLog, GfElement},
+            GfElement,
+            tables::ExpLog,
             fwht::{convolve, new_log_walsh},
         },
         rate::schedule::{

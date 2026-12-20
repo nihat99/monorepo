@@ -4,10 +4,7 @@
 //! scaled, and in which order. They reach the shards only through [`Work`], so the same code
 //! drives production's chunked shards and the one-element shards of the formal model.
 //!
-//! This file imports only `engine/field.rs`. `verification/reed_solomon` compiles it
-//! unchanged.
-
-use super::super::engine::field::{GF_MODULUS, GF_ORDER, GfElement, Log};
+use super::super::engine::{GF_MODULUS, GF_ORDER, GfElement, tables::Log};
 
 /// Largest decoding domain that [`locator_direct`] evaluates, bounding the quadratic
 /// calculation and its stack storage.
