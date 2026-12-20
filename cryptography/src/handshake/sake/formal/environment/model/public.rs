@@ -7,8 +7,18 @@
 //! checks a signature against. Which transcript a signature covers is the subject of the claims
 //! about runs, over the terms of [`super::symbolic`].
 
-use crate::{PublicKey, Signature, Signer, Verifier};
-use commonware_codec::{Buf, FixedSize, Read, ReadExt, Write};
+use super::super::{
+    super::super::{
+        exchange::{EphemeralPublicKey, SecretKey},
+        protocol,
+    },
+    rules,
+};
+use crate::{
+    PublicKey, Signature, Signer, Verifier,
+    transcript::{Summary, Transcript},
+};
+use commonware_codec::{Buf, Encode, FixedSize, Read, ReadExt, Write};
 use commonware_math::algebra::Random;
 use commonware_utils::{Array, Span};
 use core::{
@@ -166,3 +176,79 @@ impl TryRng for Refuses {
 }
 
 impl TryCryptoRng for Refuses {}
+
+/// Production's BLAKE3 transcript and X25519 key exchange, instantiating [`rules`] for the
+/// refinement claims that compare [`protocol`] against [`rules`].
+pub(crate) struct Scheme;
+
+impl rules::Terms for Scheme {
+    type Transcript = Transcript;
+    type Ephemeral = EphemeralPublicKey;
+
+    fn time(&self, transcript: &mut Transcript, time_ms: u64) {
+        transcript.commit(time_ms.encode());
+    }
+
+    fn ephemeral(&self, transcript: &mut Transcript, key: &EphemeralPublicKey) {
+        transcript.commit(key.encode());
+    }
+}
+
+impl rules::Exchange<Transcript, EphemeralPublicKey> for Scheme {
+    type Secret = SecretKey;
+
+    fn public(&self, secret: &SecretKey) -> EphemeralPublicKey {
+        secret.public()
+    }
+
+    fn exchange(
+        &self,
+        transcript: &mut Transcript,
+        secret: SecretKey,
+        peer: &EphemeralPublicKey,
+    ) -> bool {
+        protocol::commit_exchange(transcript, secret, peer)
+    }
+}
+
+impl rules::Confirm<Transcript> for Scheme {
+    type Confirmation = Summary;
+
+    fn confirmation(&self, transcript: &Transcript, label: &'static [u8]) -> Summary {
+        transcript.fork(label).summarize()
+    }
+
+    fn same(&self, a: &Summary, b: &Summary) -> bool {
+        a == b
+    }
+}
+
+impl<S: Signer> rules::Identity<Transcript> for S {
+    type Signature = <S as Signer>::Signature;
+
+    fn commit(&self, transcript: &mut Transcript) {
+        transcript.commit(self.public_key().encode());
+    }
+
+    fn sign(&self, transcript: &Transcript) -> <S as Signer>::Signature {
+        transcript.sign(self)
+    }
+}
+
+impl<P: PublicKey> rules::Peer<Transcript> for P {
+    type Signature = <P as Verifier>::Signature;
+
+    fn commit(&self, transcript: &mut Transcript) {
+        transcript.commit(self.encode());
+    }
+
+    fn verify(&self, transcript: &Transcript, signature: &<P as Verifier>::Signature) -> bool {
+        transcript.verify(self, signature)
+    }
+}
+
+impl<R: CryptoRng> rules::Fresh<SecretKey> for R {
+    fn draw(self) -> SecretKey {
+        SecretKey::new(self)
+    }
+}

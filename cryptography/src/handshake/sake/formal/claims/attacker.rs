@@ -23,9 +23,9 @@
 //! A run executes a [`Schedule`]: every [`Action`], from who dials whom to what the attacker sends
 //! and what leaks when, is the attacker's choice.
 
-use super::super::{
-    super::rules::{Syn, SynAck},
-    environment::model::symbolic::{Term, identity, shared},
+use super::super::environment::{
+    model::symbolic::{Term, identity, shared},
+    rules::{Syn, SynAck},
 };
 
 /// How the attacker computes a term from the terms it knows.
@@ -229,12 +229,12 @@ pub(crate) struct Listen {
 pub(crate) type Schedule = Vec<Action>;
 
 #[cfg(test)]
-use super::super::{
-    super::rules::{self, Context, Terms, Window},
-    environment::model::{
+use super::super::environment::{
+    model::{
         instance::{Draw, Native, Signer},
         symbolic,
     },
+    rules::{self, Context, Terms, Window},
 };
 
 /// A deliberately insecure instance: like [`Native`], but a transcript does not commit ephemeral

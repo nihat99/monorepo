@@ -1,10 +1,7 @@
 //! Runs of the symbolic handshake, and a differential test against production's public steps.
 
 use super::{
-    super::{
-        Context as Ctx, dial_start, listen_start, protocol,
-        rules::{self, Context, Syn, Terms, Window},
-    },
+    super::{Context as Ctx, dial_start, listen_start, protocol},
     claims::{
         self,
         attacker::{
@@ -15,6 +12,7 @@ use super::{
     },
     environment::{
         harness::{public_context, syn as harness_syn},
+        rules::{self, Context, Syn, Terms, Window},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
             public::{Sig, Zeros},
@@ -892,6 +890,16 @@ fn public_claims_hold_on_honest_and_rejected_messages() {
                         assert!(check_all(&Claim::Dial(inputs::Dial {
                             dialer: copy_peer(&input.dialer),
                             msg,
+                        })));
+                    }
+                    let matching = public_context(&input.dialer)
+                        .transcript
+                        .fork(b"confirmation_d2l")
+                        .summarize();
+                    for confirmation in [matching, input.msg.confirmation] {
+                        assert!(check_all(&Claim::ListenEnd(inputs::ListenEnd {
+                            listener: copy_peer(&input.dialer),
+                            confirmation,
                         })));
                     }
                 }

@@ -33,7 +33,7 @@ structure Erased (p : PTrace) : Prop where
     p.events[c] = .SessionCompromised o k → FinishOf k p.events[j] → c < j
 
 theorem listenSecret_ne_dialKept {e e' : Bool} {t t' : Term} {now now' l d' : Std.U64}
-    {d l' : Term} {y x : Std.Usize} {msg : rules.Syn Term Term} :
+    {d l' : Term} {y x : Std.Usize} {msg : formal.environment.rules.Syn Term Term} :
     listenSecret e t now l d y msg ≠ dialKept e' t' now' d' l' x := by
   intro h
   cases e' <;> simp [listenSecret, dialKept, dialSigned] at h
@@ -168,7 +168,7 @@ theorem erased_prun (l : List Action) (hl : l.length ≤ Usize.max) : Erased (pr
           exact h2
 
 theorem dial_prefix {e e' : Bool} {ns ns' now now' d d' l l' : Std.U64} {x x0 z : Std.Usize}
-    {msg : rules.SynAck Term Term Term}
+    {msg : formal.environment.rules.SynAck Term Term Term}
     (h : extendsB (dialSecret z (dialKept e (start ns e) now d (ident l) x0) msg)
       (dialKept e' (start ns' e') now' d' (ident l') x) = true) :
     dialKept e' (start ns' e') now' d' (ident l') x =
@@ -181,7 +181,7 @@ theorem dial_prefix {e e' : Bool} {ns ns' now now' d d' l l' : Std.U64} {x x0 z 
     simp_all
 
 theorem listen_prefix {e e' : Bool} {ns ns' now now' l l' d d' : Std.U64} {y y' : Std.Usize}
-    {msg msg' : rules.Syn Term Term}
+    {msg msg' : formal.environment.rules.Syn Term Term}
     (h : extendsB (listenSecret e (start ns e) now l (ident d) y msg)
       (listenSecret e' (start ns' e') now' l' (ident d') y' msg') = true) :
     listenSecret e' (start ns' e') now' l' (ident d') y' msg' =

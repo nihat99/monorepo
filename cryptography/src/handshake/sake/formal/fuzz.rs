@@ -11,7 +11,6 @@
 use super::{
     super::{
         Context as Ctx, Error, Version, dial_end, dial_start, listen_end, listen_start, protocol,
-        rules::{self, Context, Rejection, Syn, Window},
     },
     claims::{
         self,
@@ -20,6 +19,7 @@ use super::{
     },
     environment::{
         harness::public_context,
+        rules::{self, Context, Rejection, Syn, Window},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
             public::Zeros,
@@ -123,8 +123,10 @@ pub enum Claim {
     Handshake(inputs::Handshake),
     /// `handshake_completes`.
     HandshakeCompletes(inputs::HandshakeCompletes),
-    /// `dial_accepts_only`.
+    /// `dial_accepts_only`, `dial_start_matches_rules`, and `dial_end_matches_rules`.
     Dial(inputs::Dial),
+    /// `listen_end_matches_rules`.
+    ListenEnd(inputs::ListenEnd),
     /// `dialer_signature_binds`.
     DialerSignatureBinds(inputs::DialerSignatureBinds),
     /// `listener_signature_binds`.
@@ -153,11 +155,18 @@ pub enum Claim {
 pub fn check<H: Hash<Term, Digest = Vec<u8>>>(hash: &H, claim: &Claim) -> bool {
     match claim {
         Claim::Listen(input) => {
-            claims::listen_draws_after_verifying(input) && claims::listen_accepts_only(input)
+            claims::listen_draws_after_verifying(input)
+                && claims::listen_accepts_only(input)
+                && claims::listen_start_matches_rules(input)
         }
         Claim::Handshake(input) => claims::listener_rejects_other_version(hash, &Native, input),
         Claim::HandshakeCompletes(input) => claims::handshake_completes(hash, input),
-        Claim::Dial(input) => claims::dial_accepts_only(input),
+        Claim::Dial(input) => {
+            claims::dial_accepts_only(input)
+                && claims::dial_start_matches_rules(&input.dialer)
+                && claims::dial_end_matches_rules(input)
+        }
+        Claim::ListenEnd(input) => claims::listen_end_matches_rules(input),
         Claim::DialerSignatureBinds(input) => claims::dialer_signature_binds(hash, &Native, input),
         Claim::ListenerSignatureBinds(input) => {
             claims::listener_signature_binds(hash, &Native, input)

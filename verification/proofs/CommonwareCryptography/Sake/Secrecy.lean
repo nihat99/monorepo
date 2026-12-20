@@ -326,7 +326,7 @@ theorem sinv_compromise (p : PTrace) (inv : Inv p) (sinv : SInv p) (s : Std.Usiz
   · exact sinv
 
 theorem listenSecret_fresh {e e' : Bool} {t t' : Term} {now now' l l' : Std.U64}
-    {d d' : Term} {y y' : Std.Usize} {msg msg' : rules.Syn Term Term}
+    {d d' : Term} {y y' : Std.Usize} {msg msg' : formal.environment.rules.Syn Term Term}
     (h : listenSecret e t now l d y msg = listenSecret e' t' now' l' d' y' msg') : y = y' := by
   simp only [listenSecret, listenSigned, Term.Commit.injEq, Term.Ephemeral.injEq] at h
   exact h.1.2.1
@@ -580,7 +580,7 @@ theorem links_prun (l : List Action) : Links (prun l) := by
 
 /-- A listener's transcript that extends a dialer's kept one carries the dialer's ephemeral key. -/
 theorem listen_extends_dial {e e' : Bool} {ns ns' now now' l d d' l' : Std.U64} {y x : Std.Usize}
-    {msg : rules.Syn Term Term}
+    {msg : formal.environment.rules.Syn Term Term}
     (h : extendsB (listenSecret e (start ns e) now l (ident d) y msg)
       (dialKept e' (start ns' e') now' d' (ident l') x) = true) :
     msg.epk = .Ephemeral x 0#u64 := by
@@ -621,7 +621,7 @@ the transcript extends. -/
 def SessionLeaked (es : List Event) (t : Term) : Prop :=
   ∃ o kept, Event.SessionCompromised o kept ∈ es ∧ extendsB t kept = true
 
-theorem dialSecret_extends (x : Std.Usize) (kept : Term) (msg : rules.SynAck Term Term Term) :
+theorem dialSecret_extends (x : Std.Usize) (kept : Term) (msg : formal.environment.rules.SynAck Term Term Term) :
     extendsB (dialSecret x kept msg) kept = true :=
   extendsB_commit _ (extendsB_commit _ (extendsB_commit _ (extendsB_self _)))
 

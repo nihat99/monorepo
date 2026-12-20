@@ -12,3 +12,5 @@ pub(crate) mod extract;
 pub(crate) mod harness;
 #[path = "environment/model.rs"]
 pub(crate) mod model;
+#[path = "environment/rules.rs"]
+pub(crate) mod rules;

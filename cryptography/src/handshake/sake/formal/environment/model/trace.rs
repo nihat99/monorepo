@@ -23,11 +23,11 @@
 #![allow(clippy::match_like_matches_macro, clippy::question_mark)]
 
 use super::{
-    super::super::{
-        super::rules::{self, Context, Syn, SynAck, Window},
-        claims::attacker::{
+    super::{
+        super::claims::attacker::{
             Action, Dial, Listen, Recipe, SynAckRecipe, derive, derive_syn, derive_syn_ack,
         },
+        rules::{self, Context, Syn, SynAck, Window},
     },
     instance::{Draw, Native, Signer},
     symbolic::{self, Term},

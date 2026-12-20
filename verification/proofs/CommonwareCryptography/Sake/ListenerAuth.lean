@@ -30,9 +30,9 @@ def ListenersStarted (p : PTrace) : Prop :=
 
 /-- A listener that answers, answers a dialer that started with it, unless the dialer's key
 leaked. -/
-theorem listen_started (p : PTrace) (inv : Inv p) (r : SynRecipe) (msg : rules.Syn Term Term)
-    (hm : pderiveSyn p.known r = some msg) (e : Bool) (ns now : Std.U64) (w : rules.Window)
-    (l d : Std.U64) (y : Std.Usize) (agreed : Term) (a : rules.SynAck Term Term Term)
+theorem listen_started (p : PTrace) (inv : Inv p) (r : SynRecipe) (msg : formal.environment.rules.Syn Term Term)
+    (hm : pderiveSyn p.known r = some msg) (e : Bool) (ns now : Std.U64) (w : formal.environment.rules.Window)
+    (l d : Std.U64) (y : Std.Usize) (agreed : Term) (a : formal.environment.rules.SynAck Term Term Term)
     (hr : listenStart e (start ns e) now w l (ident d) y msg = .Ok (agreed, a)) :
     Started p.events l d agreed := by
   obtain ⟨rfl, -, hv⟩ := listenStart_ok hr

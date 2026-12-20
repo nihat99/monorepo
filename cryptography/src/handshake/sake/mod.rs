@@ -85,8 +85,6 @@ pub use error::Error;
 
 mod exchange;
 
-mod rules;
-
 // The formal module is fuzz glue like crate::fuzz, so it is as unstable. verification/sake
 // extracts it from this crate with `--cfg lawful`.
 commonware_macros::stability_scope!(ALPHA, cfg(any(test, feature = "fuzz", lawful)) {

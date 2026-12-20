@@ -3,10 +3,8 @@
 //! contexts, messages and outcomes of production's public steps. It adds no assumption of its own.
 
 use super::{
-    super::{
-        super::rules::{self, Context, Exchange, Rejection, Syn, SynAck, Window},
-        claims::inputs::{DialerRun, ListenerRun},
-    },
+    super::claims::inputs::{DialerRun, ListenerRun},
+    rules::{self, Context, Exchange, Rejection, Syn, SynAck, Window},
     model::{
         instance::{Draw, Hashed, Keyed, Native, Signer},
         symbolic::{self, Term},
@@ -15,11 +13,15 @@ use super::{
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
     super::{
-        super::{Error, protocol},
+        super::{Error, exchange::EphemeralPublicKey, protocol},
         claims::inputs::{Peer, SynAckFields, SynFields},
     },
     model::public::{Key, Participant, Sig},
 };
+#[cfg(any(test, feature = "fuzz", lawful))]
+use crate::transcript::{self, Summary, Transcript};
+#[cfg(any(test, feature = "fuzz", lawful))]
+use commonware_codec::Encode;
 use crate::formal_hash::Hash;
 
 /// The `Syn` of the dialer `run` under the key exchange `kex`.
@@ -170,6 +172,71 @@ pub(crate) const fn rejected_alike<A, B>(a: &Result<A, Error>, b: &Result<B, Err
         | (Err(Error::InvalidSignature), Err(Error::InvalidSignature))
         | (Err(Error::InvalidEphemeralKey), Err(Error::InvalidEphemeralKey))
         | (Err(Error::InvalidConfirmation), Err(Error::InvalidConfirmation)) => true,
+        _ => false,
+    }
+}
+
+/// The `rules::Syn` with `fields`.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn rules_syn(fields: &SynFields) -> Syn<EphemeralPublicKey, Sig> {
+    Syn {
+        time_ms: fields.time_ms,
+        epk: fields.epk.clone(),
+        sig: fields.sig,
+    }
+}
+
+/// The `rules::SynAck` with `fields`.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn rules_syn_ack(fields: &SynAckFields) -> SynAck<EphemeralPublicKey, Sig, Summary> {
+    SynAck {
+        time_ms: fields.time_ms,
+        epk: fields.epk.clone(),
+        sig: fields.sig,
+        confirmation: fields.confirmation,
+    }
+}
+
+/// Whether two summaries are equal under every reflexive equality predicate (for an arbitrary
+/// opaque `Summary::eq`, universally quantified equality here is equivalent to `a == b`).
+#[cfg(any(test, feature = "fuzz", lawful))]
+#[allow(clippy::eq_op)]
+pub(crate) fn same_summary(a: &Summary, b: &Summary) -> bool {
+    if a == a { a == b } else { true }
+}
+
+/// Whether two transcripts have the same summary.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn same_transcript(a: &Transcript, b: &Transcript) -> bool {
+    same_summary(&a.summarize(), &b.summarize())
+}
+
+/// Whether two ephemeral public keys have the same encoding.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn same_epk(a: &EphemeralPublicKey, b: &EphemeralPublicKey) -> bool {
+    let mut ta = Transcript::new(b"", transcript::Version::V1);
+    ta.commit(a.encode());
+    let mut tb = Transcript::new(b"", transcript::Version::V1);
+    tb.commit(b.encode());
+    same_summary(&ta.summarize(), &tb.summarize())
+}
+
+/// Whether production's `Error` matches `rules::Rejection`.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn same_rejection(
+    err: &Error,
+    rej: Rejection,
+    time_ms: u64,
+    start: u64,
+    end: u64,
+) -> bool {
+    match (err, rej) {
+        (Error::InvalidTimestamp(t, range), Rejection::Timestamp) => {
+            *t == time_ms && range.start == start && range.end == end
+        }
+        (Error::InvalidSignature, Rejection::Signature)
+        | (Error::InvalidEphemeralKey, Rejection::Ephemeral)
+        | (Error::InvalidConfirmation, Rejection::Confirmation) => true,
         _ => false,
     }
 }

@@ -15,7 +15,7 @@ open formal.environment.model.symbolic formal.claims.attacker formal.environment
 
 variable {H D : Type _} {HI : commonware_cryptography.formal.environment.Hash H Term D}
   {A : core.convert.AsRef D (Slice Std.U8)} {h : H}
-  {K : Type _} {KI : rules.Exchange K Term Term Std.Usize} {k : K}
+  {K : Type _} {KI : formal.environment.rules.Exchange K Term Term Std.Usize} {k : K}
 
 /-- The `Syn` of a dialer under the key exchange. -/
 theorem dialer_syn_eq (kl : KLawful KI k) (ns : Std.U64) (early : Bool) (now : Std.U64)
@@ -23,7 +23,7 @@ theorem dialer_syn_eq (kl : KLawful KI k) (ns : Std.U64) (early : Bool) (now : S
     formal.environment.harness.dialer_syn HI KI A h k ⟨ns, early, now, dialer, listener, secret⟩ =
       RustM.ok (⟨now, pubF kl secret, .Signature (.Key dialer)
         (dialSignedK early (start ns early) now dialer listener (pubF kl secret))⟩ :
-          rules.Syn Term Term) := by
+          formal.environment.rules.Syn Term Term) := by
   simp [formal.environment.harness.dialer_syn, start_ok, clone_ok, kdial_start_eq kl]
 
 theorem dialSignedK_inj {ns ns' now now' : Std.U64} {early early' : Bool} {dialer : Std.U64}
@@ -55,8 +55,8 @@ theorem dialer_signature_binds_true (law : Lawful HI A h) (kl : KLawful KI k) (i
 
 /-- The `SynAck` of a listener under the key exchange, if it answers. -/
 theorem listener_syn_ack_eq (law : Lawful HI A h) (kl : KLawful KI k) (ns : Std.U64) (early : Bool)
-    (now : Std.U64) (window : rules.Window) (listener : Std.U64) (dialer : Term)
-    (secret : Std.Usize) (msg : rules.Syn Term Term) :
+    (now : Std.U64) (window : formal.environment.rules.Window) (listener : Std.U64) (dialer : Term)
+    (secret : Std.Usize) (msg : formal.environment.rules.Syn Term Term) :
     formal.environment.harness.listener_syn_ack HI KI A h k
         ⟨ns, early, now, window, listener, dialer, secret, msg⟩ =
       RustM.ok (match kListenStart law kl early (start ns early) now window listener dialer secret
@@ -69,7 +69,7 @@ theorem listener_syn_ack_eq (law : Lawful HI A h) (kl : KLawful KI k) (ns : Std.
     ⟨t, a⟩ | r <;> rfl
 
 theorem listenSignedK_inj {ns ns' now now' : Std.U64} {early early' : Bool} {listener : Std.U64}
-    {dialer dialer' e e' : Term} {msg msg' : rules.Syn Term Term}
+    {dialer dialer' e e' : Term} {msg msg' : formal.environment.rules.Syn Term Term}
     (h : listenSignedK early (start ns early) now listener dialer e msg =
       listenSignedK early' (start ns' early') now' listener dialer' e' msg') :
     ns = ns' ∧ early = early' ∧ now = now' ∧ dialer = dialer' ∧ e = e' ∧
@@ -78,8 +78,8 @@ theorem listenSignedK_inj {ns ns' now now' : Std.U64} {early early' : Bool} {lis
 
 /-- A listener that answers signs its transcript with its key and sends its ephemeral key. -/
 theorem kListenStart_ok {law : Lawful HI A h} {kl : KLawful KI k} {early : Bool} {transcript : Term}
-    {now : Std.U64} {window : rules.Window} {listener : formal.environment.model.instance.Signer} {dialer : Term}
-    {secret : Std.Usize} {msg : rules.Syn Term Term} {t : Term} {a : rules.SynAck Term Term D}
+    {now : Std.U64} {window : formal.environment.rules.Window} {listener : formal.environment.model.instance.Signer} {dialer : Term}
+    {secret : Std.Usize} {msg : formal.environment.rules.Syn Term Term} {t : Term} {a : formal.environment.rules.SynAck Term Term D}
     (h : kListenStart law kl early transcript now window listener dialer secret msg = .Ok (t, a)) :
     a.epk = pubF kl secret ∧
       a.sig = .Signature (.Key listener)

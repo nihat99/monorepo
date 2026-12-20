@@ -25,7 +25,7 @@ theorem dh_comm (a b : Std.Usize) (r : Std.U64) :
   · simp [h1, h2]
   · omega
 
-theorem claims_inside_ok (window : rules.Window) (time : Std.U64) :
+theorem claims_inside_ok (window : formal.environment.rules.Window) (time : Std.U64) :
     formal.claims.terms.inside window time = RustM.ok (decide (inside window time)) := by
   unfold formal.claims.terms.inside inside
   by_cases h1 : window.start.val ≤ time.val <;> by_cases h2 : time.val < window.end.val <;>

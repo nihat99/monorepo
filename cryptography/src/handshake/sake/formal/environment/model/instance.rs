@@ -19,7 +19,7 @@
 #![allow(clippy::match_like_matches_macro)]
 
 use super::{
-    super::super::super::rules::{Confirm, Exchange, Fresh, Identity, Peer, Terms},
+    super::rules::{Confirm, Exchange, Fresh, Identity, Peer, Terms},
     symbolic::{self, Term},
 };
 use crate::formal_hash::{Hash, same};

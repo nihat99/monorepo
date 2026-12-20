@@ -13,7 +13,7 @@ open formal.environment.model.symbolic formal.claims.attacker formal.environment
 
 variable {H D : Type _} {HI : commonware_cryptography.formal.environment.Hash H Term D}
   {A : core.convert.AsRef D (Slice Std.U8)} {h : H}
-  {K : Type _} {KI : rules.Exchange K Term Term Std.Usize} {k : K}
+  {K : Type _} {KI : formal.environment.rules.Exchange K Term Term Std.Usize} {k : K}
 
 theorem low_order_eq (t : Term) : formal.claims.terms.low_order t = RustM.ok (lowOrder t) := by
   cases t <;> simp [formal.claims.terms.low_order, lowOrder]

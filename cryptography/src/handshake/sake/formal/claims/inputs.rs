@@ -8,9 +8,9 @@ use super::super::{
     environment::model::public::Sig,
 };
 use super::{
-    super::{
-        super::rules::{Syn, SynAck, Window},
-        environment::model::{instance::Signer, symbolic::Term},
+    super::environment::{
+        model::{instance::Signer, symbolic::Term},
+        rules::{Syn, SynAck, Window},
     },
     attacker::{Recipe, Schedule},
 };
@@ -328,4 +328,14 @@ pub(crate) struct Dial {
     pub(crate) dialer: Peer,
     /// The `SynAck` that the dialer reads.
     pub(crate) msg: SynAckFields,
+}
+
+/// The input of `listen_end_matches_rules`: a listener and the confirmation it reads.
+#[cfg(any(test, feature = "fuzz", lawful))]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct ListenEnd {
+    /// The listener.
+    pub(crate) listener: Peer,
+    /// The confirmation carried in `Ack`.
+    pub(crate) confirmation: Summary,
 }

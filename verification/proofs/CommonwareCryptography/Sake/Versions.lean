@@ -14,7 +14,7 @@ open formal.environment.model.symbolic formal.claims.attacker formal.environment
 
 variable {H D : Type _} {HI : commonware_cryptography.formal.environment.Hash H Term D}
   {A : core.convert.AsRef D (Slice Std.U8)} {h : H}
-  {K : Type _} {KI : rules.Exchange K Term Term Std.Usize} {k : K}
+  {K : Type _} {KI : formal.environment.rules.Exchange K Term Term Std.Usize} {k : K}
 
 theorem listener_rejects_other_version_true (law : Lawful HI A h) (kl : KLawful KI k) (input : formal.claims.inputs.Handshake) :
     formal.claims.listener_rejects_other_version HI KI A h k input = RustM.ok true := by

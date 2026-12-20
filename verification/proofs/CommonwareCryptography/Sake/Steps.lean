@@ -1,7 +1,7 @@
 module
 public import CommonwareCryptography.Sake.Native
 
-/-! What the four production steps of `cryptography/src/handshake/sake/rules.rs` compute on the
+/-! What the four production steps of `cryptography/src/handshake/sake/formal.environment.rules.rs` compute on the
 symbolic instance. Checked. Each step is a Lean function on terms, and each lemma equates it with
 the extracted step, so later proofs read terms instead of monadic code. -/
 
@@ -11,15 +11,15 @@ open formal.environment.model.symbolic formal.claims.attacker formal.environment
 @[expose] public section
 
 /-- Whether `time` lies in `window`. -/
-def inside (window : rules.Window) (time : Std.U64) : Prop :=
+def inside (window : formal.environment.rules.Window) (time : Std.U64) : Prop :=
   window.start.val ≤ time.val ∧ time.val < window.end.val
 
-instance (window : rules.Window) (time : Std.U64) : Decidable (inside window time) := by
+instance (window : formal.environment.rules.Window) (time : Std.U64) : Decidable (inside window time) := by
   unfold inside; infer_instance
 
-theorem contains_ok (window : rules.Window) (time : Std.U64) :
-    rules.Window.contains window time = RustM.ok (decide (inside window time)) := by
-  unfold rules.Window.contains inside
+theorem contains_ok (window : formal.environment.rules.Window) (time : Std.U64) :
+    formal.environment.rules.Window.contains window time = RustM.ok (decide (inside window time)) := by
+  unfold formal.environment.rules.Window.contains inside
   by_cases h : window.start.val ≤ time.val <;> simp [h]
 
 /-- The transcript that both peers start from: the namespace, then the version. -/
@@ -62,24 +62,24 @@ def dialKept (early : Bool) (transcript : Term) (now : Std.U64) (dialer : formal
   let signed := dialSigned early transcript now dialer listener secret
   if early then signed else Term.Commit signed (.Identity (.Key dialer))
 
-theorem dial_start_eq (early : Bool) (transcript : Term) (now : Std.U64) (window : rules.Window)
+theorem dial_start_eq (early : Bool) (transcript : Term) (now : Std.U64) (window : formal.environment.rules.Window)
     (dialer : formal.environment.model.instance.Signer) (listener : Term) (secret : Std.Usize) :
-    rules.dial_start NT NE
-      Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm
-      Term.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm
-      Draw.Insts.Commonware_cryptographyHandshakeSakeRulesFreshUsize () ()
+    formal.environment.rules.dial_start NT NE
+      Signer.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesIdentityTermTerm
+      Term.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm
+      Draw.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesFreshUsize () ()
       { early, transcript, now, window, signer := dialer, peer := listener } secret =
     RustM.ok (secret, dialKept early transcript now dialer listener secret,
       { time_ms := now, epk := .Ephemeral secret 0#u64,
         sig := .Signature (.Key dialer) (dialSigned early transcript now dialer listener secret) })
     := by
-  cases early <;> simp [rules.dial_start, dialKept, dialSigned]
+  cases early <;> simp [formal.environment.rules.dial_start, dialKept, dialSigned]
 
 /-! ## The listener's first step -/
 
 /-- The transcript under which a listener verifies the dialer's signature. -/
 def listenOpening (early : Bool) (transcript : Term) (listener : formal.environment.model.instance.Signer) (dialer : Term)
-    (msg : rules.Syn Term Term) : Term :=
+    (msg : formal.environment.rules.Syn Term Term) : Term :=
   let opened := Term.Commit (Term.Commit transcript (.Time msg.time_ms)) (.Identity (.Key listener))
   let named := if early then Term.Commit opened dialer else opened
   Term.Commit named msg.epk
@@ -87,20 +87,20 @@ def listenOpening (early : Bool) (transcript : Term) (listener : formal.environm
 /-- The transcript that a listener signs: the opening, in V0 the dialer's identity, then its
 timestamp and ephemeral key. -/
 def listenSigned (early : Bool) (transcript : Term) (now : Std.U64) (listener : formal.environment.model.instance.Signer)
-    (dialer : Term) (secret : Std.Usize) (msg : rules.Syn Term Term) : Term :=
+    (dialer : Term) (secret : Std.Usize) (msg : formal.environment.rules.Syn Term Term) : Term :=
   let opening := listenOpening early transcript listener dialer msg
   let named := if early then opening else Term.Commit opening dialer
   Term.Commit (Term.Commit named (.Time now)) (.Ephemeral secret 0#u64)
 
 /-- The secret transcript of a listener. -/
 def listenSecret (early : Bool) (transcript : Term) (now : Std.U64) (listener : formal.environment.model.instance.Signer)
-    (dialer : Term) (secret : Std.Usize) (msg : rules.Syn Term Term) : Term :=
+    (dialer : Term) (secret : Std.Usize) (msg : formal.environment.rules.Syn Term Term) : Term :=
   Term.Commit (listenSigned early transcript now listener dialer secret msg) (dh secret msg.epk)
 
 /-- What a listener's first step returns. -/
-def listenStart (early : Bool) (transcript : Term) (now : Std.U64) (window : rules.Window)
-    (listener : formal.environment.model.instance.Signer) (dialer : Term) (secret : Std.Usize) (msg : rules.Syn Term Term) :
-    core.result.Result (Term × rules.SynAck Term Term Term) rules.Rejection :=
+def listenStart (early : Bool) (transcript : Term) (now : Std.U64) (window : formal.environment.rules.Window)
+    (listener : formal.environment.model.instance.Signer) (dialer : Term) (secret : Std.Usize) (msg : formal.environment.rules.Syn Term Term) :
+    core.result.Result (Term × formal.environment.rules.SynAck Term Term Term) formal.environment.rules.Rejection :=
   if inside window msg.time_ms then
     if verifies dialer (listenOpening early transcript listener dialer msg) msg.sig then
       if lowOrder msg.epk then .Err .Ephemeral
@@ -115,15 +115,15 @@ def listenStart (early : Bool) (transcript : Term) (now : Std.U64) (window : rul
   else .Err .Timestamp
 
 theorem listen_start_eq (early : Bool) (transcript : Term) (now : Std.U64)
-    (window : rules.Window) (listener : formal.environment.model.instance.Signer) (dialer : Term) (secret : Std.Usize)
-    (msg : rules.Syn Term Term) :
-    rules.listen_start NT NE NC
-      Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm
-      Term.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm
-      Draw.Insts.Commonware_cryptographyHandshakeSakeRulesFreshUsize () () ()
+    (window : formal.environment.rules.Window) (listener : formal.environment.model.instance.Signer) (dialer : Term) (secret : Std.Usize)
+    (msg : formal.environment.rules.Syn Term Term) :
+    formal.environment.rules.listen_start NT NE NC
+      Signer.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesIdentityTermTerm
+      Term.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm
+      Draw.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesFreshUsize () () ()
       { early, transcript, now, window, signer := listener, peer := dialer } secret msg =
     RustM.ok (listenStart early transcript now window listener dialer secret msg) := by
-  simp only [rules.listen_start, contains_ok, listenStart]
+  simp only [formal.environment.rules.listen_start, contains_ok, listenStart]
   by_cases hw : inside window msg.time_ms
   · by_cases hl : lowOrder msg.epk <;>
       cases early <;> simp [hw, hl, listenOpening, listenSigned, listenSecret]
@@ -132,18 +132,18 @@ theorem listen_start_eq (early : Bool) (transcript : Term) (now : Std.U64)
 /-! ## The last steps -/
 
 /-- The transcript under which a dialer verifies the listener's signature. -/
-def dialSignedBack (transcript : Term) (msg : rules.SynAck Term Term Term) : Term :=
+def dialSignedBack (transcript : Term) (msg : formal.environment.rules.SynAck Term Term Term) : Term :=
   Term.Commit (Term.Commit transcript (.Time msg.time_ms)) msg.epk
 
 /-- The secret transcript of a dialer. -/
-def dialSecret (secret : Std.Usize) (transcript : Term) (msg : rules.SynAck Term Term Term) :
+def dialSecret (secret : Std.Usize) (transcript : Term) (msg : formal.environment.rules.SynAck Term Term Term) :
     Term :=
   Term.Commit (dialSignedBack transcript msg) (dh secret msg.epk)
 
 /-- What a dialer's last step returns. -/
-def dialEnd (secret : Std.Usize) (transcript listener : Term) (window : rules.Window)
-    (msg : rules.SynAck Term Term Term) :
-    core.result.Result (Term × Term) rules.Rejection :=
+def dialEnd (secret : Std.Usize) (transcript listener : Term) (window : formal.environment.rules.Window)
+    (msg : formal.environment.rules.SynAck Term Term Term) :
+    core.result.Result (Term × Term) formal.environment.rules.Rejection :=
   if inside window msg.time_ms then
     if verifies listener (dialSignedBack transcript msg) msg.sig then
       if lowOrder msg.epk then .Err .Ephemeral
@@ -154,13 +154,13 @@ def dialEnd (secret : Std.Usize) (transcript listener : Term) (window : rules.Wi
     else .Err .Signature
   else .Err .Timestamp
 
-theorem dial_end_eq (secret : Std.Usize) (transcript listener : Term) (window : rules.Window)
-    (msg : rules.SynAck Term Term Term) :
-    rules.dial_end NT NE NC
-      Term.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm () () () secret transcript listener window
+theorem dial_end_eq (secret : Std.Usize) (transcript listener : Term) (window : formal.environment.rules.Window)
+    (msg : formal.environment.rules.SynAck Term Term Term) :
+    formal.environment.rules.dial_end NT NE NC
+      Term.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm () () () secret transcript listener window
       msg =
     RustM.ok (dialEnd secret transcript listener window msg) := by
-  simp only [rules.dial_end, contains_ok, dialEnd]
+  simp only [formal.environment.rules.dial_end, contains_ok, dialEnd]
   by_cases hw : inside window msg.time_ms
   · by_cases hl : lowOrder msg.epk <;> simp [hw, hl, dialSecret, dialSignedBack]
     split_ifs <;> simp_all
@@ -171,9 +171,9 @@ def listenEnd (transcript confirmation : Term) : Option Term :=
   if confirmation = .Code transcript dialerTag then .some transcript else .none
 
 theorem listen_end_eq (transcript confirmation : Term) :
-    rules.listen_end NC () transcript confirmation =
+    formal.environment.rules.listen_end NC () transcript confirmation =
     RustM.ok (listenEnd transcript confirmation) := by
-  simp [rules.listen_end, listenEnd]
+  simp [formal.environment.rules.listen_end, listenEnd]
 
 end
 end commonware_cryptography.handshake.sake.formal

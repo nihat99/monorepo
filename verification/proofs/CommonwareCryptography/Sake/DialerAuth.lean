@@ -23,7 +23,7 @@ theorem verifies_ident {q : Std.U64} {t sig : Term} (h : verifies (ident q) t si
 /-- A dialer that finishes, finishes what its listener answered, unless the listener's key
 leaked. -/
 theorem finish_dial_answered (p : PTrace) (inv : Inv p) (r : SynAckRecipe)
-    (msg : rules.SynAck Term Term Term) (hm : pderiveSynAck p.known r = some msg) (d l : Std.U64) (x : Std.Usize) (t : Term)
+    (msg : formal.environment.rules.SynAck Term Term Term) (hm : pderiveSynAck p.known r = some msg) (d l : Std.U64) (x : Std.Usize) (t : Term)
     (st en : Std.U64) (hs : Session.Dialer d l x t st en ∈ p.sessions) (ack agreed : Term)
     (hr : dialEnd x t (ident l) ⟨st, en⟩ msg = .Ok (ack, agreed)) :
     Event.ListenAnswered l d agreed ∈ p.events ∨ Event.KeyCompromised l ∈ p.events := by

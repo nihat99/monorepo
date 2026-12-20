@@ -276,7 +276,7 @@ theorem cinv_prun (l : List Action) : CInv (prun l) := by
 
 /-- A dialer's secret transcript that is a listener's names the same two participants. -/
 theorem names_match {e e' : Bool} {ns ns' now now' d d' l l' : Std.U64} {x y : Std.Usize}
-    {msg : rules.SynAck Term Term Term} {msgL : rules.Syn Term Term}
+    {msg : formal.environment.rules.SynAck Term Term Term} {msgL : formal.environment.rules.Syn Term Term}
     (h : dialSecret x (dialKept e' (start ns' e') now' d' (ident l') x) msg =
       listenSecret e (start ns e) now l (ident d) y msgL) : d' = d ∧ l' = l := by
   cases e <;> cases e' <;>

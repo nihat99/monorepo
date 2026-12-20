@@ -84,7 +84,7 @@ charon = [
   "--opaque=commonware_cryptography::handshake::sake::exchange::EphemeralPublicKey",
   "--opaque=commonware_cryptography::handshake::sake::exchange::_::public",
   "--opaque=commonware_cryptography::handshake::sake::exchange::_::exchange",
-  "--opaque=commonware_cryptography::handshake::sake::protocol::_::exchange",
+  "--opaque=commonware_cryptography::handshake::sake::protocol::commit_exchange",
   "--opaque={impl commonware_codec::codec::Write for commonware_cryptography::handshake::sake::exchange::EphemeralPublicKey}",
   "--opaque={impl core::clone::Clone for commonware_cryptography::handshake::sake::exchange::EphemeralPublicKey}",
   "--include=x25519_dalek::x25519::EphemeralSecret",
@@ -94,6 +94,7 @@ charon = [
   "--opaque={impl core::convert::From<commonware_cryptography::handshake::sake::protocol::Version> for commonware_codec::mode::Mode}",
   "--opaque=commonware_cryptography::Signer::from_seed",
   "--include=commonware_codec::extensions::ReadExt::read",
+  "--include=core::ops::range::_::contains",
   "--hide-traits=commonware_math::algebra::Random",
   "--opaque=commonware_codec::error::Error",
   "--opaque={impl core::fmt::Debug for _}",
@@ -117,7 +118,7 @@ aeneas = [
   "-abstract-externals", "commonware_cryptography::handshake::sake::protocol::_::from",
   "-abstract-externals", "commonware_codec::mode::_::new",
   "-abstract-externals", "commonware_codec::codec::Encode::encode",
-  "-abstract-externals", "commonware_cryptography::handshake::sake::protocol::_::exchange",
+  "-abstract-externals", "commonware_cryptography::handshake::sake::protocol::commit_exchange",
   "-abstract-externals", "commonware_cryptography::Signer::from_seed",
 ]
 

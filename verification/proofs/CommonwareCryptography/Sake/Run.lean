@@ -134,13 +134,13 @@ def pderive (known : List Term) : Recipe → Option Term
     | _, _ => none
 
 /-- The `Syn` that a recipe builds from the terms in `known`. -/
-def pderiveSyn (known : List Term) (r : SynRecipe) : Option (rules.Syn Term Term) :=
+def pderiveSyn (known : List Term) (r : SynRecipe) : Option (formal.environment.rules.Syn Term Term) :=
   match pderive known r.epk, pderive known r.sig with
   | some e, some g => some ⟨r.time_ms, e, g⟩
   | _, _ => none
 
 /-- The `SynAck` that a recipe builds from the terms in `known`. -/
-def pderiveSynAck (known : List Term) (r : SynAckRecipe) : Option (rules.SynAck Term Term Term) :=
+def pderiveSynAck (known : List Term) (r : SynAckRecipe) : Option (formal.environment.rules.SynAck Term Term Term) :=
   match pderive known r.epk, pderive known r.sig, pderive known r.confirmation with
   | some e, some g, some c => some ⟨r.time_ms, e, g, c⟩
   | _, _, _ => none

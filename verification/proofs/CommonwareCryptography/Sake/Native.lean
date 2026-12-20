@@ -66,11 +66,11 @@ def dialerLabel : Slice Std.U8 :=
     99#u8, 111#u8, 110#u8, 102#u8, 105#u8, 114#u8, 109#u8, 97#u8, 116#u8,
     105#u8, 111#u8, 110#u8, 95#u8, 100#u8, 50#u8, 108#u8])
 
-@[simp] theorem listenerLabel_eq : rules.LABEL_CONFIRMATION_L2D = listenerLabel := by
-  unfold rules.LABEL_CONFIRMATION_L2D; rfl
+@[simp] theorem listenerLabel_eq : formal.environment.rules.LABEL_CONFIRMATION_L2D = listenerLabel := by
+  unfold formal.environment.rules.LABEL_CONFIRMATION_L2D; rfl
 
-@[simp] theorem dialerLabel_eq : rules.LABEL_CONFIRMATION_D2L = dialerLabel := by
-  unfold rules.LABEL_CONFIRMATION_D2L; rfl
+@[simp] theorem dialerLabel_eq : formal.environment.rules.LABEL_CONFIRMATION_D2L = dialerLabel := by
+  unfold formal.environment.rules.LABEL_CONFIRMATION_D2L; rfl
 
 /-- The term of the listener's label: its last byte, `d`. -/
 abbrev listenerTag : Term := Term.Label 100#u8
@@ -125,12 +125,12 @@ def verifies (peer transcript signature : Term) : Bool :=
   simp [formal.environment.model.symbolic.commit, core.mem.replace]
 
 /-- The symbolic instance of each of production's traits. -/
-abbrev NT := Native.Insts.Commonware_cryptographyHandshakeSakeRulesTermsTermTerm
-abbrev NE := Native.Insts.Commonware_cryptographyHandshakeSakeRulesExchangeTermTermUsize
-abbrev NC := Native.Insts.Commonware_cryptographyHandshakeSakeRulesConfirmTermTerm
+abbrev NT := Native.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesTermsTermTerm
+abbrev NE := Native.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesExchangeTermTermUsize
+abbrev NC := Native.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesConfirmTermTerm
 
 section
-open Native.Insts.Commonware_cryptographyHandshakeSakeRulesTermsTermTerm Native.Insts.Commonware_cryptographyHandshakeSakeRulesExchangeTermTermUsize Native.Insts.Commonware_cryptographyHandshakeSakeRulesConfirmTermTerm
+open Native.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesTermsTermTerm Native.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesExchangeTermTermUsize Native.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesConfirmTermTerm
 
 @[simp] theorem time_ok (t : Term) (ms : Std.U64) :
     time () t ms = RustM.ok (.Commit t (.Time ms)) := by
@@ -161,12 +161,12 @@ open Native.Insts.Commonware_cryptographyHandshakeSakeRulesTermsTermTerm Native.
 end
 
 section
-open Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm
+open Signer.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesIdentityTermTerm
 
 @[simp] theorem signer_commit_ok (s : formal.environment.model.instance.Signer) (t : Term) :
-    Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm.commit s t =
+    Signer.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesIdentityTermTerm.commit s t =
       RustM.ok (.Commit t (.Identity (.Key s))) := by
-  simp [Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm.commit, formal.environment.model.symbolic.identity]
+  simp [Signer.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesIdentityTermTerm.commit, formal.environment.model.symbolic.identity]
 
 @[simp] theorem sign_ok (s : formal.environment.model.instance.Signer) (t : Term) :
     sign s t = RustM.ok (.Signature (.Key s) t) := by
@@ -175,11 +175,11 @@ open Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm
 end
 
 section
-open Term.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm
+open Term.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm
 
 @[simp] theorem peer_commit_ok (peer t : Term) :
-    Term.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm.commit peer t = RustM.ok (.Commit t peer) := by
-  simp [Term.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm.commit]
+    Term.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm.commit peer t = RustM.ok (.Commit t peer) := by
+  simp [Term.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm.commit]
 
 @[simp] theorem verify_ok (peer t signature : Term) :
     verify peer t signature = RustM.ok (verifies peer t signature) := by
@@ -188,8 +188,8 @@ open Term.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm
 end
 
 @[simp] theorem draw_ok (d : Draw) :
-    Draw.Insts.Commonware_cryptographyHandshakeSakeRulesFreshUsize.draw d = RustM.ok d := by
-  simp [Draw.Insts.Commonware_cryptographyHandshakeSakeRulesFreshUsize.draw]
+    Draw.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesFreshUsize.draw d = RustM.ok d := by
+  simp [Draw.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesFreshUsize.draw]
 
 end
 end commonware_cryptography.handshake.sake.formal

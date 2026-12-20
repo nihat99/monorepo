@@ -102,7 +102,7 @@ theorem taken_prun (l : List Action) : Taken (prun l) := by
     exact taken_step _ ih a
 
 theorem dialSecret_kept {x x' : Std.Usize} {kept kept' : Term}
-    {msg msg' : rules.SynAck Term Term Term}
+    {msg msg' : formal.environment.rules.SynAck Term Term Term}
     (h : dialSecret x kept msg = dialSecret x' kept' msg') : kept = kept' := by
   simp only [dialSecret, dialSignedBack, Term.Commit.injEq] at h
   exact h.1.1.1

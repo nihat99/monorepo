@@ -4,7 +4,7 @@ public import LawfulCheck.Slice
 
 /-! # What the steps compute on the hashed instance
 
-What the four production steps of `cryptography/src/handshake/sake/rules.rs` compute on the
+What the four production steps of `cryptography/src/handshake/sake/formal.environment.rules.rs` compute on the
 hashed instance of `cryptography/src/handshake/sake/formal/environment/model/instance.rs`, for every hash whose
 functions return, and what the claims' collision checks compute. The steps commit the same terms
 as on the symbolic instance; only their comparisons differ, which read the bytes of digests.
@@ -61,10 +61,10 @@ noncomputable def viewF (law : Lawful HI A h) (t : Term) : Slice Std.U8 :=
 
 /-- The hashed confirmations, and the identity of a peer under them. -/
 abbrev HC (HI : commonware_cryptography.formal.environment.Hash H Term D) (A : core.convert.AsRef D (Slice Std.U8)) :=
-  Hashed.Insts.Commonware_cryptographyHandshakeSakeRulesConfirmTermClause0_Digest HI A
+  Hashed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesConfirmTermClause0_Digest HI A
 
 abbrev HP (HI : commonware_cryptography.formal.environment.Hash H Term D) (A : core.convert.AsRef D (Slice Std.U8)) :=
-  Keyed.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm HI A
+  Keyed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm HI A
 
 /-- Whether `signature` signs, for the identity `peer`, a term whose digest has the bytes of the
 digest of `transcript`. -/
@@ -75,7 +75,7 @@ noncomputable def hverifies (law : Lawful HI A h) (peer transcript signature : T
   | _, _ => false
 
 section
-open Hashed.Insts.Commonware_cryptographyHandshakeSakeRulesConfirmTermClause0_Digest
+open Hashed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesConfirmTermClause0_Digest
 
 @[simp] theorem hconfirmation_l2d (law : Lawful HI A h) (t : Term) :
     confirmation HI A { hash := h } t listenerLabel =
@@ -88,20 +88,20 @@ open Hashed.Insts.Commonware_cryptographyHandshakeSakeRulesConfirmTermClause0_Di
   simp [confirmation, hash_eq law]
 
 @[simp] theorem hsame_ok (law : Lawful HI A h) (s : Hashed H) (a b : D) :
-    Hashed.Insts.Commonware_cryptographyHandshakeSakeRulesConfirmTermClause0_Digest.same HI A s a b =
+    Hashed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesConfirmTermClause0_Digest.same HI A s a b =
       RustM.ok (decide (bytesF law a = bytesF law b)) := by
-  simp [Hashed.Insts.Commonware_cryptographyHandshakeSakeRulesConfirmTermClause0_Digest.same,
+  simp [Hashed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesConfirmTermClause0_Digest.same,
     same_eq law]
 
 end
 
 section
-open Keyed.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm
+open Keyed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm
 
 @[simp] theorem keyed_commit_ok (s : Keyed H) (t : Term) :
-    Keyed.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm.commit HI A s t =
+    Keyed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm.commit HI A s t =
       RustM.ok (.Commit t s.identity) := by
-  simp [Keyed.Insts.Commonware_cryptographyHandshakeSakeRulesPeerTermTerm.commit]
+  simp [Keyed.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesPeerTermTerm.commit]
 
 @[simp] theorem keyed_verify_ok (law : Lawful HI A h) (peer t signature : Term) :
     verify HI A { hash := h, identity := peer } t signature =
@@ -114,24 +114,24 @@ end
 
 /-! ## The steps -/
 
-theorem hdial_start_eq (early : Bool) (transcript : Term) (now : Std.U64) (window : rules.Window)
+theorem hdial_start_eq (early : Bool) (transcript : Term) (now : Std.U64) (window : formal.environment.rules.Window)
     (dialer : formal.environment.model.instance.Signer) (listener : Term) (secret : Std.Usize) :
-    rules.dial_start NT NE
-      Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm (HP HI A)
-      Draw.Insts.Commonware_cryptographyHandshakeSakeRulesFreshUsize () ()
+    formal.environment.rules.dial_start NT NE
+      Signer.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesIdentityTermTerm (HP HI A)
+      Draw.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesFreshUsize () ()
       { early, transcript, now, window, signer := dialer,
         peer := { hash := h, identity := listener } } secret =
     RustM.ok (secret, dialKept early transcript now dialer listener secret,
       { time_ms := now, epk := .Ephemeral secret 0#u64,
         sig := .Signature (.Key dialer) (dialSigned early transcript now dialer listener secret) })
     := by
-  cases early <;> simp [rules.dial_start, dialKept, dialSigned]
+  cases early <;> simp [formal.environment.rules.dial_start, dialKept, dialSigned]
 
 /-- What a listener's first step returns on the hashed instance. -/
 noncomputable def hListenStart (law : Lawful HI A h) (early : Bool) (transcript : Term)
-    (now : Std.U64) (window : rules.Window) (listener : formal.environment.model.instance.Signer) (dialer : Term)
-    (secret : Std.Usize) (msg : rules.Syn Term Term) :
-    core.result.Result (Term × rules.SynAck Term Term D) rules.Rejection :=
+    (now : Std.U64) (window : formal.environment.rules.Window) (listener : formal.environment.model.instance.Signer) (dialer : Term)
+    (secret : Std.Usize) (msg : formal.environment.rules.Syn Term Term) :
+    core.result.Result (Term × formal.environment.rules.SynAck Term Term D) formal.environment.rules.Rejection :=
   if inside window msg.time_ms then
     if hverifies law dialer (listenOpening early transcript listener dialer msg) msg.sig then
       if lowOrder msg.epk then .Err .Ephemeral
@@ -146,15 +146,15 @@ noncomputable def hListenStart (law : Lawful HI A h) (early : Bool) (transcript 
   else .Err .Timestamp
 
 theorem hlisten_start_eq (law : Lawful HI A h) (early : Bool) (transcript : Term) (now : Std.U64)
-    (window : rules.Window) (listener : formal.environment.model.instance.Signer) (dialer : Term) (secret : Std.Usize)
-    (msg : rules.Syn Term Term) :
-    rules.listen_start NT NE (HC HI A)
-      Signer.Insts.Commonware_cryptographyHandshakeSakeRulesIdentityTermTerm (HP HI A)
-      Draw.Insts.Commonware_cryptographyHandshakeSakeRulesFreshUsize () () { hash := h }
+    (window : formal.environment.rules.Window) (listener : formal.environment.model.instance.Signer) (dialer : Term) (secret : Std.Usize)
+    (msg : formal.environment.rules.Syn Term Term) :
+    formal.environment.rules.listen_start NT NE (HC HI A)
+      Signer.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesIdentityTermTerm (HP HI A)
+      Draw.Insts.Commonware_cryptographyHandshakeSakeFormalEnvironmentRulesFreshUsize () () { hash := h }
       { early, transcript, now, window, signer := listener,
         peer := { hash := h, identity := dialer } } secret msg =
     RustM.ok (hListenStart law early transcript now window listener dialer secret msg) := by
-  simp only [rules.listen_start, contains_ok, hListenStart]
+  simp only [formal.environment.rules.listen_start, contains_ok, hListenStart]
   by_cases hw : inside window msg.time_ms
   · by_cases hl : lowOrder msg.epk <;>
       cases early <;> simp [hw, hl, listenOpening, listenSigned, listenSecret, keyed_verify_ok law,
@@ -162,18 +162,18 @@ theorem hlisten_start_eq (law : Lawful HI A h) (early : Bool) (transcript : Term
   · simp [hw]
 
 /-- The transcript under which a dialer verifies the listener's signature. -/
-def hDialSignedBack {C : Type _} (transcript : Term) (msg : rules.SynAck Term Term C) : Term :=
+def hDialSignedBack {C : Type _} (transcript : Term) (msg : formal.environment.rules.SynAck Term Term C) : Term :=
   Term.Commit (Term.Commit transcript (.Time msg.time_ms)) msg.epk
 
 /-- The secret transcript of a dialer. -/
 def hDialSecret {C : Type _} (secret : Std.Usize) (transcript : Term)
-    (msg : rules.SynAck Term Term C) : Term :=
+    (msg : formal.environment.rules.SynAck Term Term C) : Term :=
   Term.Commit (hDialSignedBack transcript msg) (dh secret msg.epk)
 
 /-- What a dialer's last step returns on the hashed instance. -/
 noncomputable def hDialEnd (law : Lawful HI A h) (secret : Std.Usize) (transcript listener : Term)
-    (window : rules.Window) (msg : rules.SynAck Term Term D) :
-    core.result.Result (D × Term) rules.Rejection :=
+    (window : formal.environment.rules.Window) (msg : formal.environment.rules.SynAck Term Term D) :
+    core.result.Result (D × Term) formal.environment.rules.Rejection :=
   if inside window msg.time_ms then
     if hverifies law listener (hDialSignedBack transcript msg) msg.sig then
       if lowOrder msg.epk then .Err .Ephemeral
@@ -186,11 +186,11 @@ noncomputable def hDialEnd (law : Lawful HI A h) (secret : Std.Usize) (transcrip
   else .Err .Timestamp
 
 theorem hdial_end_eq (law : Lawful HI A h) (secret : Std.Usize) (transcript listener : Term)
-    (window : rules.Window) (msg : rules.SynAck Term Term D) :
-    rules.dial_end NT NE (HC HI A) (HP HI A) () () { hash := h } secret transcript
+    (window : formal.environment.rules.Window) (msg : formal.environment.rules.SynAck Term Term D) :
+    formal.environment.rules.dial_end NT NE (HC HI A) (HP HI A) () () { hash := h } secret transcript
       { hash := h, identity := listener } window msg =
     RustM.ok (hDialEnd law secret transcript listener window msg) := by
-  simp only [rules.dial_end, contains_ok, hDialEnd]
+  simp only [formal.environment.rules.dial_end, contains_ok, hDialEnd]
   by_cases hw : inside window msg.time_ms
   · by_cases hl : lowOrder msg.epk <;> simp [hw, hl, hDialSecret, hDialSignedBack, keyed_verify_ok law, hconfirmation_l2d law,
       hconfirmation_d2l law, hsame_ok law]
@@ -204,9 +204,9 @@ noncomputable def hListenEnd (law : Lawful HI A h) (transcript : Term) (confirma
   else .none
 
 theorem hlisten_end_eq (law : Lawful HI A h) (transcript : Term) (confirmation : D) :
-    rules.listen_end (HC HI A) { hash := h } transcript confirmation =
+    formal.environment.rules.listen_end (HC HI A) { hash := h } transcript confirmation =
     RustM.ok (hListenEnd law transcript confirmation) := by
-  simp only [rules.listen_end, hListenEnd, dialerLabel_eq, hconfirmation_d2l law, hsame_ok law, bind_ok]
+  simp only [formal.environment.rules.listen_end, hListenEnd, dialerLabel_eq, hconfirmation_d2l law, hsame_ok law, bind_ok]
   by_cases e : bytesF law confirmation = viewF law (.Code transcript dialerTag) <;> simp [e]
 
 /-! ## The claims' terms -/
@@ -238,12 +238,12 @@ theorem alike_eq (law : Lawful HI A h) (a b : Term) :
     signed_both (.Signature k m) (.Signature l n) = RustM.ok (some { a := m, b := n }) := by
   simp [signed_both]
 
-@[simp] theorem dial_checks_eq {C : Type _} (t : Term) (msg : rules.SynAck Term Term C) :
+@[simp] theorem dial_checks_eq {C : Type _} (t : Term) (msg : formal.environment.rules.SynAck Term Term C) :
     dial_checks t msg.time_ms msg.epk = RustM.ok (hDialSignedBack t msg) := by
   simp [dial_checks, hDialSignedBack]
 
 @[simp] theorem listen_checks_eq (early : Bool) (t : Term) (listener : formal.environment.model.instance.Signer) (dialer : Term)
-    (msg : rules.Syn Term Term) :
+    (msg : formal.environment.rules.Syn Term Term) :
     listen_checks early t listener dialer msg =
       RustM.ok (listenOpening early t listener dialer msg) := by
   cases early <;> simp [listen_checks, listenOpening, formal.environment.model.symbolic.identity]

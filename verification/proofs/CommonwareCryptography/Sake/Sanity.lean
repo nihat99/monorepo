@@ -15,7 +15,7 @@ open formal.environment.model.symbolic formal.claims.attacker formal.environment
 
 variable {H D : Type _} {HI : commonware_cryptography.formal.environment.Hash H Term D}
   {A : core.convert.AsRef D (Slice Std.U8)} {h : H}
-  {K : Type _} {KI : rules.Exchange K Term Term Std.Usize} {k : K}
+  {K : Type _} {KI : formal.environment.rules.Exchange K Term Term Std.Usize} {k : K}
 
 /-- An honest identity verifies only a signature of its key, over a term whose digest has the
 bytes of the transcript's. -/

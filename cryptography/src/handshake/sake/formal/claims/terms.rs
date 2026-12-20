@@ -4,12 +4,12 @@
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::super::environment::model::{self, public::Sig};
 use super::{
-    super::{
-        super::rules::Window,
-        environment::model::{
+    super::environment::{
+        model::{
             symbolic::Term,
             trace::{Event, Trace},
         },
+        rules::Window,
     },
     attacker::{Action, Recipe, derive},
 };

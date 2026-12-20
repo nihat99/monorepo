@@ -7,7 +7,7 @@
 //! generators of [`super::environment::model::public`]; `verification/sake_public` extracts them
 //! from `commonware-cryptography` and proves them for every BLAKE3, X25519 and codec function that
 //! returns. They are compiled only in `commonware-cryptography`. The other claims run the steps of
-//! [`rules`](super::super::rules) that the public steps call: the claims about single steps on the
+//! [`rules`](super::environment::rules) that model the public steps: the claims about single steps on the
 //! hashed instance [`Hashed`], for every [`Hash`], where a hash with collisions could break one,
 //! the claim exhibits a collision instead; the claims about runs on the symbolic instance of
 //! [`super::environment::model::instance`], over the terms of
@@ -16,25 +16,24 @@
 
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
-    super::protocol,
+    super::{Error, protocol},
     environment::{
-        harness::{public_context, rejected_alike, rejects_syn, syn, syn_ack},
-        model::public::{Refuses, Zeros},
+        harness::{
+            public_context, rejected_alike, rejects_syn, rules_syn, rules_syn_ack, same_epk,
+            same_rejection, same_summary, same_transcript, syn, syn_ack,
+        },
+        model::public::{Key, Refuses, Scheme, Zeros, participant},
     },
 };
-use super::{
-    super::rules::{
-        Context, Exchange, Syn, Window, dial_end, dial_start, listen_end, listen_start,
+use super::environment::{
+    extract::{signed_against, signed_both},
+    harness::{accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack},
+    model::{
+        instance::{Draw, Hashed, Keyed, Native, Signer},
+        symbolic::{self, Term},
+        trace::{Event, execute},
     },
-    environment::{
-        extract::{signed_against, signed_both},
-        harness::{accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack},
-        model::{
-            instance::{Draw, Hashed, Keyed, Native, Signer},
-            symbolic::{self, Term},
-            trace::{Event, execute},
-        },
-    },
+    rules::{Context, Exchange, Syn, Window, dial_end, dial_start, listen_end, listen_start},
 };
 use crate::formal_hash::{Hash, is_collision};
 use attacker::{Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe};
@@ -951,6 +950,149 @@ pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
                 && signs_as(&input.msg.sig, dialer.remote)
         }
         Err(_) => true,
+    }
+}
+
+/// **Production `protocol::dial_start` matches `rules::dial_start`.** (Refinement.) On every
+/// peer context, production's public `dial_start` produces the same ephemeral key, transcript,
+/// peer identity, timestamp window, and `Syn` message as `rules::dial_start` instantiated with
+/// production's BLAKE3 transcript and X25519 key exchange.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
+    let (state, msg) = protocol::dial_start(Zeros, public_context(peer));
+    let ctx = public_context(peer);
+    let window = Window {
+        start: ctx.ok_timestamps.start,
+        end: ctx.ok_timestamps.end,
+    };
+    let rctx = Context {
+        early: ctx.version.binds_identity_before_syn(),
+        transcript: ctx.transcript,
+        now: ctx.current_time,
+        window: &window,
+        signer: &ctx.my_identity,
+        peer: &ctx.peer_identity,
+    };
+    let (r_secret, r_transcript, r_msg) = dial_start(&Scheme, &Scheme, rctx, Zeros);
+    same_epk(&state.esk.public(), &r_secret.public())
+        && same_transcript(&state.transcript, &r_transcript)
+        && participant(&state.peer_identity.0) == peer.remote
+        && state.ok_timestamps.start == peer.start
+        && state.ok_timestamps.end == peer.end
+        && msg.time_ms == r_msg.time_ms
+        && same_epk(&msg.epk, &r_msg.epk)
+        && participant(&msg.sig.0) == participant(&r_msg.sig.0)
+}
+
+/// **Production `protocol::listen_start` matches `rules::listen_start`.** (Refinement.) On every
+/// listener context and `Syn`, production's public `listen_start` produces the same secret
+/// transcript and `SynAck` (or the same rejection reason) as `rules::listen_start` instantiated
+/// with production's BLAKE3 transcript and X25519 key exchange.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
+    let listener = &input.listener;
+    let prod = protocol::listen_start(Zeros, public_context(listener), syn(&input.msg));
+    let ctx = public_context(listener);
+    let window = Window {
+        start: ctx.ok_timestamps.start,
+        end: ctx.ok_timestamps.end,
+    };
+    let rctx = Context {
+        early: ctx.version.binds_identity_before_syn(),
+        transcript: ctx.transcript,
+        now: ctx.current_time,
+        window: &window,
+        signer: &ctx.my_identity,
+        peer: &ctx.peer_identity,
+    };
+    let model = listen_start(
+        &Scheme,
+        &Scheme,
+        &Scheme,
+        rctx,
+        Zeros,
+        &rules_syn(&input.msg),
+    );
+    match (prod, model) {
+        (Ok((state, msg)), Ok((r_transcript, r_msg))) => {
+            same_transcript(&state.transcript, &r_transcript)
+                && msg.time_ms == r_msg.time_ms
+                && same_epk(&msg.epk, &r_msg.epk)
+                && participant(&msg.sig.0) == participant(&r_msg.sig.0)
+                && same_summary(&msg.confirmation, &r_msg.confirmation)
+        }
+        (Err(e), Err(r)) => {
+            same_rejection(&e, r, input.msg.time_ms, listener.start, listener.end)
+        }
+        _ => false,
+    }
+}
+
+/// **Production `protocol::dial_end` matches `rules::dial_end`.** (Refinement.) After
+/// `dial_start`, on every `SynAck`, production's public `dial_end` produces the same `Ack`
+/// confirmation and final transcript (or the same rejection reason) as `rules::dial_end`
+/// instantiated with production's BLAKE3 transcript and X25519 key exchange.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
+    let dialer = &input.dialer;
+    let (state, _) = protocol::dial_start(Zeros, public_context(dialer));
+    let prod = protocol::dial_end(state, syn_ack(&input.msg));
+
+    let ctx = public_context(dialer);
+    let window = Window {
+        start: ctx.ok_timestamps.start,
+        end: ctx.ok_timestamps.end,
+    };
+    let rctx = Context {
+        early: ctx.version.binds_identity_before_syn(),
+        transcript: ctx.transcript,
+        now: ctx.current_time,
+        window: &window,
+        signer: &ctx.my_identity,
+        peer: &ctx.peer_identity,
+    };
+    let (r_secret, r_transcript, _) = dial_start(&Scheme, &Scheme, rctx, Zeros);
+    let peer_key = Key([dialer.remote]);
+    let model = dial_end(
+        &Scheme,
+        &Scheme,
+        &Scheme,
+        r_secret,
+        r_transcript,
+        &peer_key,
+        &window,
+        &rules_syn_ack(&input.msg),
+    );
+    match (prod, model) {
+        (Ok((ack, transcript)), Ok((r_conf, r_transcript))) => {
+            same_summary(&ack.confirmation, &r_conf) && same_transcript(&transcript, &r_transcript)
+        }
+        (Err(e), Err(r)) => same_rejection(&e, r, input.msg.time_ms, dialer.start, dialer.end),
+        _ => false,
+    }
+}
+
+/// **Production `protocol::listen_end` matches `rules::listen_end`.** (Refinement.) On every
+/// listener state and `Ack`, production's public `listen_end` produces the same final transcript
+/// (or rejects with `InvalidConfirmation`) as `rules::listen_end` instantiated with production's
+/// BLAKE3 transcript.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn listen_end_matches_rules(input: &inputs::ListenEnd) -> bool {
+    let ctx1 = public_context(&input.listener);
+    let prod = protocol::listen_end(
+        protocol::ListenState {
+            transcript: ctx1.transcript,
+        },
+        protocol::Ack {
+            confirmation: input.confirmation,
+        },
+    );
+    let ctx2 = public_context(&input.listener);
+    let model = listen_end(&Scheme, ctx2.transcript, &input.confirmation);
+    match (prod, model) {
+        (Ok(t1), Some(t2)) => same_transcript(&t1, &t2),
+        (Err(Error::InvalidConfirmation), None) => true,
+        _ => false,
     }
 }
 

@@ -189,11 +189,11 @@ theorem dialSigned_commit (e : Bool) (t : Term) (now d : Std.U64) (l : Term) (x 
     ∃ a b, dialSigned e t now d l x = .Commit a b := ⟨_, _, rfl⟩
 
 theorem listenSigned_commit (e : Bool) (t : Term) (now l : Std.U64) (d : Term) (y : Std.Usize)
-    (msg : rules.Syn Term Term) : ∃ a b, listenSigned e t now l d y msg = .Commit a b :=
+    (msg : formal.environment.rules.Syn Term Term) : ∃ a b, listenSigned e t now l d y msg = .Commit a b :=
   ⟨_, _, rfl⟩
 
 theorem listenSecret_commit (e : Bool) (t : Term) (now l : Std.U64) (d : Term) (y : Std.Usize)
-    (msg : rules.Syn Term Term) : ∃ a b, listenSecret e t now l d y msg = .Commit a b :=
+    (msg : formal.environment.rules.Syn Term Term) : ∃ a b, listenSecret e t now l d y msg = .Commit a b :=
   ⟨_, _, rfl⟩
 
 /-- A signature by an honest step is safe in every part. -/
@@ -220,9 +220,9 @@ theorem inv_send (p : PTrace) (inv : Inv p) (m : Message)
   · exact .inl h
   · exact .inr (hm t h)
 
-theorem listenStart_ok {e : Bool} {t : Term} {now : Std.U64} {w : rules.Window} {l : Std.U64}
-    {d : Term} {y : Std.Usize} {msg : rules.Syn Term Term} {agreed : Term}
-    {a : rules.SynAck Term Term Term}
+theorem listenStart_ok {e : Bool} {t : Term} {now : Std.U64} {w : formal.environment.rules.Window} {l : Std.U64}
+    {d : Term} {y : Std.Usize} {msg : formal.environment.rules.Syn Term Term} {agreed : Term}
+    {a : formal.environment.rules.SynAck Term Term Term}
     (h : listenStart e t now w l d y msg = .Ok (agreed, a)) :
     agreed = listenSecret e t now l d y msg ∧
     a = { time_ms := now, epk := .Ephemeral y 0#u64,
@@ -235,8 +235,8 @@ theorem listenStart_ok {e : Bool} {t : Term} {now : Std.U64} {w : rules.Window} 
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨rfl, rfl, h2⟩
 
-theorem dialEnd_ok {x : Std.Usize} {t l : Term} {w : rules.Window}
-    {msg : rules.SynAck Term Term Term} {ack agreed : Term}
+theorem dialEnd_ok {x : Std.Usize} {t l : Term} {w : formal.environment.rules.Window}
+    {msg : formal.environment.rules.SynAck Term Term Term} {ack agreed : Term}
     (h : dialEnd x t l w msg = .Ok (ack, agreed)) :
     agreed = dialSecret x t msg ∧ ack = .Code (dialSecret x t msg) dialerTag ∧
     verifies l (dialSignedBack t msg) msg.sig = true ∧
@@ -351,7 +351,7 @@ theorem inv_step (p : PTrace) (inv : Inv p) (a : Action) : Inv (pstep p a) := by
 
 /-! ## The messages the attacker builds -/
 
-theorem derive_syn_safe {p : PTrace} (inv : Inv p) {r : SynRecipe} {msg : rules.Syn Term Term}
+theorem derive_syn_safe {p : PTrace} (inv : Inv p) {r : SynRecipe} {msg : formal.environment.rules.Syn Term Term}
     (h : pderiveSyn p.known r = some msg) : ∀ s ∈ parts msg.sig, Safe p.events s := by
   unfold pderiveSyn at h
   split at h
@@ -361,7 +361,7 @@ theorem derive_syn_safe {p : PTrace} (inv : Inv p) {r : SynRecipe} {msg : rules.
   · simp at h
 
 theorem derive_syn_ack_safe {p : PTrace} (inv : Inv p) {r : SynAckRecipe}
-    {msg : rules.SynAck Term Term Term} (h : pderiveSynAck p.known r = some msg) :
+    {msg : formal.environment.rules.SynAck Term Term Term} (h : pderiveSynAck p.known r = some msg) :
     ∀ s ∈ parts msg.sig, Safe p.events s := by
   unfold pderiveSynAck at h
   split at h
