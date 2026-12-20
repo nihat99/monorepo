@@ -54,8 +54,8 @@ theorem verify_commitment_spec (root : Digest) (word : Slice Shard) (known : Sli
     (le_of_eq hl) (by simp) (by rw [hhashed, ← hmiss]; simp [hs]) (by simp [fill]) (by simp)
   apply WP.spec_bind h2
   intro digests hdig
-  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.build,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.root,
+  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.build,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.root,
     hbd, hrt, bind_tc_ok]
   have hs_eq : ∀ s : Slice Digest, s.val = fill (hs f) word.val known.val →
       s = alloc.vec.Vec.deref digests := by
@@ -140,7 +140,9 @@ theorem reencode_spec (k m : Std.Usize) (chunks : Slice CS) (slots : Slice (Opti
     · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp [hword, hpl]; omega)]
   cases r with
   | Err e =>
-    simp only [WP.spec_ok]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, Std.bind_ok, WP.spec_ok]
     refine ⟨fun p hp => (nomatch hp), fun hmds w hw hwf hag => ?_⟩
     exfalso
     rcases hr with hr | hr
@@ -148,7 +150,7 @@ theorem reencode_spec (k m : Std.Usize) (chunks : Slice CS) (slots : Slice (Opti
     · exact hr w hw hwf (horig_agree w hwf hag)
   | Ok rec =>
     obtain ⟨w0, hw0, hwf0, htake0, hrec0⟩ := hr
-    simp only []
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_tc_ok, Std.bind_ok]
     have hrl : rec.len = m := by
       apply UScalar.eq_of_val_eq
       have := congrArg List.length hrec0
@@ -311,12 +313,14 @@ theorem reconstruct_spec (k m : Std.Usize) (chunks : Slice CS) (slots : Slice (O
       rw [hag _ (by omega) c hc, hq2]
   cases r with
   | Err e =>
-    simp only [WP.spec_ok]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, Std.bind_ok, WP.spec_ok]
     refine ⟨fun p hp => (nomatch hp), fun hmds hcount w hw hwf hag => ?_⟩
     exact absurd (hthrough w hwf hag) (hr' w hw hwf)
   | Ok word =>
     obtain ⟨hw, hwf, hth0, hthk⟩ := hr'
-    simp only []
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_tc_ok, Std.bind_ok]
     step*
     · refine ⟨fun p hp => ?_, fun hmds hcount w hw' hwf' hag => ⟨_, rfl, ?_⟩⟩
       · injection hp with hp; subst hp

@@ -37,9 +37,9 @@ def Through (w : List Shard) (off : Nat) (ps : List (Std.Usize × Shard)) : Prop
 def checkP {P : Type _} (f : Slice Std.U8 → Digest) (lv : P → Std.U32)
     (vf : P → Std.U32 → Digest → Digest → Bool) (total : Std.U16) (commitment : Digest)
     (index : Std.U16) (shard : Shard) (sidx : Std.U16) (proof : P) :
-    core.result.Result (rules.Checked Digest Shard) (rules.Error Unit) :=
+    core.result.Result (rules.Checked Digest Shard) reed_solomon.Error :=
   if total.val ≤ index.val then .Err (.InvalidIndex index)
-  else if shard.length = 0 ∨ shard.length % 2 = 1 then .Err (.InvalidShardSize shard.len)
+  else if shard.length = 0 ∨ shard.length % 2 = 1 then .Err (.ReedSolomon (.InvalidShardSize shard.len))
   else if (lv proof).val ≠ total.val then .Err .InvalidProof
   else if sidx ≠ index then .Err (.InvalidIndex sidx)
   else if vf proof (UScalar.cast .U32 index) (f (alloc.vec.Vec.deref shard)) commitment then
@@ -148,10 +148,10 @@ decreasing_by scalar_decr_tac
     (hf : ∀ s, hi.hash model.hasher s = ok (f (alloc.vec.Vec.deref s))) (shards : Slice Shard)
     (digests : alloc.vec.Vec Digest) (i : Std.Usize) (hi' : i.val ≤ shards.length)
     (room : digests.length + (shards.length - i.val) ≤ Usize.max) :
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.hash_many_loop
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.hash_many_loop
       hi model shards digests i ⦃ ds =>
       ds.val = digests.val ++ (shards.val.drop i.val).map (fun x => f (alloc.vec.Vec.deref x)) ⦄ := by
-  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.hash_many_loop
+  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.hash_many_loop
   simp only [hf]
   step*
   · simp_all [alloc.vec.Vec.length]; scalar_tac
@@ -447,13 +447,13 @@ theorem mds_spec (words : Slice (alloc.vec.Vec (alloc.vec.Vec Std.U8))) (n k : S
 theorem encode_loop.spec (k m : Std.Usize) (originals : Slice Shard) (w : Std.Usize)
     (hkm : k.val + m.val ≤ Usize.max) (hlen : originals.length = k.val)
     (hw : w.val ≤ model.words.length) :
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.encode_loop
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.encode_loop
       model k m originals w ⦃ r => match r with
       | .Ok rec => ∃ x ∈ table model, WF x (k.val + m.val) ∧ x.take k.val = originals.val ∧
           rec.val = x.drop k.val
       | .Err _ => ∀ x ∈ model.words.val.drop w.val, WF x.val (k.val + m.val) →
           x.val.take k.val ≠ originals.val ⦄ := by
-  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.encode_loop
+  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.encode_loop
   step*
   · have h1 : v.val.length = k.val + m.val := by
       have := congrArg UScalar.val ‹v.len = i2›
@@ -519,8 +519,8 @@ theorem encode_spec (k m : Std.Usize) (originals : Slice Shard)
           rec.val = w.drop k.val
       | .Err _ => originals.length ≠ k.val ∨
           ∀ w ∈ table model, WF w (k.val + m.val) → w.take k.val ≠ originals.val ⦄ := by
-  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.encode]
+  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.encode]
   split
   · rename_i hne
     simp only [bne_iff_ne, ne_eq, UScalar.val_eq_imp_iff, Slice.len_val] at hne
@@ -545,13 +545,13 @@ theorem recover_loop.spec (k m : Std.Usize) (po pr : Slice (Std.Usize × Shard))
     (hpo : ∀ q ∈ po.val, (0#usize).val + q.1.val ≤ Usize.max)
     (hpr : ∀ q ∈ pr.val, k.val + q.1.val ≤ Usize.max)
     (hw : w.val ≤ model.words.length) :
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.recover_loop
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.recover_loop
       model k m po pr w ⦃ r => match r with
       | .Ok word => word.val ∈ table model ∧ WF word.val (k.val + m.val) ∧
           Through word.val 0 po.val ∧ Through word.val k.val pr.val
       | .Err _ => ∀ x ∈ model.words.val.drop w.val, WF x.val (k.val + m.val) →
           ¬ (Through x.val 0 po.val ∧ Through x.val k.val pr.val) ⦄ := by
-  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.recover_loop
+  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.recover_loop
   simp only [vec_vec_clone]
   step*
   · have hwf : WF v.val (k.val + m.val) := by
@@ -595,8 +595,8 @@ theorem recover_spec (k m : Std.Usize) (po pr : Slice (Std.Usize × Shard))
           Through word.val 0 po.val ∧ Through word.val k.val pr.val
       | .Err _ => ∀ w ∈ table model, WF w (k.val + m.val) →
           ¬ (Through w 0 po.val ∧ Through w k.val pr.val) ⦄ := by
-  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.recover]
+  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.recover]
   apply Std.WP.spec_mono (recover_loop.spec model k m po pr 0#usize hkm
     (fun q hq => by have := hpo q hq; simp; omega)
     (fun q hq => by have := hpr q hq; omega) (by simp))
@@ -614,8 +614,8 @@ theorem hash_many_spec (f : Slice Std.U8 → Digest) (hf : ∀ s, hi.hash model.
     (shards : Slice Shard) :
     (MB hi ci).hash_many model shards ⦃ ds =>
       ds.val = shards.val.map (fun x => f (alloc.vec.Vec.deref x)) ⦄ := by
-  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.hash_many]
+  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.hash_many]
   apply Std.WP.spec_mono (hash_many_loop.spec hi model f hf shards _ 0#usize (by simp) (by simp))
   intro ds h
   simpa using h
@@ -629,12 +629,14 @@ theorem check_eq (f : Slice Std.U8 → Digest) (hf : ∀ s, hi.hash model.hasher
     rules.check (MB hi ci) model total commitment index shard sidx proof =
       ok (checkP f lv vf total commitment index shard sidx proof) := by
   simp only [rules.check, rules.check_metadata, rules.check_digest, checkP, MB,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.hash,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.bytes,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.leaves,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.verify,
-    hf, hlv, hvf, vec_clone']
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.hash,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.bytes,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.leaves,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.verify,
+    hf, hlv, hvf, vec_clone', core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame, core.convert.FromSame.from]
   have hl : (alloc.vec.Vec.deref shard).len = alloc.vec.Vec.len shard := by
     simp [alloc.vec.Vec.deref, Slice.len, alloc.vec.Vec.len]
   obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.rem_spec (alloc.vec.Vec.deref shard).len
@@ -807,9 +809,9 @@ theorem shards_of_spec {P : Type _} (chunks : Slice (rules.Chunk Shard P)) :
     (ci : formal.environment.model.Commitment C T P) (model : formal.environment.model.Model H C)
     (f : Slice Std.U8 → Digest) (hf : ∀ s, hi.hash model.hasher s = ok (f (alloc.vec.Vec.deref s)))
     (shards : Slice Shard) :
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.hash_many hi ci model shards ⦃ ds =>
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.hash_many hi ci model shards ⦃ ds =>
       ds.val = shards.val.map (fun x => f (alloc.vec.Vec.deref x)) ⦄ := by
-  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.hash_many
+  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.hash_many
   apply Std.WP.spec_mono (hash_many_loop.spec hi model f hf shards _ 0#usize (by simp) (by simp))
   intro ds h
   simpa using h

@@ -93,7 +93,7 @@ theorem not_nodup_of_countP (L : List CS) (x : Std.U16) (h : 2 ≤ L.countP (fun
     by_cases hc : c.index = x <;> simp [hc]
   omega
 
-theorem collect_loop1_spec {B T P E : Type _} (inst : rules.Backend B Shard Digest T P E) (env : B)
+theorem collect_loop1_spec {B T P : Type _} (inst : rules.Backend B Shard Digest T P) (env : B)
     (sf : Digest → Digest → Bool) (hsf : ∀ a b, inst.same env a b = ok (sf a b))
     (bf : Shard → Slice Std.U8) (hbf : ∀ s, inst.bytes env s = ok (bf s))
     (total : Std.U16) (root : Digest) (shard_len : Std.Usize) (chunks : Slice CS)
@@ -222,7 +222,7 @@ theorem collect_loop1_spec {B T P E : Type _} (inst : rules.Backend B Shard Dige
 termination_by chunks.length - j.val
 decreasing_by scalar_decr_tac
 
-theorem collectG_spec {B T P E : Type _} (inst : rules.Backend B Shard Digest T P E) (env : B)
+theorem collectG_spec {B T P : Type _} (inst : rules.Backend B Shard Digest T P) (env : B)
     (sf : Digest → Digest → Bool) (hsf : ∀ a b, inst.same env a b = ok (sf a b))
     (bf : Shard → Slice Std.U8) (hbf : ∀ s, inst.bytes env s = ok (bf s))
     (total : Std.U16) (root : Digest) (shard_len : Std.Usize) (chunks : Slice CS) :
@@ -254,8 +254,8 @@ theorem model_same {H C T P : Type _} (hi : commonware_cryptography.formal.envir
 theorem model_bytes {H C T P : Type _} (hi : commonware_cryptography.formal.environment.Hash H Shard Digest)
     (ci : formal.environment.model.Commitment C T P) (model : formal.environment.model.Model H C)
     (s : Shard) : (MB hi ci).bytes model s = ok (alloc.vec.Vec.deref s) := by
-  simp [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.bytes]
+  simp [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.bytes]
 
 theorem collect_spec {H C T P : Type _} (hi : commonware_cryptography.formal.environment.Hash H Shard Digest)
     (ci : formal.environment.model.Commitment C T P) (model : formal.environment.model.Model H C)
@@ -273,7 +273,7 @@ theorem collect_spec {H C T P : Type _} (hi : commonware_cryptography.formal.env
   intro r hr
   cases r <;> simpa only [fineG_model] using hr
 
-theorem collect_mismatch {B T P E : Type _} (inst : rules.Backend B Shard Digest T P E) (env : B)
+theorem collect_mismatch {B T P : Type _} (inst : rules.Backend B Shard Digest T P) (env : B)
     (sf : Digest → Digest → Bool) (hsf : ∀ a b, inst.same env a b = ok (sf a b))
     (total : Std.U16) (root : Digest) (shard_len : Std.Usize) (chunks : Slice CS)
     (hne : 0 < chunks.length) (hr : sf (chunks.val[0]'hne).root root = false) :

@@ -9,7 +9,9 @@ use commonware_cryptography::{
 };
 use commonware_parallel::Strategy;
 use commonware_storage::bmt::{self, Builder};
-use commonware_utils::{Cached, MAX_ALLOCATION_BYTES, NZUsize, Widen};
+#[cfg(test)]
+use commonware_utils::MAX_ALLOCATION_BYTES;
+use commonware_utils::{Cached, NZUsize, Widen};
 use rules::{canonical_shard_len, codeword_fits};
 use std::{marker::PhantomData, ops::Range};
 use thiserror::Error;
@@ -19,8 +21,6 @@ mod rules;
 #[cfg(any(test, feature = "fuzzing", lawful))]
 pub(crate) mod formal;
 
-// Decode bounds the codeword by the allocation limit, as encoding does.
-const _: () = assert!(rules::MAX_CODEWORD_BYTES == MAX_ALLOCATION_BYTES);
 
 // Thread-local caches for reusing `Encoder` and `Decoder`
 // instances across calls. Constructing these objects is expensive because
@@ -66,30 +66,6 @@ pub enum Error {
     CommitmentMismatch,
 }
 
-impl From<rules::Error<Self>> for Error {
-    fn from(error: rules::Error<Self>) -> Self {
-        match error {
-            rules::Error::Codec(error) => error,
-            rules::Error::UnsupportedShardCount(k, m) => {
-                Self::ReedSolomon(RsError::UnsupportedShardCount {
-                    original_count: k,
-                    recovery_count: m,
-                })
-            }
-            rules::Error::InvalidShardSize(width) => {
-                Self::ReedSolomon(RsError::InvalidShardSize { shard_bytes: width })
-            }
-            rules::Error::InvalidIndex(index) => Self::InvalidIndex(index),
-            rules::Error::InvalidProof => Self::InvalidProof,
-            rules::Error::Inconsistent => Self::Inconsistent,
-            rules::Error::NotEnoughChunks => Self::NotEnoughChunks,
-            rules::Error::DuplicateIndex(index) => Self::DuplicateIndex(index),
-            rules::Error::InvalidDataLength(len) => Self::InvalidDataLength(len),
-            rules::Error::CommitmentMismatch => Self::CommitmentMismatch,
-        }
-    }
-}
-
 fn total_shards(config: &Config) -> Result<u16, Error> {
     let total = config.total_shards();
     total
@@ -113,7 +89,6 @@ fn check_metadata<H: Hasher, S: Strategy>(
         shard.index,
         &shard.proof,
     )
-    .map_err(Error::from)
 }
 
 /// Authenticate a shard at its requested position and cache its digest with the commitment.
@@ -136,7 +111,6 @@ fn check_chunk<H: Hasher>(
         digest(),
     )
     .map(CheckedChunk::from)
-    .map_err(Error::from)
 }
 
 /// A piece of data from a Reed-Solomon encoded object.
@@ -323,19 +297,6 @@ fn validate_counts(k: usize, m: usize) -> Result<(), Error> {
     }
 }
 
-/// A payload to encode, read from a buffer.
-struct BufPayload<B>(B);
-
-impl<B: bytes::Buf> rules::Payload for BufPayload<B> {
-    fn remaining(&self) -> usize {
-        self.0.remaining()
-    }
-
-    fn copy_into(mut self, dst: &mut [u8]) {
-        self.0.copy_to_slice(dst);
-    }
-}
-
 /// The scheme's erasure code, hasher and commitment: Reed-Solomon striped across the caller's
 /// strategy, `H`, and a [`bmt`] over the shard digests.
 struct Production<'a, H, S> {
@@ -365,7 +326,6 @@ impl<H: Hasher, S: Strategy> rules::Backend for Production<'_, H, S> {
     type Digest = H::Digest;
     type Tree = bmt::Tree<H::Digest>;
     type Proof = bmt::Proof<H::Digest>;
-    type Error = Error;
 
     fn bytes<'b>(&self, shard: &'b Bytes) -> &'b [u8] {
         shard
@@ -555,12 +515,7 @@ fn encode<H: Hasher, S: Strategy>(
     data: impl bytes::Buf,
     strategy: &S,
 ) -> Result<Encoding<H::Digest>, Error> {
-    let (root, chunks) = rules::encode(
-        &Production::<H, S>::new(strategy),
-        total,
-        min,
-        BufPayload(data),
-    )?;
+    let (root, chunks) = rules::encode(&Production::<H, S>::new(strategy), total, min, data)?;
     Ok((root, chunks.into_iter().map(Chunk::from).collect()))
 }
 
@@ -580,7 +535,6 @@ fn decode<'a, H: Hasher, S: Strategy>(
         root,
         &chunks,
     )
-    .map_err(Error::from)
 }
 
 /// Striped Reed-Solomon: split every shard by byte range and run independent Reed-Solomon
@@ -1035,7 +989,6 @@ impl<H: Hasher> Scheme for ReedSolomon<H> {
             &shard.proof,
         )
         .map(CheckedChunk::from)
-        .map_err(Error::from)
     }
 
     fn check_many(
@@ -1176,7 +1129,7 @@ mod tests {
     }
 
     fn prepare_data(data: impl bytes::Buf, k: usize, shard_len: usize) -> Vec<u8> {
-        rules::prepare_data(BufPayload(data), k, shard_len)
+        rules::prepare_data(data, k, shard_len)
     }
 
     fn extract_data(originals: &[&[u8]], k: usize, shard_len: usize) -> Result<Vec<u8>, Error> {
@@ -1185,7 +1138,7 @@ mod tests {
             .map(|shard| Bytes::copy_from_slice(shard))
             .collect::<Vec<_>>();
         let backend = Production::<Sha256, _>::new(&Sequential);
-        rules::extract_data(&backend, &originals, k, shard_len).map_err(Error::from)
+        rules::extract_data(&backend, &originals, k, shard_len)
     }
 
     /// The length prefix of the concatenation of `originals`, if it fits after the prefix.

@@ -1,7 +1,10 @@
 //! What the claims are stated in.
 
 use super::super::{
-    super::rules::{Backend, Chunk, Error, MAX_DATA, check, codeword_fits, encode},
+    super::{
+        Error,
+        rules::{Backend, Chunk, MAX_DATA, check, codeword_fits, encode},
+    },
     environment::{
         harness::{CheckedShard, shards_of},
         model::{Commitment, Digest, Model},

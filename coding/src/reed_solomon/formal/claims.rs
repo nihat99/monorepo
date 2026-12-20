@@ -10,7 +10,10 @@
 //! separable ([`mds`]).
 
 use super::{
-    super::rules::{Backend, Chunk, Error, check, decode, encode},
+    super::{
+        Error,
+        rules::{Backend, Chunk, check, decode, encode},
+    },
     environment::{
         harness::{
             CheckedShard, check_all, check_at, count_index, distinct, indices_of, open_at, swapped,
@@ -19,6 +22,7 @@ use super::{
     },
 };
 use crate::formal_hash::Hash;
+use commonware_cryptography::reed_solomon::Error as RsError;
 use terms::{
     binding_broken, collide, each_checks, foreign, hash_collision, rejects_before_slots, valid,
 };
@@ -295,8 +299,8 @@ pub(crate) fn decode_rejects_other_commitments<B: Backend<Shard = Vec<u8>, Diges
     match decode(env, total, min, root, chunks) {
         Ok(_) => false,
         Err(Error::CommitmentMismatch) => true,
-        Err(Error::InvalidShardSize(_)) => true,
-        Err(Error::UnsupportedShardCount(..)) => true,
+        Err(Error::ReedSolomon(RsError::InvalidShardSize { .. })) => true,
+        Err(Error::ReedSolomon(RsError::UnsupportedShardCount { .. })) => true,
         Err(_) => foreign < chunks.len(),
     }
 }
@@ -415,7 +419,7 @@ pub(crate) fn decode_rejects_duplicates<B: Backend<Shard = Vec<u8>, Digest = Dig
     match decode(env, total, min, root, chunks) {
         Ok(_) => false,
         Err(Error::DuplicateIndex(index)) => count_index(chunks, index) >= 2,
-        Err(Error::UnsupportedShardCount(..)) => true,
+        Err(Error::ReedSolomon(RsError::UnsupportedShardCount { .. })) => true,
         Err(_) => rejects_before_slots(env, total, root, chunks),
     }
 }

@@ -23,7 +23,7 @@
 //! `commonware_cryptography::reed_solomon` is the algebraic assumption of these claims; the tests
 //! compare the table with production's codec, and the algebra is proved separately.
 
-use super::super::super::rules::Backend;
+use super::super::super::{Error, rules::Backend};
 use crate::formal_hash::Hash;
 use code::{passes_through, starts_with};
 
@@ -69,7 +69,6 @@ impl<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment> Backend for Model<H, C> {
     type Digest = Digest;
     type Tree = C::Tree;
     type Proof = C::Proof;
-    type Error = ();
 
     fn bytes<'a>(&self, shard: &'a Vec<u8>) -> &'a [u8] {
         shard
@@ -89,9 +88,9 @@ impl<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment> Backend for Model<H, C> {
         shards
     }
 
-    fn encode(&self, k: usize, m: usize, originals: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, ()> {
+    fn encode(&self, k: usize, m: usize, originals: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {
         if originals.len() != k {
-            return Err(());
+            return Err(Error::Inconsistent);
         }
         let mut w = 0;
         while w < self.words.len() {
@@ -100,7 +99,7 @@ impl<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment> Backend for Model<H, C> {
             }
             w += 1;
         }
-        Err(())
+        Err(Error::Inconsistent)
     }
 
     fn recover(
@@ -109,7 +108,7 @@ impl<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment> Backend for Model<H, C> {
         m: usize,
         originals: &[(usize, Vec<u8>)],
         recoveries: &[(usize, Vec<u8>)],
-    ) -> Result<Vec<Vec<u8>>, ()> {
+    ) -> Result<Vec<Vec<u8>>, Error> {
         let mut w = 0;
         while w < self.words.len() {
             if self.words[w].len() == k + m
@@ -120,7 +119,7 @@ impl<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment> Backend for Model<H, C> {
             }
             w += 1;
         }
-        Err(())
+        Err(Error::Inconsistent)
     }
 
     fn hash(&self, shard: &Vec<u8>) -> Digest {

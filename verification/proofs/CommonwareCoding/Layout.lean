@@ -77,7 +77,7 @@ theorem max_data_eq : rules.MAX_DATA = ok (4294967295#usize) := by
 /-- `Usize.max / 2` is `isize::MAX` on every platform width. -/
 theorem codeword_fits_spec (n w : Std.Usize) :
     rules.codeword_fits n w ⦃ b => (b = true ↔ n.val * w.val ≤ Usize.max / 2) ⦄ := by
-  unfold rules.codeword_fits rules.MAX_CODEWORD_BYTES
+  unfold rules.codeword_fits commonware_utils.MAX_ALLOCATION_BYTES
   split
   · simp_all
   · step*
@@ -145,34 +145,107 @@ theorem set4_slice (M : Nat) (d : List Std.U8) (a b c e : Std.U8) (h : d.length 
   rw [hm, List.take_of_length_le (le_refl _)]
   simp [List.drop_replicate]
 
+theorem head4 (M : Nat) (d : List Std.U8) (n : Nat) (h : d.length ≤ M) :
+    ((List.replicate (M + 4) 0#u8).setSlice! 0 (be4 n)).setSlice! 4 d =
+      be4 n ++ d ++ List.replicate (M - d.length) 0#u8 := by
+  have : (List.replicate (M + 4) 0#u8).setSlice! 0 (be4 n) =
+      (((((List.replicate (M + 4) 0#u8).set 0 (byte (n / 16777216))).set 1 (byte (n / 65536))).set 2
+        (byte (n / 256))).set 3 (byte n)) := by
+    rw [show M + 4 = Nat.succ (Nat.succ (Nat.succ (Nat.succ M))) by rfl]
+    simp [be4, List.replicate_succ, List.setSlice!]
+  rw [this, set4_slice M _ _ _ _ _ h]
+  rfl
+
+@[step] theorem cmp_min_usize_spec (a b : Std.Usize) :
+    core.cmp.min core.cmp.OrdUsize a b ⦃ r => r.val = min a.val b.val ⦄ := by
+  have hm : core.cmp.min core.cmp.OrdUsize a b = ok (core.cmp.impls.OrdUsize.min a b) := rfl
+  rw [hm]
+  simp [core.cmp.impls.OrdUsize.min_val]
+
+/-- `copy_to_slice` on a byte slice copies the first `dst.len()` bytes. -/
+theorem copy_to_slice_loop_spec (back : Slice Std.U8 → Slice Std.U8) (self dst : Slice Std.U8)
+    (h : dst.length ≤ self.length) :
+    Shared0SliceU8.Insts.BytesBufBuf_implBuf.copy_to_slice_loop back self dst ⦃ r =>
+      ∃ d : Slice Std.U8, d.val = self.val.take dst.length ∧ r.2 = back d ⦄ := by
+  rw [Shared0SliceU8.Insts.BytesBufBuf_implBuf.copy_to_slice_loop]
+  step*
+  · rename_i hb
+    refine ⟨dst, ?_, rfl⟩
+    have : dst.length = 0 := by rw [← b_post]; exact hb
+    have h2 : dst.val = [] := List.length_eq_zero_iff.mp this
+    simp [Slice.length, h2]
+  · simp only [Shared0SliceU8.Insts.BytesBufBuf_implBuf.chunk,
+      Shared0SliceU8.Insts.BytesBufBuf_implBuf.advance]
+    step*
+    refine ⟨index_mut_back1 d, ?_, r_post1⟩
+    simp_all [Slice.length]
+    have hl : (List.take dst.val.length self.val).length = dst.val.length := by
+      simp at h ⊢; omega
+    simp only [List.setSlice!, hl]
+    simp [List.take_take]
+termination_by dst.length
+decreasing_by
+  simp_all [Slice.length]
+  exact List.length_pos_iff.mpr b_post
+
+@[step] theorem copy_to_slice_spec (self dst : Slice Std.U8) (h : dst.length ≤ self.length) :
+    Shared0SliceU8.Insts.BytesBufBuf_implBuf.copy_to_slice self dst ⦃ r =>
+      r.2.val = self.val.take dst.length ⦄ := by
+  unfold Shared0SliceU8.Insts.BytesBufBuf_implBuf.copy_to_slice
+  simp only [Shared0SliceU8.Insts.BytesBufBuf_implBuf.remaining]
+  step*
+  have := copy_to_slice_loop_spec (fun s => s) self dst h
+  apply WP.spec_mono this
+  intro r hr
+  obtain ⟨d, hd, hr⟩ := hr
+  rw [hr]; exact hd
+
+theorem toBE_be4 (n : Nat) (h : n < 4294967296) :
+    (List.map (@UScalar.mk UScalarTy.U8) (BitVec.ofNat 32 n).toBEBytes) = be4 n := by
+  simp [BitVec.toBEBytes, BitVec.toLEBytes, be4, byte]
+  refine ⟨?_, ?_, ?_⟩ <;> apply BitVec.eq_of_toNat_eq <;>
+    simp [Nat.shiftRight_eq_div_pow] <;> omega
+
 theorem prepare_data_spec (data : Slice Std.U8) (k w : Std.Usize)
     (room : 4 + data.length ≤ k.val * w.val) (fits : k.val * w.val ≤ Usize.max)
     (short : data.length ≤ 4294967295) :
     rules.prepare_data SP data k w ⦃ v => v.val = layout data.val k.val w.val ⦄ := by
   have hp : rules.PREFIX.val = 4 := by simp [rules.PREFIX]
   unfold rules.prepare_data
-  simp only [Shared0SliceU8.Insts.Commonware_codingReed_solomonRulesPayload.remaining,
-    Shared0SliceU8.Insts.Commonware_codingReed_solomonRulesPayload.copy_into]
+  simp only [SP, Shared0SliceU8.Insts.BytesBufBuf_implBuf.remaining]
   step*
-  all_goals try (simp [*, alloc.vec.Vec.set_length, List.slice_length]; omega)
-  all_goals simp [*, alloc.vec.Vec.set_length, List.slice_length, cast_byte, byte_mod,
-    alloc.vec.Vec.setSlice!, Slice.setSlice!] at *
-  have hmin : min (k.val * w.val - 4) data.val.length = data.val.length := by
-    simp only [Slice.length] at room; omega
-  obtain ⟨M, hM⟩ : ∃ M, k.val * w.val = M + 4 := ⟨k.val * w.val - 4, by omega⟩
-  have hv : ∀ (L : List Std.U8) h, (({ slice := Slice.from L h } : alloc.vec.Vec Std.U8)).val = L :=
-    fun L h => alloc.vec.Vec.from_val L h
-  have hs : ∀ (v : alloc.vec.Vec Std.U8) i x, (v.set i x).slice.val = (v.set i x).val :=
-    fun _ _ _ => by simp [alloc.vec.Vec.val]
-  simp only [hv, hs]
-  rw [hmin, List.take_of_length_le (le_refl _)]
-  have h0 : (0#usize : Usize).val = 0 := by simp
-  have h1 : (1#usize : Usize).val = 1 := by simp
-  have h2 : (2#usize : Usize).val = 2 := by simp
-  have h3 : (3#usize : Usize).val = 3 := by simp
-  simp only [alloc.vec.Vec.set_val_eq, padded_post, i_post, hM, h0, h1, h2, h3]
-  rw [set4_slice M _ _ _ _ _ (by simp only [Slice.length] at room; omega)]
-  simp [layout, be4, hM]
+  · scalar_tac
+  · have hmin : min (k.val * w.val - 4) data.val.length = data.val.length := by
+      simp only [Slice.length] at room; omega
+    obtain ⟨M, hM⟩ : ∃ M, k.val * w.val = M + 4 := ⟨k.val * w.val - 4, by omega⟩
+    have hlt : data.val.length < 4294967296 := by simpa [Slice.length] using (by omega : data.length < 4294967296)
+    have hbv : i1.bv = BitVec.ofNat 32 data.val.length := by
+      have hv1 : i1.val = data.val.length := by
+        rw [i1_post, UScalar.cast_val_eq]
+        have : data.len.val = data.val.length := by simp [Slice.len]
+        rw [this]; simp; omega
+      apply BitVec.eq_of_toNat_eq
+      have : i1.bv.toNat = data.val.length := hv1
+      rw [this]; simp; omega
+    have hs2 : s2.val = be4 data.val.length := by
+      rw [s2_post, s1_post, ← toBE_be4 _ hlt, ← hbv, ← a_post]
+      simp [Array.to_slice]
+    have h2l : s2.length = 4 := by simp [Slice.length, hs2, be4]
+    have hs3 : s3.length = data.val.length := by
+      rw [s3_post1, i2_post, hp]; simp [Slice.length]
+    have h4 : s4.val = data.val := by
+      rw [__post, hs3, List.take_of_length_le (le_refl _)]
+    have hz : (↑(index_mut_back s2) : List Std.U8) = (List.replicate (M + 4) 0#u8).setSlice! 0 (be4 data.val.length) := by
+      rw [s_post2, padded_post, i_post, hM, hs2]
+    rw [s3_post2]
+    simp only [alloc.vec.Vec.setSlice!, Slice.setSlice!]
+    have hv : ∀ (L : List Std.U8) h, (({ slice := Slice.from L h } : alloc.vec.Vec Std.U8)).val = L :=
+      fun L h => alloc.vec.Vec.from_val L h
+    have hs : ∀ (v : alloc.vec.Vec Std.U8), v.slice.val = v.val :=
+      fun _ => by simp [alloc.vec.Vec.val]
+    rw [hv, hs, hz, h4, hp]
+    refine (head4 M _ _ (by simp only [Slice.length] at room; omega)).trans ?_
+    simp [layout, hM]
 
 /-! ## flat and split -/
 theorem flat_nil : flat [] = [] := rfl
@@ -181,7 +254,7 @@ theorem flat_cons (x : alloc.vec.Vec Std.U8) (l : List (alloc.vec.Vec Std.U8)) :
 theorem flat_append (a b : List (alloc.vec.Vec Std.U8)) : flat (a ++ b) = flat a ++ flat b := by
   simp [flat]
 
-abbrev splitLoop := formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.split_loop
+abbrev splitLoop := formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.split_loop
 
 @[step] theorem split_loop_spec (padded : alloc.vec.Vec Std.U8) (k w : Std.Usize)
     (shards : alloc.vec.Vec (alloc.vec.Vec Std.U8)) (i : Std.Usize) (hi : i.val ≤ k.val)
@@ -190,7 +263,7 @@ abbrev splitLoop := formal.environment.model.Model.Insts.Commonware_codingReed_s
     splitLoop padded k w shards i ⦃ s =>
       s.length = k.val ∧ (∀ x ∈ s.val, x.length = w.val) ∧ flat s.val = padded.val ⦄ := by
   unfold splitLoop
-  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.split_loop
+  unfold formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.split_loop
   have hkw : (i.val + 1) * w.val ≤ k.val * w.val ∨ ¬ i.val < k.val := by
     by_cases h : i.val < k.val
     · left; exact Nat.mul_le_mul_right _ h
@@ -226,8 +299,8 @@ theorem split_spec {H C T P : Type _} (hi : commonware_cryptography.formal.envir
     (padded : alloc.vec.Vec Std.U8) (k w : Std.Usize) (len : padded.length = k.val * w.val) :
     (MB hi ci).split model padded k w ⦃ s =>
       s.length = k.val ∧ (∀ x ∈ s.val, x.length = w.val) ∧ flat s.val = padded.val ⦄ := by
-  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple,
-    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.split]
+  simp only [MB, formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof,
+    formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.split]
   apply split_loop_spec padded k w _ 0#usize (by simp) len (by simp) (by simp) (by simp [flat])
 
 theorem flat_inj (a b : List (alloc.vec.Vec Std.U8)) (w : Nat) (hw : 0 < w)
@@ -530,6 +603,32 @@ theorem layout_iff (F d : List Std.U8) (k w : Nat) (hF : F.length = k * w) (hd :
     rw [List.eq_replicate_iff]
     exact ⟨by rw [List.length_drop]; omega, h3⟩
 
+theorem orAdd (x y : Nat) (hx : x < 256) : x ||| y * 256 = x + y * 256 := by
+  have := Nat.two_pow_add_eq_or_of_lt (i := 8) (b := x) (by omega) y
+  rw [Nat.or_comm]
+  simpa [Nat.mul_comm, Nat.add_comm] using this.symm
+
+theorem fromBE4 (a b c e : BitVec 8) :
+    (BitVec.fromBEBytes [a, b, c, e]).toNat =
+      a.toNat * 16777216 + b.toNat * 65536 + c.toNat * 256 + e.toNat := by
+  simp only [BitVec.fromBEBytes, BitVec.toNat_cast]
+  have hr : [a, b, c, e].reverse = [e, c, b, a] := by simp
+  rw [hr]
+  have ha : a.toNat < 256 := a.isLt
+  have hb : b.toNat < 256 := b.isLt
+  have hc : c.toNat < 256 := c.isLt
+  have he : e.toNat < 256 := e.isLt
+  simp only [BitVec.fromLEBytes, BitVec.toNat_or, BitVec.toNat_shiftLeft, BitVec.toNat_setWidth,
+    List.length_cons, List.length_nil, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+  norm_num
+  rw [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt (by omega : a.toNat * 256 < 65536),
+    Nat.mod_eq_of_lt (by omega : b.toNat < 65536), orAdd _ _ (by omega),
+    Nat.mod_eq_of_lt (by omega : (b.toNat + a.toNat * 256) * 256 < 16777216),
+    Nat.mod_eq_of_lt (by omega : c.toNat < 16777216), orAdd _ _ (by omega),
+    Nat.mod_eq_of_lt (by omega : (c.toNat + (b.toNat + a.toNat * 256) * 256) * 256 < 4294967296),
+    Nat.mod_eq_of_lt (by omega : e.toNat < 4294967296), orAdd _ _ (by omega)]
+  omega
+
 theorem cast_u8_usize (x : Std.U8) : (UScalar.cast .Usize x).val = x.val := by
   rw [UScalar.cast_val_eq]
   apply Nat.mod_eq_of_lt
@@ -538,9 +637,9 @@ theorem cast_u8_usize (x : Std.U8) : (UScalar.cast .Usize x).val = x.val := by
     rcases System.Platform.numBits_eq with h | h <;> simp [h]
   omega
 
-theorem err_spec {E : Type _} (Q : alloc.vec.Vec Std.U8 → Prop) (h : ∀ d, ¬ Q d) :
-    (ok (core.result.Result.Err (rules.Error.Inconsistent : rules.Error E)) :
-      Result (core.result.Result (alloc.vec.Vec Std.U8) (rules.Error E))) ⦃ r =>
+theorem err_spec (Q : alloc.vec.Vec Std.U8 → Prop) (h : ∀ d, ¬ Q d) :
+    (ok (core.result.Result.Err (reed_solomon.Error.Inconsistent)) :
+      Result (core.result.Result (alloc.vec.Vec Std.U8) reed_solomon.Error)) ⦃ r =>
       (r = .Err .Inconsistent ∨ ∃ d, r = .Ok d) ∧ ∀ d, r = .Ok d ↔ Q d ⦄ := by
   simp only [Std.WP.spec_ok]
   refine ⟨by simp, fun d => ⟨fun e => by simp at e, fun hq => absurd hq (h d)⟩⟩
@@ -577,13 +676,24 @@ theorem extract_data_spec {H C T P : Type _} (hi : commonware_cryptography.forma
     have hFlen : (flat (word.val.take k.val)).length = k.val * w.val := by
       rw [flat_length _ _ hW, List.length_take, Nat.min_eq_left hlk]
     step*
-    all_goals try (
-      have h4 := take4 _ _ _ _ _ i1_post i4_post i8_post i12_post
-      have hL : data_len.val = i1.val * 16777216 + i4.val * 65536 + i8.val * 256 + i12.val := by
-        rw [data_len_post, i11_post, i7_post, i3_post, i6_post, i10_post, i2_post, i5_post, i9_post,
-          i13_post, cast_u8_usize, cast_u8_usize, cast_u8_usize, cast_u8_usize]
+    all_goals (
+      have h4 := take4 _ _ _ _ _ i1_post i2_post i3_post i4_post
+      have h5 : i5.val = i1.val * 16777216 + i2.val * 65536 + i3.val * 256 + i4.val := by
+        show i5.bv.toNat = _
+        rw [i5_post, BitVec.toNat_cast]
+        have := fromBE4 i1.bv i2.bv i3.bv i4.bv
+        exact this
+      have hL : data_len.val = i1.val * 16777216 + i2.val * 65536 + i3.val * 256 + i4.val := by
+        have h32 : i5.val < 4294967296 := by
+          have := i5.hBounds; simpa using this
+        have hmod : i5.val % 2 ^ UScalarTy.Usize.numBits = i5.val := by
+          apply Nat.mod_eq_of_lt
+          have h2 : 4294967296 ≤ 2 ^ UScalarTy.Usize.numBits := by
+            rcases System.Platform.numBits_eq with h | h <;> simp [h]
+          omega
+        rw [data_len_post, UScalar.cast_val_eq, hmod, h5]
       have hLt : data_len.val < 4294967296 := by
-        have := i1.hBounds; have := i4.hBounds; have := i8.hBounds; have := i12.hBounds
+        have := i1.hBounds; have := i2.hBounds; have := i3.hBounds; have := i4.hBounds
         simp at *; omega
       have hlenQ : ∀ d : alloc.vec.Vec Std.U8, (d.length ≤ 4294967295 ∧ 4 + d.length ≤ k.val * w.val ∧
           flat (word.val.take k.val) = layout d.val k.val w.val) → d.length = data_len.val := by
@@ -602,28 +712,30 @@ theorem extract_data_spec {H C T P : Type _} (hi : commonware_cryptography.forma
       · apply err_spec
         rintro d ⟨-, hd1, hd2, hd3, hd4⟩
         have := hlenQ d ⟨hd1, hd3, hd4⟩
-        rw [this, ← i15_post] at hd2
-        have e : i15 = w := UScalar.eq_of_val_eq hd2
-        have h := ‹(i15 != w) = true›
+        rw [this, ← i7_post] at hd2
+        have e : i7 = w := UScalar.eq_of_val_eq hd2
+        have h := ‹(i7 != w) = true›
         simp [e] at h
       · step*
         · unfold alloc.vec.Vec.with_capacity; simp [flat]
         · intro x hx; simp [flat] at hx
-        all_goals (
-          have hE : i16.val = 4 + data_len.val := by scalar_tac
-          have hiw : i15.val = w.val := by
-            have h := ‹¬(i15 != w) = true›
-            simpa using h)
-        · refine ⟨by simp, fun d => ⟨fun e => by simp at e, fun hq => ?_⟩⟩
+        have hE : i8.val = 4 + data_len.val := by scalar_tac
+        have hiw : i7.val = w.val := by
+          have h := ‹¬(i7 != w) = true›
+          simpa using h
+        rcases o with _ | data
+        · rw [core.option.Option.ok_or_none]
+          simp only [Std.WP.spec_ok]
+          refine ⟨by simp, fun d => ⟨fun e => by simp at e, fun hq => ?_⟩⟩
           obtain ⟨-, hd1, -, hd3, hd4⟩ := hq
           have hlen := hlenQ d ⟨hd1, hd3, hd4⟩
           have hz := ((layout_iff _ _ _ _ hFlen hd3).mp hd4).2.2
-          rw [‹o = none›] at o_post
           simp only [copied] at o_post
           exfalso; apply o_post
           rw [hE, ← hlen]
           exact hz
-        · rw [‹o = some data›] at o_post
+        · rw [core.option.Option.ok_or_some]
+          simp only [Std.WP.spec_ok]
           simp only [copied] at o_post
           obtain ⟨hdv, hz⟩ := o_post
           have hdl : data.length = data_len.val := by
@@ -632,7 +744,7 @@ theorem extract_data_spec {H C T P : Type _} (hi : commonware_cryptography.forma
           have hQ : (∀ x ∈ word.val, x.length = w.val) ∧ data.length ≤ 4294967295 ∧
               canon data.length k.val = w.val ∧ 4 + data.length ≤ k.val * w.val ∧
               flat (word.val.take k.val) = layout data.val k.val w.val := by
-            refine ⟨hWall, by omega, by rw [hdl, ← i15_post, hiw], by omega, ?_⟩
+            refine ⟨hWall, by omega, by rw [hdl, ← i7_post, hiw], by omega, ?_⟩
             have hdl' : data.val.length = data_len.val := hdl
             rw [layout_iff _ _ _ _ hFlen (by omega), h4, hdl', be4_iff _ _ _ _ _ hLt, ← hE]
             exact ⟨hL.symm, hdv.symm, hz⟩

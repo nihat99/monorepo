@@ -7,62 +7,24 @@
 //! `commonware_storage::bmt`. A model can instead read these as abstract operations, so proofs
 //! about these functions apply unchanged.
 //!
-//! The file has no imports, so that it compiles unchanged in `verification/coding`.
-
-// Explicit matches and loops keep the code in the subset Aeneas translates.
+// Explicit loops keep the code in the subset Aeneas translates.
 #![allow(
-    clippy::option_if_let_else,
-    clippy::question_mark,
-    clippy::manual_map,
-    clippy::needless_range_loop,
+    clippy::collapsible_if,
     clippy::manual_is_multiple_of,
-    clippy::single_match,
-    clippy::collapsible_match,
     clippy::missing_const_for_fn,
     clippy::type_complexity
 )]
+
+use super::Error;
+use bytes::Buf;
+use commonware_cryptography::reed_solomon::Error as RsError;
+use commonware_utils::MAX_ALLOCATION_BYTES;
 
 /// Bytes of the big-endian length prefix that precedes the payload.
 pub(crate) const PREFIX: usize = 4;
 
 /// Largest payload length, and largest shard width, that encoding accepts.
 pub(crate) const MAX_DATA: usize = u32::MAX as usize;
-
-/// Largest codeword, in bytes, that encoding or decoding holds in memory.
-pub(crate) const MAX_CODEWORD_BYTES: usize = isize::MAX as usize;
-
-/// Why encoding, checking or decoding failed.
-pub(crate) enum Error<E> {
-    /// The erasure code failed.
-    Codec(E),
-    /// The erasure code does not support `k` original and `m` recovery shards.
-    UnsupportedShardCount(usize, usize),
-    /// A shard has a width the scheme cannot have produced.
-    InvalidShardSize(usize),
-    /// A shard index is out of range or differs from the requested one.
-    InvalidIndex(u16),
-    /// An inclusion proof does not verify.
-    InvalidProof,
-    /// The shards do not form the canonical encoding of a payload under the commitment.
-    Inconsistent,
-    /// Fewer shards than the minimum.
-    NotEnoughChunks,
-    /// Two shards share an index.
-    DuplicateIndex(u16),
-    /// The payload cannot be encoded.
-    InvalidDataLength(usize),
-    /// A shard was checked against another commitment.
-    CommitmentMismatch,
-}
-
-/// The payload to encode.
-pub(crate) trait Payload {
-    /// Its length in bytes.
-    fn remaining(&self) -> usize;
-
-    /// Copy its first `dst.len()` bytes into `dst`.
-    fn copy_into(self, dst: &mut [u8]);
-}
 
 /// The erasure code and the vector commitment the scheme runs on.
 pub(crate) trait Backend {
@@ -74,8 +36,6 @@ pub(crate) trait Backend {
     type Tree;
     /// An opening of one position of a commitment.
     type Proof;
-    /// An error of the erasure code.
-    type Error;
 
     /// The bytes of `shard`.
     fn bytes<'a>(&self, shard: &'a Self::Shard) -> &'a [u8];
@@ -92,7 +52,7 @@ pub(crate) trait Backend {
         k: usize,
         m: usize,
         originals: &[Self::Shard],
-    ) -> Result<Vec<Self::Shard>, Self::Error>;
+    ) -> Result<Vec<Self::Shard>, Error>;
 
     /// The `k + m` shards of the codeword through exactly `k` shards: `originals` at original
     /// positions and `recoveries` at recovery positions, each with its position in its group.
@@ -102,7 +62,7 @@ pub(crate) trait Backend {
         m: usize,
         originals: &[(usize, Self::Shard)],
         recoveries: &[(usize, Self::Shard)],
-    ) -> Result<Vec<Self::Shard>, Self::Error>;
+    ) -> Result<Vec<Self::Shard>, Error>;
 
     /// The digest of `shard`.
     fn hash(&self, shard: &Self::Shard) -> Self::Digest;
@@ -174,7 +134,7 @@ pub(crate) const fn canonical_shard_len(data_len: usize, k: usize) -> usize {
 
 /// Whether `n` shards of `shard_len` bytes fit in one allocation.
 pub(crate) const fn codeword_fits(n: usize, shard_len: usize) -> bool {
-    shard_len == 0 || n <= MAX_CODEWORD_BYTES / shard_len
+    shard_len == 0 || n <= MAX_ALLOCATION_BYTES / shard_len
 }
 
 /// Validate the requested shard index, embedded index, proof leaf count, and shard width before
@@ -188,13 +148,15 @@ pub(crate) fn check_metadata<B: Backend>(
     shard: &B::Shard,
     shard_index: u16,
     proof: &B::Proof,
-) -> Result<(), Error<B::Error>> {
+) -> Result<(), Error> {
     if index >= total {
         return Err(Error::InvalidIndex(index));
     }
     let width = env.bytes(shard).len();
     if width == 0 || width % 2 != 0 {
-        return Err(Error::InvalidShardSize(width));
+        return Err(Error::ReedSolomon(RsError::InvalidShardSize {
+            shard_bytes: width,
+        }));
     }
     if env.leaves(proof) != total as u32 {
         return Err(Error::InvalidProof);
@@ -214,7 +176,7 @@ pub(crate) fn check_digest<B: Backend>(
     shard: &B::Shard,
     proof: &B::Proof,
     digest: B::Digest,
-) -> Result<Checked<B::Digest, B::Shard>, Error<B::Error>> {
+) -> Result<Checked<B::Digest, B::Shard>, Error> {
     if !env.verify(proof, index as u32, &digest, commitment) {
         return Err(Error::InvalidProof);
     }
@@ -236,24 +198,18 @@ pub(crate) fn check<B: Backend>(
     shard: &B::Shard,
     shard_index: u16,
     proof: &B::Proof,
-) -> Result<Checked<B::Digest, B::Shard>, Error<B::Error>> {
-    match check_metadata(env, total, index, shard, shard_index, proof) {
-        Ok(()) => {}
-        Err(e) => return Err(e),
-    }
+) -> Result<Checked<B::Digest, B::Shard>, Error> {
+    check_metadata(env, total, index, shard, shard_index, proof)?;
     let digest = env.hash(shard);
     check_digest(env, commitment, index, shard, proof, digest)
 }
 
 /// `k` shards of `shard_len` bytes: the length prefix, the payload, and zero padding.
-pub(crate) fn prepare_data<P: Payload>(data: P, k: usize, shard_len: usize) -> Vec<u8> {
+pub(crate) fn prepare_data<P: Buf>(mut data: P, k: usize, shard_len: usize) -> Vec<u8> {
     let data_len = data.remaining();
     let mut padded = vec![0u8; k * shard_len];
-    padded[0] = (data_len / 16777216 % 256) as u8;
-    padded[1] = (data_len / 65536 % 256) as u8;
-    padded[2] = (data_len / 256 % 256) as u8;
-    padded[3] = (data_len % 256) as u8;
-    data.copy_into(&mut padded[PREFIX..PREFIX + data_len]);
+    padded[..PREFIX].copy_from_slice(&(data_len as u32).to_be_bytes());
+    data.copy_to_slice(&mut padded[PREFIX..PREFIX + data_len]);
     padded
 }
 
@@ -265,12 +221,12 @@ pub(crate) fn prepare_data<P: Payload>(data: P, k: usize, shard_len: usize) -> V
 ///
 /// Panics unless `0 < min < total`.
 #[allow(clippy::type_complexity)]
-pub(crate) fn encode<B: Backend, P: Payload>(
+pub(crate) fn encode<B: Backend, P: Buf>(
     env: &B,
     total: u16,
     min: u16,
     data: P,
-) -> Result<(B::Digest, Vec<Chunk<B::Shard, B::Proof>>), Error<B::Error>> {
+) -> Result<(B::Digest, Vec<Chunk<B::Shard, B::Proof>>), Error> {
     assert!(total > min);
     assert!(min > 0);
     let n = total as usize;
@@ -284,7 +240,10 @@ pub(crate) fn encode<B: Backend, P: Payload>(
     // Reject unsupported shard counts before allocating any buffer. The buffers below are then
     // bounded by the shard counts and `data_len`.
     if !env.supports(k, m) {
-        return Err(Error::UnsupportedShardCount(k, m));
+        return Err(Error::ReedSolomon(RsError::UnsupportedShardCount {
+            original_count: k,
+            recovery_count: m,
+        }));
     }
 
     // The shard width is the length prefix of every chunk on the wire, and the codeword is
@@ -298,10 +257,7 @@ pub(crate) fn encode<B: Backend, P: Payload>(
     if shards.len() != k {
         return Err(Error::Inconsistent);
     }
-    let recoveries = match env.encode(k, m, &shards) {
-        Ok(recoveries) => recoveries,
-        Err(e) => return Err(Error::Codec(e)),
-    };
+    let recoveries = env.encode(k, m, &shards)?;
     if recoveries.len() != m {
         return Err(Error::Inconsistent);
     }
@@ -323,14 +279,12 @@ pub(crate) fn encode<B: Backend, P: Payload>(
     let mut chunks = Vec::new();
     let mut i = 0;
     while i < n {
-        match env.prove(&tree, i as u32) {
-            Some(proof) => chunks.push(Chunk {
-                shard: shards[i].clone(),
-                index: i as u16,
-                proof,
-            }),
-            None => return Err(Error::InvalidProof),
-        }
+        let proof = env.prove(&tree, i as u32).ok_or(Error::InvalidProof)?;
+        chunks.push(Chunk {
+            shard: shards[i].clone(),
+            index: i as u16,
+            proof,
+        });
         i += 1;
     }
     Ok((root, chunks))
@@ -411,7 +365,7 @@ pub(crate) fn extract_data<B: Backend>(
     word: &[B::Shard],
     k: usize,
     shard_len: usize,
-) -> Result<Vec<u8>, Error<B::Error>> {
+) -> Result<Vec<u8>, Error> {
     if !widths_are(env, word, word.len(), shard_len) {
         return Err(Error::Inconsistent);
     }
@@ -421,20 +375,19 @@ pub(crate) fn extract_data<B: Backend>(
     }
 
     // Read the length prefix, which may span shards.
-    let data_len = byte_at(env, word, shard_len, 0) as usize * 16777216
-        + byte_at(env, word, shard_len, 1) as usize * 65536
-        + byte_at(env, word, shard_len, 2) as usize * 256
-        + byte_at(env, word, shard_len, 3) as usize;
+    let data_len = u32::from_be_bytes([
+        byte_at(env, word, shard_len, 0),
+        byte_at(env, word, shard_len, 1),
+        byte_at(env, word, shard_len, 2),
+        byte_at(env, word, shard_len, 3),
+    ]) as usize;
     if data_len > total_len - PREFIX {
         return Err(Error::Inconsistent);
     }
     if canonical_shard_len(data_len, k) != shard_len {
         return Err(Error::Inconsistent);
     }
-    match copy_payload(env, word, k, shard_len, PREFIX + data_len) {
-        Some(data) => Ok(data),
-        None => Err(Error::Inconsistent),
-    }
+    copy_payload(env, word, k, shard_len, PREFIX + data_len).ok_or(Error::Inconsistent)
 }
 
 /// For each position, which of `chunks` holds its shard. Rejects a shard checked against another
@@ -445,7 +398,7 @@ fn collect<B: Backend>(
     root: &B::Digest,
     shard_len: usize,
     chunks: &[Checked<B::Digest, B::Shard>],
-) -> Result<Vec<Option<usize>>, Error<B::Error>> {
+) -> Result<Vec<Option<usize>>, Error> {
     let mut slots = Vec::new();
     let mut i = 0;
     while i < total as usize {
@@ -487,17 +440,14 @@ fn reencode<B: Backend>(
     chunks: &[Checked<B::Digest, B::Shard>],
     slots: &[Option<usize>],
     provided: &[(usize, B::Shard)],
-) -> Result<(Vec<B::Shard>, Vec<Option<B::Digest>>), Error<B::Error>> {
+) -> Result<(Vec<B::Shard>, Vec<Option<B::Digest>>), Error> {
     let mut word = Vec::new();
     let mut i = 0;
     while i < k {
         word.push(provided[i].1.clone());
         i += 1;
     }
-    let recoveries = match env.encode(k, m, &word) {
-        Ok(recoveries) => recoveries,
-        Err(e) => return Err(Error::Codec(e)),
-    };
+    let recoveries = env.encode(k, m, &word)?;
     if recoveries.len() != m {
         return Err(Error::Inconsistent);
     }
@@ -506,13 +456,10 @@ fn reencode<B: Backend>(
     let mut j = 0;
     while j < m {
         let slot = slots[k + j];
-        match slot {
-            Some(c) => {
-                if env.bytes(&chunks[c].shard) != env.bytes(&recoveries[j]) {
-                    return Err(Error::Inconsistent);
-                }
+        if let Some(c) = slot {
+            if env.bytes(&chunks[c].shard) != env.bytes(&recoveries[j]) {
+                return Err(Error::Inconsistent);
             }
-            None => {}
         }
         word.push(recoveries[j].clone());
         j += 1;
@@ -521,9 +468,10 @@ fn reencode<B: Backend>(
     let mut i = 0;
     while i < k + m {
         let slot = slots[i];
-        match slot {
-            Some(c) => known.push(Some(chunks[c].digest)),
-            None => known.push(None),
+        if let Some(c) = slot {
+            known.push(Some(chunks[c].digest));
+        } else {
+            known.push(None);
         }
         i += 1;
     }
@@ -544,15 +492,16 @@ fn reconstruct<B: Backend>(
     chunks: &[Checked<B::Digest, B::Shard>],
     slots: &[Option<usize>],
     provided: &[(usize, B::Shard)],
-) -> Result<(Vec<B::Shard>, Vec<Option<B::Digest>>), Error<B::Error>> {
+) -> Result<(Vec<B::Shard>, Vec<Option<B::Digest>>), Error> {
     let keep = k - provided.len();
     let mut known = Vec::new();
     let mut i = 0;
     while i < k {
         let slot = slots[i];
-        match slot {
-            Some(c) => known.push(Some(chunks[c].digest)),
-            None => known.push(None),
+        if let Some(c) = slot {
+            known.push(Some(chunks[c].digest));
+        } else {
+            known.push(None);
         }
         i += 1;
     }
@@ -560,23 +509,19 @@ fn reconstruct<B: Backend>(
     let mut j = 0;
     while j < m {
         let slot = slots[k + j];
-        match slot {
-            Some(c) => {
-                if recoveries.len() < keep {
-                    recoveries.push((j, chunks[c].shard.clone()));
-                    known.push(Some(chunks[c].digest));
-                } else {
-                    known.push(None);
-                }
+        if let Some(c) = slot {
+            if recoveries.len() < keep {
+                recoveries.push((j, chunks[c].shard.clone()));
+                known.push(Some(chunks[c].digest));
+            } else {
+                known.push(None);
             }
-            None => known.push(None),
+        } else {
+            known.push(None);
         }
         j += 1;
     }
-    let word = match env.recover(k, m, provided, &recoveries) {
-        Ok(word) => word,
-        Err(e) => return Err(Error::Codec(e)),
-    };
+    let word = env.recover(k, m, provided, &recoveries)?;
     if word.len() != k + m {
         return Err(Error::Inconsistent);
     }
@@ -590,13 +535,12 @@ fn verify_commitment<B: Backend>(
     root: &B::Digest,
     word: &[B::Shard],
     known: &[Option<B::Digest>],
-) -> Result<(), Error<B::Error>> {
+) -> Result<(), Error> {
     let mut missing = Vec::new();
     let mut i = 0;
     while i < known.len() {
-        match &known[i] {
-            Some(_) => {}
-            None => missing.push(word[i].clone()),
+        if known[i].is_none() {
+            missing.push(word[i].clone());
         }
         i += 1;
     }
@@ -640,7 +584,7 @@ pub(crate) fn decode<B: Backend>(
     min: u16,
     root: &B::Digest,
     chunks: &[Checked<B::Digest, B::Shard>],
-) -> Result<Vec<u8>, Error<B::Error>> {
+) -> Result<Vec<u8>, Error> {
     assert!(total > min);
     assert!(min > 0);
     let n = total as usize;
@@ -649,7 +593,10 @@ pub(crate) fn decode<B: Backend>(
 
     // Reject unsupported shard counts before allocating any buffer.
     if !env.supports(k, m) {
-        return Err(Error::UnsupportedShardCount(k, m));
+        return Err(Error::ReedSolomon(RsError::UnsupportedShardCount {
+            original_count: k,
+            recovery_count: m,
+        }));
     }
     if chunks.is_empty() {
         return Err(Error::NotEnoughChunks);
@@ -658,12 +605,11 @@ pub(crate) fn decode<B: Backend>(
     // Every checked shard has the width of the first, which encoding bounds like this.
     let shard_len = env.bytes(&chunks[0].shard).len();
     if shard_len > MAX_DATA || !codeword_fits(n, shard_len) {
-        return Err(Error::InvalidShardSize(shard_len));
+        return Err(Error::ReedSolomon(RsError::InvalidShardSize {
+            shard_bytes: shard_len,
+        }));
     }
-    let slots = match collect(env, total, root, shard_len, chunks) {
-        Ok(slots) => slots,
-        Err(e) => return Err(e),
-    };
+    let slots = collect(env, total, root, shard_len, chunks)?;
     if chunks.len() < k {
         return Err(Error::NotEnoughChunks);
     }
@@ -672,27 +618,17 @@ pub(crate) fn decode<B: Backend>(
     let mut i = 0;
     while i < k {
         let slot = slots[i];
-        match slot {
-            Some(c) => provided.push((i, chunks[c].shard.clone())),
-            None => {}
+        if let Some(c) = slot {
+            provided.push((i, chunks[c].shard.clone()));
         }
         i += 1;
     }
-    let rebuilt = if provided.len() == k {
-        reencode(env, k, m, chunks, &slots, &provided)
+    let (word, known) = if provided.len() == k {
+        reencode(env, k, m, chunks, &slots, &provided)?
     } else {
-        reconstruct(env, k, m, chunks, &slots, &provided)
+        reconstruct(env, k, m, chunks, &slots, &provided)?
     };
-    let (word, known) = match rebuilt {
-        Ok(rebuilt) => rebuilt,
-        Err(e) => return Err(e),
-    };
-    let data = match extract_data(env, &word, k, shard_len) {
-        Ok(data) => data,
-        Err(e) => return Err(e),
-    };
-    match verify_commitment(env, root, &word, &known) {
-        Ok(()) => Ok(data),
-        Err(e) => Err(e),
-    }
+    let data = extract_data(env, &word, k, shard_len)?;
+    verify_commitment(env, root, &word, &known)?;
+    Ok(data)
 }

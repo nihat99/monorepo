@@ -33,6 +33,8 @@ theorem encode_loop0_spec {H C T P : Type _} (hi : commonware_cryptography.forma
 termination_by m.val - j.val
 decreasing_by all_goals scalar_tac
 
+attribute [local step] basic.ok_or_spec
+
 theorem encode_loop1_spec {H C T P : Type _} (hi : commonware_cryptography.formal.environment.Hash H Shard Digest)
     (ci : formal.environment.model.Commitment C T P) (model : formal.environment.model.Model H C)
     (pv : T → Std.U32 → Option P) (hpv : ∀ t i, ci.prove model.commitment t i = ok (pv t i))
@@ -48,14 +50,12 @@ theorem encode_loop1_spec {H C T P : Type _} (hi : commonware_cryptography.forma
           ∀ x : Std.U32, x.val = j → pv tree x = some (p.2.val[j]).proof
       | .Err e => e = .InvalidProof ∧ ∃ j < n.val, ∀ x : Std.U32, x.val = j → pv tree x = none ⦄ := by
   unfold rules.encode_loop1
-  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.prove, hpv]
+  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.prove, hpv]
   obtain ⟨hcl, hc⟩ := hc
   have hcl' : chunks.val.length = i.val := hcl
   step*
-  · refine ⟨i.val, by scalar_tac, fun x hx => ?_⟩
-    have : x = i1 := by apply UScalar.eq_of_val_eq; rw [hx, i1_post]; scalar_tac
-    rw [this]; assumption
-  · have hp : pv tree i1 = some proof := by assumption
+  · have hp : pv tree i1 = some val := by
+      cases hq : pv tree i1 <;> simp_all
     refine ⟨by simp only [alloc.vec.Vec.length, chunks1_post, List.length_append, List.length_singleton]; scalar_tac, ?_⟩
     intro j hj
     simp only [alloc.vec.Vec.length, chunks1_post, List.length_append, List.length_singleton] at hj
@@ -70,6 +70,12 @@ theorem encode_loop1_spec {H C T P : Type _} (hi : commonware_cryptography.forma
       · rw [List.getElem?_eq_getElem (by simp only [alloc.vec.Vec.length] at hsl; scalar_tac), t1_post, t_post]
       · have : x = i1 := by apply UScalar.eq_of_val_eq; rw [hx, i1_post]; scalar_tac
         rw [this]; exact hp
+  · obtain ⟨hn0, hv⟩ : pv tree i1 = none ∧ v = .InvalidProof := by
+      cases hq : pv tree i1 <;> simp_all
+    rw [r_post]
+    refine ⟨hv, i.val, by scalar_tac, fun x hx => ?_⟩
+    have : x = i1 := by apply UScalar.eq_of_val_eq; rw [hx, i1_post]; scalar_tac
+    rw [this]; exact hn0
   · have : i.val = n.val := by scalar_tac
     exact ⟨by rw [hcl, this], hc⟩
 termination_by n.val - i.val
@@ -159,8 +165,8 @@ theorem encode_main (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < tot
             w.take min.val = w0.take min.val) ∧
           ¬ ∀ x ∈ w0, x.length = canon data.length min.val) ⦄ := by
   unfold rules.encode
-  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.supports,
-    max_data_eq, SP, Shared0SliceU8.Insts.Commonware_codingReed_solomonRulesPayload.remaining]
+  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.supports,
+    max_data_eq, SP, Shared0SliceU8.Insts.BytesBufBuf_implBuf.remaining]
   step*
   have hnv : n.val = total.val := by rw [n_post]; scalar_tac
   have hkv : k.val = min.val := by rw [k_post]; scalar_tac
@@ -202,7 +208,9 @@ theorem encode_main (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < tot
     intro r hr
     cases r with
     | Err e =>
-      simp only [WP.spec_ok]
+      simp only [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, Std.bind_ok, WP.spec_ok]
       refine ⟨fun _ _ h => (nomatch h), fun e' he' => ?_⟩
       right; right; right; right; right; left
       intro w hw hwf henc
@@ -216,7 +224,8 @@ theorem encode_main (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < tot
         simp only [alloc.vec.Vec.length]; rw [hrec0]; simp [hwf0]
       have hrl : rec.len = m := by
         apply UScalar.eq_of_val_eq; simpa [alloc.vec.Vec.len] using hrecl
-      simp only [hrl, bne_self_eq_false, Bool.false_eq_true, ite_false]
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_tc_ok, Std.bind_ok, hrl,
+        bne_self_eq_false, Bool.false_eq_true, ite_false]
       apply WP.spec_bind (encode_loop0_spec hi ci m shards rec 0#usize shards.val hrecl (by simp)
         (by simp only [alloc.vec.Vec.length] at hsk; omega) (by simp))
       intro shards1 hs1
@@ -258,8 +267,8 @@ theorem encode_main (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < tot
         have : digests.length = n.val := by show digests.val.length = n.val; omega
         rw [alloc.vec.Vec.len_val]; exact this
       simp only [hdl', bne_self_eq_false, Bool.false_eq_true, ite_false,
-        formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.build,
-        formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.root,
+        formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.build,
+        formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.root,
         hbd, hrt]
       apply WP.spec_bind (Pₘ := fun t => t = bd (alloc.vec.Vec.deref digests)) (by simp)
       rintro _ rfl

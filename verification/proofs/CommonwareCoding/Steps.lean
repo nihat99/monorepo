@@ -403,7 +403,7 @@ theorem verify_loop0_spec {H C T P : Type _} (hi : commonware_cryptography.forma
       exact (List.length_filter_le _ _).trans (by simp)
     cases o with
     | none =>
-      simp only []
+      simp only [Option.isNone_none, if_true]
       step*
       rw [missing1_post, hm, i2_post, List.take_add_one, List.take_add_one,
         List.getElem?_eq_getElem (by omega : i.val < word.length),
@@ -411,7 +411,7 @@ theorem verify_loop0_spec {H C T P : Type _} (hi : commonware_cryptography.forma
       subst_vars
       simp [missingL, ← o_post]
     | some d =>
-      simp only []
+      simp only [Option.isNone_some, Bool.false_eq_true, if_false]
       step*
       rw [hm, i2_post, List.take_add_one, List.take_add_one,
         List.getElem?_eq_getElem (by omega : i.val < word.length),

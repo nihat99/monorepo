@@ -66,11 +66,21 @@ theorem decode_sound (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < to
         total.val * sl ≤ Usize.max / 2 ∧ Encodes w min.val sl d.val ∧
         ∀ s : Slice Digest, s.val = w.map (hs f) → rt (bd s) = root ⦄ := by
   unfold rules.decode
-  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_ProofTuple.supports,
+  simp only [formal.environment.model.Model.Insts.Commonware_codingReed_solomonRulesBackendVecU8ArrayU832Clause1_TreeClause1_Proof.supports,
     max_data_eq]
   step*
-  · have hr : r = .Ok slots := by assumption
+  · have hr : r = .Ok val := by
+      have hcv : cf = core.ops.control_flow.ControlFlow.Continue val := by assumption
+      cases r with
+      | Ok v =>
+        rw [hcv] at cf_post
+        simp at cf_post
+        rw [cf_post]
+      | Err e =>
+        rw [hcv] at cf_post
+        simp at cf_post
     rw [hr] at r_post
+    rename' val => slots
     obtain ⟨hfine, hnd, hsl⟩ := r_post
     have hnv : n.val = total.val := by rw [n_post]; scalar_tac
     have hkv : k.val = min.val := by rw [k_post]; scalar_tac
@@ -86,36 +96,55 @@ theorem decode_sound (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < to
     apply WP.spec_bind (decode_loop_spec hi ci chunks k slots (alloc.vec.Vec.new _) 0#usize
       (by simp only [alloc.vec.Vec.length] at hslen ⊢; omega) (by simp) hok (by simp [prov]))
     intro provided hprov
-    refine WP.spec_bind (Pₘ := fun rb => ∀ p, rb = .Ok p → ∃ w ∈ table model,
-      WF w (k.val + m.val) ∧ p.1.val = w ∧ KnownOK chunks.val slots.val (k.val + m.val) w p.2.val) ?_ ?_
-    · split
-      · rename_i hpk
-        apply WP.spec_mono (reencode_spec hi ci model k m chunks (alloc.vec.Vec.deref slots)
-          (alloc.vec.Vec.deref provided) (by simp only [basic.deref_length, alloc.vec.Vec.length]; omega) (by scalar_tac)
-          (by simpa using hok) (by
-            have := congrArg UScalar.val hpk
-            simpa [alloc.vec.Vec.len] using this) (by simpa using hprov))
-        rintro rb ⟨hs1, -⟩ p hp
+    split
+    on_goal 1 =>
+      rename_i hpk
+      apply WP.spec_bind (reencode_spec hi ci model k m chunks (alloc.vec.Vec.deref slots)
+        (alloc.vec.Vec.deref provided) (by simp only [basic.deref_length, alloc.vec.Vec.length]; omega) (by scalar_tac)
+        (by simpa using hok) (by
+          have := congrArg UScalar.val hpk
+          simpa [alloc.vec.Vec.len] using this) (by simpa using hprov))
+      intro r1 hr1
+      have hrb : ∀ p : alloc.vec.Vec Shard × alloc.vec.Vec (Option Digest), r1 = .Ok p →
+          ∃ w ∈ table model, WF w (k.val + m.val) ∧ p.1.val = w ∧
+            KnownOK chunks.val slots.val (k.val + m.val) w p.2.val := by
+        obtain ⟨hs1, -⟩ := hr1
+        intro p hp
         obtain ⟨w, hw, hwf, hp1, -, hkn⟩ := hs1 p hp
         exact ⟨w, hw, hwf, hp1, by simpa using hkn⟩
-      · rename_i hpk
-        have hpl : provided.length < k.val := by
-          have := congrArg List.length hprov
-          simp only [List.length_map] at this
-          have h2 := prov_length chunks.val slots.val k.val
-          have h3 : provided.length ≠ k.val := fun e => hpk (by
-            apply UScalar.eq_of_val_eq; simpa [alloc.vec.Vec.len] using e)
-          simp only [alloc.vec.Vec.length] at h3 ⊢; omega
-        apply WP.spec_mono (reconstruct_spec hi ci model k m chunks (alloc.vec.Vec.deref slots)
-          (alloc.vec.Vec.deref provided) (by simp only [basic.deref_length, alloc.vec.Vec.length]; omega) (by scalar_tac)
-          (by simpa using hok) (by simpa using hpl) (by simpa using hprov))
-        rintro rb ⟨hs1, -⟩ p hp
+      clear hr1
+      skip
+    on_goal 2 =>
+      rename_i hpk
+      have hpl : provided.length < k.val := by
+        have := congrArg List.length hprov
+        simp only [List.length_map] at this
+        have h2 := prov_length chunks.val slots.val k.val
+        have h3 : provided.length ≠ k.val := fun e => hpk (by
+          apply UScalar.eq_of_val_eq; simpa [alloc.vec.Vec.len] using e)
+        simp only [alloc.vec.Vec.length] at h3 ⊢; omega
+      apply WP.spec_bind (reconstruct_spec hi ci model k m chunks (alloc.vec.Vec.deref slots)
+        (alloc.vec.Vec.deref provided) (by simp only [basic.deref_length, alloc.vec.Vec.length]; omega) (by scalar_tac)
+        (by simpa using hok) (by simpa using hpl) (by simpa using hprov))
+      intro r1 hr1
+      have hrb : ∀ p : alloc.vec.Vec Shard × alloc.vec.Vec (Option Digest), r1 = .Ok p →
+          ∃ w ∈ table model, WF w (k.val + m.val) ∧ p.1.val = w ∧
+            KnownOK chunks.val slots.val (k.val + m.val) w p.2.val := by
+        obtain ⟨hs1, -⟩ := hr1
+        intro p hp
         obtain ⟨w, hw, hwf, hp1, hkn⟩ := hs1 p hp
         exact ⟨w, hw, hwf, hp1, by simpa using hkn⟩
-    · intro rb hrb
-      cases rb with
-      | Err e => simp
+      clear hr1
+      skip
+    all_goals (
+      cases r1 with
+      | Err e =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, Std.bind_ok, WP.spec_ok]
+        simp
       | Ok p =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_tc_ok, Std.bind_ok]
         obtain ⟨w, hw, hwf, hp1, hkn⟩ := hrb p rfl
         obtain ⟨word, known⟩ := p
         simp only [] at hp1 hkn ⊢
@@ -129,17 +158,27 @@ theorem decode_sound (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < to
             scalar_tac))
         rintro r1 ⟨-, hr1⟩
         cases r1 with
-        | Err e => simp
+        | Err e =>
+          simp only [core.result.Result.Insts.CoreOpsTry.branch,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, Std.bind_ok, WP.spec_ok]
+          simp
         | Ok d =>
           have henc := (hr1 d).1 rfl
-          simp only []
+          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_tc_ok, Std.bind_ok]
           apply WP.spec_bind (verify_commitment_spec hi ci model f hf bd hbd rt hrt root
             (alloc.vec.Vec.deref word) (alloc.vec.Vec.deref known) (by simp [hkn.1, hwl]))
           rintro r2 ⟨-, hr2⟩
           cases r2 with
-          | Err e => simp
+          | Err e =>
+            simp only [core.result.Result.Insts.CoreOpsTry.branch,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+              core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, Std.bind_ok,
+              WP.spec_ok]
+            simp
           | Ok u =>
-            simp only [WP.spec_ok]
+            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_tc_ok, Std.bind_ok,
+              WP.spec_ok]
             intro d' hd'
             injection hd' with hd'; subst hd'
             refine ⟨w, hw, by rw [show total.val = k.val + m.val by omega]; exact hwf, s.len.val, hsmax, by rw [← hnv]; exact hfit, ?_, ?_⟩
@@ -148,7 +187,7 @@ theorem decode_sound (total min : Std.U16) (h0 : 0 < min.val) (h1 : min.val < to
             · intro sd hsd
               apply (hr2 sd ?_).1 rfl
               rw [hsd]; simp only [basic.deref_val, hp1]
-              rw [fill_known (hs f) chunks.val slots.val (k.val + m.val) w known.val hkn hdig hwf]
+              rw [fill_known (hs f) chunks.val slots.val (k.val + m.val) w known.val hkn hdig hwf])
 
 end
 end commonware_coding.reed_solomon.formal.decodemain

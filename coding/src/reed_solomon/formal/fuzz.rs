@@ -7,7 +7,7 @@
 
 use super::{
     super::{
-        BufPayload, CheckedChunk, Chunk as ProductionChunk, Production,
+        CheckedChunk, Chunk as ProductionChunk, Production,
         decode as production_decode,
         rules::{self, Backend as _, Chunk},
     },
@@ -158,7 +158,7 @@ const fn production() -> Production<'static, Sha256, Sequential> {
 pub(crate) fn codeword(total: u16, min: u16, data: &[u8]) -> Vec<Vec<u8>> {
     let (k, m) = (usize::from(min), usize::from(total - min));
     let shard_len = rules::canonical_shard_len(data.len(), k);
-    let padded = rules::prepare_data(BufPayload(data), k, shard_len);
+    let padded = rules::prepare_data(data, k, shard_len);
     let backend = production();
     let originals = backend.split(padded, k, shard_len);
     let recoveries = backend.encode(k, m, &originals).unwrap();

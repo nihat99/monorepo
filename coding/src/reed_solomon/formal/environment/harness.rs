@@ -1,7 +1,7 @@
 //! Plumbing that runs production's rules for the claims. It adds no assumption.
 
 use super::{
-    super::super::rules::{Checked, Chunk, Payload, check},
+    super::super::rules::{Checked, Chunk, check},
     model::{Commitment, Digest, Model},
 };
 use crate::formal_hash::Hash;
@@ -174,12 +174,3 @@ pub(crate) const fn count_index(chunks: &[CheckedShard], index: u16) -> usize {
     count
 }
 
-impl Payload for &[u8] {
-    fn remaining(&self) -> usize {
-        self.len()
-    }
-
-    fn copy_into(self, dst: &mut [u8]) {
-        dst.copy_from_slice(&self[..dst.len()]);
-    }
-}
