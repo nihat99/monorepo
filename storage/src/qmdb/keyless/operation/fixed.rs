@@ -1,15 +1,13 @@
 use crate::{
-    merkle::Family,
+    merkle::{Family, Location},
     qmdb::{
         keyless::operation::{APPEND_CONTEXT, COMMIT_CONTEXT, Operation, OperationCodec},
-        operation::{
-            BufSink, Encoded, FixedFloor, commit_fixed_operation_size, frame, read_commit_fixed,
-        },
+        operation::{commit_fixed_operation_size, read_commit_fixed, write_commit_fixed},
         value::{FixedEncoding, FixedValue},
     },
 };
 use commonware_codec::{
-    Buf, Error as CodecError, FixedSize, ReadExt as _,
+    Buf, Error as CodecError, FixedSize, ReadExt as _, Write,
     util::{at_least, ensure_zeros},
 };
 use commonware_runtime::BufMut;
@@ -20,19 +18,31 @@ const fn op_size<V: FixedSize>() -> usize {
     commit_fixed_operation_size::<V>()
 }
 
+pub(crate) fn write_append<V: Write + FixedSize>(value: &V, buf: &mut impl BufMut) {
+    let total = op_size::<V>();
+    APPEND_CONTEXT.write(buf);
+    value.write(buf);
+    // Pad to uniform size: 1 byte (option-tag gap) + u64::SIZE (floor gap).
+    buf.put_bytes(0, total - 1 - V::SIZE);
+}
+
+pub(crate) fn write_commit<F: Family, V: Write + FixedSize>(
+    metadata: &Option<V>,
+    floor: Location<F>,
+    buf: &mut impl BufMut,
+) {
+    COMMIT_CONTEXT.write(buf);
+    write_commit_fixed(metadata, floor, buf);
+}
+
 impl<V: FixedValue> OperationCodec for FixedEncoding<V> {
     type ReadCfg = ();
 
     fn write_operation<F: Family>(op: &Operation<F, Self>, buf: &mut impl BufMut) {
-        let sink = &mut BufSink(buf);
-        let op = match op {
-            Operation::Append(value) => frame::Keyless::Append(Encoded(value)),
-            Operation::Commit(metadata, floor) => {
-                frame::Keyless::Commit(metadata.as_ref().map(Encoded), FixedFloor(floor.as_u64()))
-            }
-        };
-        // An append is padded to the size of a commit: the option byte and the floor.
-        frame::keyless_fixed(sink, &op, V::SIZE);
+        match op {
+            Operation::Append(value) => write_append(value, buf),
+            Operation::Commit(metadata, floor) => write_commit(metadata, *floor, buf),
+        }
     }
 
     fn read_operation<F: Family>(

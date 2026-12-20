@@ -11,7 +11,7 @@ pub(crate) mod inputs;
 #[path = "claims/terms.rs"]
 pub(crate) mod terms;
 
-use super::environment::harness::{fixed, variable};
+use super::environment::harness::{FixedLen, fixed, variable};
 use crate::{
     formal_hash::{bytes_eq, same},
     merkle::{
@@ -37,7 +37,7 @@ use terms::{fits, fixed_sizes, is_commit, prefix_conflict, same_operation};
 /// `Encoded`, which Aeneas does not translate). The claim calls `frame::keyless_variable`, which
 /// that `Write` calls, with the encoding of each part, so it assumes nothing about the codecs.
 /// Depends 65% on trusted code (statement 48%, assumptions 1%, plumbing 16%) of 115 lines.
-pub(crate) fn variable_injective(input: &inputs::VariableInjective) -> bool {
+pub(crate) fn variable_injective<F: Family>(input: &inputs::VariableInjective) -> bool {
     let a = &input.a;
     let b = &input.b;
     if !fits(a) || !fits(b) {
@@ -46,7 +46,7 @@ pub(crate) fn variable_injective(input: &inputs::VariableInjective) -> bool {
     if same_operation(a, b) {
         return true;
     }
-    if !bytes_eq(&variable(a), &variable(b)) {
+    if !bytes_eq(&variable::<F>(a), &variable::<F>(b)) {
         return true;
     }
     prefix_conflict(a, b)
@@ -63,17 +63,18 @@ pub(crate) fn variable_injective(input: &inputs::VariableInjective) -> bool {
 /// the reasons `variable_injective` gives). The claim calls `frame::keyless_fixed`, which that
 /// `Write` calls.
 /// Depends 56% on trusted code (statement 38%, assumptions 1%, plumbing 17%) of 110 lines.
-pub(crate) fn fixed_injective(input: &inputs::FixedInjective) -> bool {
-    let value_size = input.value_size;
+pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
+    input: &inputs::FixedInjective,
+) -> bool {
     let a = &input.a;
     let b = &input.b;
-    if !fits(a) || !fits(b) || !fixed_sizes(a, value_size) || !fixed_sizes(b, value_size) {
+    if !fits(a) || !fits(b) || !fixed_sizes(a, S::SIZE) || !fixed_sizes(b, S::SIZE) {
         return true;
     }
     if same_operation(a, b) {
         return true;
     }
-    !bytes_eq(&fixed(a, value_size), &fixed(b, value_size))
+    !bytes_eq(&fixed::<F, S>(a), &fixed::<F, S>(b))
 }
 
 /// **A proof under a root fixes the operation at its location.** (Safety.) Two keyless operations
@@ -113,7 +114,7 @@ pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
     if same_operation(oa, ob) {
         return true;
     }
-    let (va, vb) = (variable(oa), variable(ob));
+    let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
     let (a, b): (&[u8], &[u8]) = (&va, &vb);
     let mut ea = Vec::new();
     ea.push(a);
@@ -216,7 +217,7 @@ pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
     if same_operation(oa, ob) {
         return true;
     }
-    let (va, vb) = (variable(oa), variable(ob));
+    let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
     let (a, b): (&[u8], &[u8]) = (&va, &vb);
     let mut ea = Vec::new();
     ea.push(a);

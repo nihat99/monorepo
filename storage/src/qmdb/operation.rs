@@ -8,23 +8,21 @@ use commonware_codec::{
 use commonware_runtime::BufMut;
 use core::{fmt::Debug, hash::Hash};
 
-pub(crate) mod frame;
-
 /// Wire tag for a commit operation. Every database tags its commits alike.
 ///
 /// An encoded operation opens with its tag. One table serves every database, so no tag stands
 /// for two kinds of operation.
-pub const COMMIT_CONTEXT: u8 = frame::COMMIT;
+pub const COMMIT_CONTEXT: u8 = 0;
 /// Wire tag for an update operation of an [any](crate::qmdb::any) or
 /// [current](crate::qmdb::current) database.
-pub const UPDATE_CONTEXT: u8 = frame::UPDATE;
+pub const UPDATE_CONTEXT: u8 = 1;
 /// Wire tag for a delete operation of an [any](crate::qmdb::any) or
 /// [current](crate::qmdb::current) database.
-pub const DELETE_CONTEXT: u8 = frame::DELETE;
+pub const DELETE_CONTEXT: u8 = 2;
 /// Wire tag for a set operation of an [immutable](crate::qmdb::immutable) database.
-pub const SET_CONTEXT: u8 = frame::SET;
+pub const SET_CONTEXT: u8 = 3;
 /// Wire tag for an append operation of a [keyless](crate::qmdb::keyless) database.
-pub const APPEND_CONTEXT: u8 = frame::APPEND;
+pub const APPEND_CONTEXT: u8 = 4;
 
 /// A QMDB key, indexed by its `AsRef<[u8]>` bytes.
 ///
@@ -66,40 +64,9 @@ pub trait Operation<F: Family>: Committable<F> {
     fn is_delete(&self) -> bool;
 }
 
-/// A [`frame::Sink`] that writes to a codec buffer.
-pub(crate) struct BufSink<'a, B: BufMut>(pub(crate) &'a mut B);
-
-impl<B: BufMut> frame::Sink for BufSink<'_, B> {
-    fn put_u8(&mut self, byte: u8) {
-        self.0.put_u8(byte);
-    }
-
-    fn put_zeros(&mut self, count: usize) {
-        self.0.put_bytes(0, count);
-    }
-}
-
-/// A [`frame::Part`] written by its codec.
-pub(crate) struct Encoded<'a, T>(pub(crate) &'a T);
-
-impl<B: BufMut, T: Write> frame::Part<BufSink<'_, B>> for Encoded<'_, T> {
-    fn write_to(&self, sink: &mut BufSink<'_, B>) {
-        self.0.write(sink.0);
-    }
-}
-
-/// A floor in the fixed encoding: its location as big-endian bytes.
-pub(crate) struct FixedFloor(pub(crate) u64);
-
-impl<B: BufMut> frame::Part<BufSink<'_, B>> for FixedFloor {
-    fn write_to(&self, sink: &mut BufSink<'_, B>) {
-        sink.0.put_slice(&self.0.to_be_bytes());
-    }
-}
-
 /// Unpadded size of a fixed-encoded commit operation, context byte included.
 pub(crate) const fn commit_fixed_operation_size<V: FixedSize>() -> usize {
-    1 + 1 + V::SIZE + frame::FIXED_FLOOR_SIZE
+    1 + 1 + V::SIZE + u64::SIZE
 }
 
 /// Writes a commit's optional metadata and inactivity floor in the fixed encoding.
@@ -108,12 +75,13 @@ pub(crate) fn write_commit_fixed<F: Family, V: Write + FixedSize>(
     floor: Location<F>,
     buf: &mut impl BufMut,
 ) {
-    frame::commit_payload_fixed(
-        &mut BufSink(buf),
-        metadata.as_ref().map(Encoded).as_ref(),
-        V::SIZE,
-        &FixedFloor(floor.as_u64()),
-    );
+    if let Some(value) = metadata {
+        true.write(buf);
+        value.write(buf);
+    } else {
+        buf.put_bytes(0, 1 + V::SIZE);
+    }
+    buf.put_slice(&floor.as_u64().to_be_bytes());
 }
 
 /// Reads a commit's optional metadata and inactivity floor from the fixed encoding.
@@ -150,11 +118,8 @@ pub(crate) fn write_commit_variable<F: Family, V: Write>(
     floor: Location<F>,
     buf: &mut impl BufMut,
 ) {
-    frame::commit_payload_variable(
-        &mut BufSink(buf),
-        metadata.as_ref().map(Encoded).as_ref(),
-        &Encoded(&floor),
-    );
+    metadata.write(buf);
+    floor.write(buf);
 }
 
 /// Reads a commit's optional metadata and inactivity floor from the variable encoding.

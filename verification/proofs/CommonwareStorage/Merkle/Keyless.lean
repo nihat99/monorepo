@@ -99,9 +99,9 @@ theorem value_binding_true (ret : surface.Returns FI HI) (hasher : H)
     simp [alloc.vec.Vec.len] at this
     simp [alloc.vec.Vec.deref]
     scalar_tac
-  step with verify_one.spec ret pa hasher location ea.deref va.deref (by simp [alloc.vec.Vec.deref, ea_post]) root rooma
+  step with verify_one.spec ret pa hasher location ea.deref a (by simp [alloc.vec.Vec.deref, ea_post]) root rooma
   split
-  · step with verify_one.spec ret pb hasher location eb.deref vb.deref (by simp [alloc.vec.Vec.deref, eb_post]) root roomb
+  · step with verify_one.spec ret pb hasher location eb.deref b3 (by simp [alloc.vec.Vec.deref, eb_post]) root roomb
     split
     · obtain ⟨ra, hra, ina, acca⟩ := b4_post ‹_›
       obtain ⟨rb, hrb, inb, accb⟩ := b5_post ‹_›
@@ -113,7 +113,7 @@ theorem value_binding_true (ret : surface.Returns FI HI) (hasher : H)
       -- Equal encodings of different operations: the metadata encodings conflict.
       have h : encV oa = encV ob := by
         have := congrArg Slice.val (b7_post.mp ‹_›)
-        simpa [alloc.vec.Vec.deref, va_post, vb_post] using this
+        simpa [a_post, b3_post, va_post, vb_post] using this
       rcases encV_inj oa ob h with same | conflict
       · exact absurd (b2_post.mpr same) ‹¬b2 = true›
       · exact r_post.mpr conflict
@@ -141,10 +141,10 @@ theorem commit_binding_true (ret : surface.Returns FI HI) (hasher : H)
       ‹¬pb.digests.deref.len = core.num.Usize.MAX› (UScalar.eq_of_val_eq (by simpa using e))
     simp at this
     scalar_tac
-  step with verify_one.spec ret pa hasher la ea.deref va.deref
+  step with verify_one.spec ret pa hasher la ea.deref a
     (by simp [alloc.vec.Vec.deref, ea_post]) root rooma
   split
-  · step with verify_one.spec ret pb hasher lb eb.deref vb.deref
+  · step with verify_one.spec ret pb hasher lb eb.deref b5
       (by simp [alloc.vec.Vec.deref, eb_post]) root roomb
     split
     · obtain ⟨ra, hra, ina, acca⟩ := b6_post ‹_›
@@ -158,7 +158,7 @@ theorem commit_binding_true (ret : surface.Returns FI HI) (hasher : H)
       all_goals first
         | (have h : encV oa = encV ob := by
              have := congrArg Slice.val (b9_post.mp ‹_›)
-             simpa [alloc.vec.Vec.deref, va_post, vb_post] using this
+             simpa [a_post, b5_post, va_post, vb_post] using this
            rcases encV_inj oa ob h with same | conflict
            · exact absurd (b4_post.mpr same) ‹¬b4 = true›
            · exact r_post.mpr conflict
@@ -167,7 +167,7 @@ theorem commit_binding_true (ret : surface.Returns FI HI) (hasher : H)
       -- Otherwise the elements or the sizes differ, and both commits are last, so at one
       -- location if the sizes agree: `extract_root` finds the collision.
       all_goals
-        have cond : (va.deref ≠ vb.deref ∧ la.1 = lb.1) ∨ pa.leaves.1 ≠ pb.leaves.1 ∨
+        have cond : (a ≠ b5 ∧ la.1 = lb.1) ∨ pa.leaves.1 ≠ pb.leaves.1 ∨
             pa.inactive_peaks ≠ pb.inactive_peaks := by
           first
             | exact Or.inr (Or.inr ‹¬pa.inactive_peaks = pb.inactive_peaks›)

@@ -6,20 +6,25 @@
 
 use super::{
     claims::{self, attacker, inputs},
-    environment::harness::{fixed, variable},
+    environment::harness::{FixedLen, fixed, variable},
 };
 use crate::{
     merkle::{Family, Location, Proof},
     qmdb::{
         self,
         keyless::Operation,
-        operation::frame::Keyless,
         value::{FixedEncoding, FixedValue, VariableEncoding, VariableValue},
     },
 };
 use alloc::{vec, vec::Vec};
 use commonware_codec::Encode as _;
 use commonware_cryptography::Hasher;
+
+struct Fixed8;
+
+impl FixedLen for Fixed8 {
+    const SIZE: usize = 8;
+}
 
 /// A claim of `super::claims` with its input, for the family `F` and digests `D`.
 #[cfg_attr(
@@ -46,8 +51,8 @@ pub enum Claim<F: Family, D: commonware_cryptography::Digest> {
 pub fn check<F: Family, H: Hasher>(claim: &Claim<F, H::Digest>) -> bool {
     let hasher = qmdb::hasher::<H>();
     match claim {
-        Claim::VariableInjective(input) => claims::variable_injective(input),
-        Claim::FixedInjective(input) => claims::fixed_injective(input),
+        Claim::VariableInjective(input) => claims::variable_injective::<F>(input),
+        Claim::FixedInjective(input) => claims::fixed_injective::<F, Fixed8>(input),
         Claim::ValueBinding(input) => claims::value_binding(&hasher, input),
         Claim::CommitBinding(input) => claims::commit_binding(&hasher, input),
     }
@@ -58,22 +63,20 @@ fn variable_parts<F: Family, V: VariableValue>(
     op: &Operation<F, VariableEncoding<V>>,
 ) -> inputs::Operation {
     match op {
-        Operation::Append(value) => Keyless::Append(value.encode().to_vec()),
-        Operation::Commit(metadata, floor) => Keyless::Commit(
-            metadata.as_ref().map(|m| m.encode().to_vec()),
-            floor.encode().to_vec(),
-        ),
+        Operation::Append(value) => inputs::Operation::Append(value.encode().to_vec()),
+        Operation::Commit(metadata, floor) => {
+            inputs::Operation::Commit(metadata.as_ref().map(|m| m.encode().to_vec()), floor.as_u64())
+        }
     }
 }
 
 /// `op` by the fixed encodings of its parts.
 fn fixed_parts<F: Family, V: FixedValue>(op: &Operation<F, FixedEncoding<V>>) -> inputs::Operation {
     match op {
-        Operation::Append(value) => Keyless::Append(value.encode().to_vec()),
-        Operation::Commit(metadata, floor) => Keyless::Commit(
-            metadata.as_ref().map(|m| m.encode().to_vec()),
-            floor.as_u64().to_be_bytes().to_vec(),
-        ),
+        Operation::Append(value) => inputs::Operation::Append(value.encode().to_vec()),
+        Operation::Commit(metadata, floor) => {
+            inputs::Operation::Commit(metadata.as_ref().map(|m| m.encode().to_vec()), floor.as_u64())
+        }
     }
 }
 
@@ -81,12 +84,16 @@ fn fixed_parts<F: Family, V: FixedValue>(op: &Operation<F, FixedEncoding<V>>) ->
 pub fn encodes_variable<F: Family, V: VariableValue>(
     op: &Operation<F, VariableEncoding<V>>,
 ) -> bool {
-    op.encode()[..] == variable(&variable_parts(op))[..]
+    op.encode()[..] == variable::<F>(&variable_parts(op))[..]
 }
 
 /// Whether production writes `op` as `fixed` renders its parts.
 pub fn encodes_fixed<F: Family, V: FixedValue>(op: &Operation<F, FixedEncoding<V>>) -> bool {
-    op.encode()[..] == fixed(&fixed_parts(op), V::SIZE)[..]
+    struct Size<V: FixedValue>(core::marker::PhantomData<V>);
+    impl<V: FixedValue> FixedLen for Size<V> {
+        const SIZE: usize = V::SIZE;
+    }
+    op.encode()[..] == fixed::<F, Size<V>>(&fixed_parts(op))[..]
 }
 
 /// The binding claims on `proof`, a single-operation proof of `op` at `location` from a keyless
@@ -144,7 +151,6 @@ pub fn fixed_injective_claim<F: Family, V: FixedValue, D: commonware_cryptograph
     b: &Operation<F, FixedEncoding<V>>,
 ) -> Claim<F, D> {
     Claim::FixedInjective(inputs::FixedInjective {
-        value_size: V::SIZE,
         a: fixed_parts(a),
         b: fixed_parts(b),
     })

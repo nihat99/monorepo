@@ -1,20 +1,24 @@
 //! The inputs of the claims of [`super`]: one struct per claim, named for it, holding everything
-//! the claim quantifies over except the hasher it runs with, and [`Operation`], an operation given
-//! by the encodings of its parts. What the adversary sends is in [`attacker`].
+//! the claim quantifies over except the hasher it runs with, and [`Operation`], a keyless
+//! operation given by the encoded bytes of its value/metadata and its `u64` floor. What the
+//! adversary sends is in [`attacker`].
 //!
 //! [`attacker`]: super::attacker
 
 use super::attacker::{LocatedProof, OperationProof};
-use crate::{
-    merkle::{Family, Location},
-    qmdb::operation::frame::Keyless,
-};
+use crate::merkle::{Family, Location};
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;
 
-/// A keyless operation, production's [`Keyless`] over the encodings of its parts: an append of a
-/// value, or a commit with optional metadata and a floor.
-pub type Operation = Keyless<Vec<u8>, Vec<u8>>;
+/// A keyless operation given by the encoded bytes of its value/metadata and its `u64` floor.
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+#[derive(Clone, Debug)]
+pub enum Operation {
+    /// An append of a value.
+    Append(Vec<u8>),
+    /// A commit with optional metadata and a floor location.
+    Commit(Option<Vec<u8>>, u64),
+}
 
 /// The input of [`super::variable_injective`]: two operations.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
@@ -25,11 +29,9 @@ pub struct VariableInjective {
     pub b: Operation,
 }
 
-/// The input of [`super::fixed_injective`]: the size of fixed values, and two operations.
+/// The input of [`super::fixed_injective`]: two fixed-encoding keyless operations.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct FixedInjective {
-    /// The size of every encoded value.
-    pub value_size: usize,
     /// The first operation.
     pub a: Operation,
     /// The second operation.
