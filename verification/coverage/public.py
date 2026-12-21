@@ -2,10 +2,12 @@
 """Check that every formal claim calls a public library function of production.
 
 Inputs:
-  --claims      TARGET=TSV pairs: the #claim_coverage output of verification/TARGET, which lists
-                every extracted function each claim reaches and the functions each of them calls
-  --rustdoc     rustdoc JSON of each crate of the repository whose functions a claim may call
-  --exceptions  the claims allowed to call no public library function
+  --claims       TARGET=TSV pairs: the #claim_coverage output of verification/TARGET, which lists
+                 every extracted function each claim reaches and the functions each of them calls
+  --rustdoc      rustdoc JSON of each crate of the repository whose functions a claim may call
+  --exceptions   the claims allowed to call no public library function
+  --refinements  optional proven refinement bridges linking a formal model function to a public
+                 library function
 
 A claim's production frontier is what the claim and its plumbing reach first outside the formal
 modules: starting from the claim, the walk goes through every function defined in a formal module
@@ -266,11 +268,28 @@ def read_exceptions(path):
     return out
 
 
+def read_refinements(path):
+    """List of (target, ref_claim, model_fn, pub_display) from `target claim model public`."""
+    out = []
+    if not path:
+        return out
+    for number, line in enumerate(open(path), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 4:
+            sys.exit(f"{path}:{number}: expected 'target refinement_claim model_function public_function'")
+        out.append(tuple(parts))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--claims", nargs="+", required=True, metavar="TARGET=TSV")
     parser.add_argument("--rustdoc", nargs="+", required=True, metavar="JSON")
     parser.add_argument("--exceptions", required=True)
+    parser.add_argument("--refinements", help="proven refinement bridges linking model functions to public functions")
     parser.add_argument("--tsv", help="write each claim's public functions here")
     args = parser.parse_args()
 
@@ -280,8 +299,10 @@ def main():
         public[doc["index"][str(doc["root"])]["name"]] = Crate(doc)
     claims = read_claims(args.claims)
     exceptions = read_exceptions(args.exceptions)
+    refinements = read_refinements(args.refinements)
     errors, rows = [], []
-    print("Public library functions each claim calls first, past the formal modules.")
+
+    direct_public = {}
     for (target, claim), (path, root, reached) in sorted(claims.items()):
         found = set()
         for function in frontier(root, reached):
@@ -296,6 +317,31 @@ def main():
             display = public[crate].find(function)
             if display:
                 found.add(display)
+        direct_public[(target, claim)] = found
+
+    bridges = collections.defaultdict(lambda: collections.defaultdict(list))
+    for target, ref_claim, model_fn, pub_display in refinements:
+        if (target, ref_claim) not in claims:
+            errors.append(f"{target} {ref_claim}: listed as a refinement bridge, but there is no such claim")
+            continue
+        if pub_display not in direct_public[(target, ref_claim)]:
+            errors.append(f"{target} {ref_claim}: refinement bridge claims {pub_display}, "
+                          f"but frontier calls {sorted(direct_public[(target, ref_claim)])}")
+            continue
+        reached_rust = {"::".join(strip(f[0])) for f in claims[(target, ref_claim)][2].values()}
+        if model_fn not in reached_rust:
+            errors.append(f"{target} {ref_claim}: refinement bridge names {model_fn}, "
+                          "which the claim does not reach")
+            continue
+        bridges[target][model_fn].append((pub_display, ref_claim))
+
+    print("Public library functions each claim calls first, past the formal modules.")
+    for (target, claim), (path, root, reached) in sorted(claims.items()):
+        found = set(direct_public[(target, claim)])
+        if not found and target in bridges:
+            for function in reached.values():
+                for pub_display, ref_claim in bridges[target].get("::".join(strip(function[0])), ()):
+                    found.add(f"{pub_display} (via {ref_claim})")
         reason = exceptions.get((target, claim))
         if found:
             result = ", ".join(sorted(found))

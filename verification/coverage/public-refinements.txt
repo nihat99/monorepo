@@ -1,0 +1,12 @@
+# Proven refinement claims that link a formal model function to a public library function of
+# production, as lines `target refinement_claim model_function public_function`.
+#
+# verification/coverage/public.py checks that each `refinement_claim` exists in `target`,
+# reaches `model_function`, and calls `public_function` on its production frontier. Any other
+# claim of `target` that reaches `model_function` then counts as covering `public_function`
+# through that refinement bridge.
+
+sake dial_start_matches_rules commonware_cryptography::handshake::sake::formal::environment::rules::dial_start handshake::sake::dial_start
+sake listen_start_matches_rules commonware_cryptography::handshake::sake::formal::environment::rules::listen_start handshake::sake::listen_start
+sake dial_end_matches_rules commonware_cryptography::handshake::sake::formal::environment::rules::dial_end handshake::sake::dial_end
+sake listen_end_matches_rules commonware_cryptography::handshake::sake::formal::environment::rules::listen_end handshake::sake::listen_end

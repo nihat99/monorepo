@@ -13,22 +13,8 @@ qmdb exclusion_complete Charon cannot extract it, because the operation proof it
 qmdb exclusion_sound Charon cannot extract it, because the operation proof it opens holds the generic associated type `Graftable::PendingChunk<D>`
 qmdb walk_keeps_floor they are async and read the log and the activity bitmap from storage
 
-sake dialer_authentication a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake dialer_rejects_other_version the statement is about transcripts, signatures or keys that are terms
-sake dialer_secrecy a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake dialer_signature_binds the statement is about transcripts, signatures or keys that are terms
-sake erasure a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake handshake_completes the statement is about transcripts, signatures or keys that are terms
-sake handshake_reachable a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake injective_agreement a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake listener_authentication a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake listener_key_confirmation a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake listener_rejects_other_version the statement is about transcripts, signatures or keys that are terms
-sake listener_rejects_reencoded_key the statement is about transcripts, signatures or keys that are terms
-sake listener_secrecy a run composes the steps over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that instantiates them as terms
-sake listener_signature_binds the statement is about transcripts, signatures or keys that are terms
-sake roles_sign_different_transcripts the statement is about transcripts, signatures or keys that are terms
-sake steps_reject_low_order the statement is about transcripts, signatures or keys that are terms
+# The 16 symbolic/hashed SAKE claims are bridged to handshake::sake::{dial_start, listen_start,
+# dial_end, listen_end} by the 4 proved refinement claims in public-refinements.txt.
 
 # These reach `engine::tables::mul` only through the model's one-element engine (`Elements` and
 # `ElementWork` of environment/model), which the frontier does not enter.

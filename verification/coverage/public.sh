@@ -29,4 +29,5 @@ for package in commonware-storage commonware-cryptography commonware-coding comm
 done
 # shellcheck disable=SC2086
 python3 -I verification/coverage/public.py --claims $claims --rustdoc $docs \
-  --exceptions verification/coverage/public-exceptions.txt --tsv "$out/public.tsv"
+  --exceptions verification/coverage/public-exceptions.txt \
+  --refinements verification/coverage/public-refinements.txt --tsv "$out/public.tsv"
