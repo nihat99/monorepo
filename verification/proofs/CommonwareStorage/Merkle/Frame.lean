@@ -6,7 +6,7 @@ import all Aeneas.Data.List.List
 
 /-! # The encoding of keyless operations
 
-Specs of production's `keyless::operation::{variable,fixed}::{write_append,write_commit}` and
+Specs of the append and commit arms of production's `keyless::operation::{variable,fixed}` writers and
 `storage/src/qmdb/formal/environment/harness.rs`, and proofs of `variable_injective` and
 `fixed_injective` in `storage/src/qmdb/formal/claims.rs`. Checked; nothing here is trusted.
 -/
@@ -657,8 +657,7 @@ abbrev opVarEncodeInst {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT) :
     qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
     qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec
     qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec.write_operation
-    qmdb.keyless.operation.variable.write_append
-    qmdb.keyless.operation.variable.write_commit qmdb.operation.write_commit_variable
+    qmdb.operation.write_commit_variable
     qmdb.operation.commit_variable_payload_size
     core.option.Option.Insts.Commonware_codecCodecWrite.write
     core.option.Option.Insts.Commonware_codecCodecEncodeSize.encode_size
@@ -703,8 +702,7 @@ abbrev opVarEncodeInst {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT) :
     qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
     qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec
     qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec.write_operation
-    qmdb.keyless.operation.variable.write_append
-    qmdb.keyless.operation.variable.write_commit qmdb.operation.write_commit_variable
+    qmdb.operation.write_commit_variable
     core.option.Option.Insts.Commonware_codecCodecWrite.write
   rcases op with v | ⟨_ | m, f⟩ <;> simp only [Fits] at fit <;>
     simp only [core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
@@ -719,8 +717,7 @@ abbrev opVarEncodeInst {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT) :
     qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
     qmdb.value.FixedEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodecTupleVTuple
     qmdb.value.FixedEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodecTupleVTuple.write_operation
-    qmdb.keyless.operation.fixed.write_append
-    qmdb.keyless.operation.fixed.write_commit qmdb.operation.write_commit_fixed
+    qmdb.operation.write_commit_fixed
     qmdb.keyless.operation.fixed.op_size qmdb.operation.commit_fixed_operation_size
   dsimp only [FixedRaw.Insts.Commonware_codecCodecFixedSize,
     qmdb.value.FixedValue.Blanket,

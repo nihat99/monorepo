@@ -1,5 +1,5 @@
 use crate::{
-    merkle::{Family, Location},
+    merkle::Family,
     qmdb::{
         keyless::operation::{APPEND_CONTEXT, COMMIT_CONTEXT, Operation, OperationCodec},
         operation::{commit_variable_payload_size, read_commit_variable, write_commit_variable},
@@ -9,27 +9,19 @@ use crate::{
 use commonware_codec::{Buf, EncodeSize, Error as CodecError, Read, ReadExt as _, Write};
 use commonware_runtime::BufMut;
 
-pub(crate) fn write_append<V: Write>(value: &V, buf: &mut impl BufMut) {
-    APPEND_CONTEXT.write(buf);
-    value.write(buf);
-}
-
-pub(crate) fn write_commit<F: Family, V: Write>(
-    metadata: &Option<V>,
-    floor: Location<F>,
-    buf: &mut impl BufMut,
-) {
-    COMMIT_CONTEXT.write(buf);
-    write_commit_variable(metadata, floor, buf);
-}
-
 impl<V: VariableValue> OperationCodec for VariableEncoding<V> {
     type ReadCfg = <V as Read>::Cfg;
 
     fn write_operation<F: Family>(op: &Operation<F, Self>, buf: &mut impl BufMut) {
         match op {
-            Operation::Append(value) => write_append(value, buf),
-            Operation::Commit(metadata, floor) => write_commit(metadata, *floor, buf),
+            Operation::Append(value) => {
+                APPEND_CONTEXT.write(buf);
+                value.write(buf);
+            }
+            Operation::Commit(metadata, floor) => {
+                COMMIT_CONTEXT.write(buf);
+                write_commit_variable(metadata, *floor, buf);
+            }
         }
     }
 

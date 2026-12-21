@@ -180,12 +180,12 @@ private theorem getElem_takeWhile_false {α : Type _} (p : α → Bool) (l : Lis
   unfold qmdb.any.ordered.find_next_key
   simp only [core.clone.CloneU64, core.clone.impls.CloneU64.clone, bind_ok]
   step with core.slice.Slice.partition_point.spec
-    (qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared0KBool
+    (qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared1KBool
       core.cmp.OrdU64 core.clone.CloneU64) u key (fun x => decide (x.val ≤ key.val))
     (by
       intro x _
-      unfold qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared0KBool
-        qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared0KBool.call_mut
+      unfold qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared1KBool
+        qmdb.any.ordered.find_next_key.closure.Insts.CoreOpsFunctionFnMutTupleShared1KBool.call_mut
         core.cmp.impls.PartialOrdShared.le core.cmp.OrdU64
       rw [le_u64]
       simp)
@@ -234,6 +234,13 @@ private theorem getElem_takeWhile_false {α : Type _} (p : α → Bool) (l : Lis
         exact absurd hlt (hlt_all m (by omega))
       · rw [List.mem_range] at hm
         exact asc_le hasc (Nat.zero_le m) (by simpa using hm)
+
+@[step] theorem find_next_key_for_formal.spec (u : Slice Std.U64) (key : Std.U64)
+    (hasc : Asc u.val) (hne : 0 < u.length) :
+    qmdb.any.ordered.find_next_key_for_formal core.cmp.OrdU64 core.clone.CloneU64 key u ⦃ r =>
+      IsSucc (List.range u.length) (kN u.val) key.val r.val ⦄ := by
+  unfold qmdb.any.ordered.find_next_key_for_formal
+  exact find_next_key.spec u key hasc hne
 
 @[step] theorem linked_loop.spec (ks ns : Slice Std.U64) (i : Std.Usize) (hasc : Asc ks.val)
     (hl : ns.length = ks.length) :

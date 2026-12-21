@@ -405,9 +405,8 @@ impl<K: Key, S: Send> Neighbors<K, S> {
 /// # Panics
 ///
 /// Panics if `possible_next` is empty.
-pub(crate) fn find_next_key<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
-    let key = key.clone();
-    let idx = possible_next.partition_point(move |k| k <= &key);
+fn find_next_key<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
+    let idx = possible_next.partition_point(|k| k <= key);
     if idx < possible_next.len() {
         return possible_next[idx].clone();
     }
@@ -415,6 +414,12 @@ pub(crate) fn find_next_key<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
         .first()
         .expect("possible_next should not be empty")
         .clone()
+}
+
+/// [`find_next_key`] for the claims of the formal modules, which are outside this module.
+#[cfg(any(feature = "fuzzing", lawful))]
+pub(crate) fn find_next_key_for_formal<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
+    find_next_key(key, possible_next)
 }
 
 /// Streaming equivalent of [`find_next_key`] for an ascending sequence of queries: `idx`
