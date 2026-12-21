@@ -6,8 +6,6 @@
 
 # value_binding and commit_binding are not listed: their entrypoint `ProofExt::verify` is not
 # called, but they call `Proof::verify_range_inclusion`, which it calls.
-merkle fixed_injective for the reasons `variable_injective` gives
-merkle variable_injective it writes to a `bytes` buffer, which has no Lean model, and maps the parts with the constructor `Encoded`, which Aeneas does not translate
 
 qmdb exclusion_complete Charon cannot extract it, because the operation proof it opens holds the generic associated type `Graftable::PendingChunk<D>`
 qmdb exclusion_sound Charon cannot extract it, because the operation proof it opens holds the generic associated type `Graftable::PendingChunk<D>`

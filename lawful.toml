@@ -64,6 +64,14 @@ charon = [
   "--include=commonware_codec::varint::sealed::_::from_u8",
   "--include=commonware_codec::varint::sealed::_::as_u64",
   "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::FixedSize for u64}::SIZE",
+  # Blanket codec traits needed to normalize Read::Cfg = () on FixedRaw<S>.
+  "--include=commonware_codec::codec::{impl commonware_codec::codec::CodecFixedShared for _}",
+  "--include=commonware_codec::codec::{impl commonware_codec::codec::CodecFixed for _}",
+  "--include=commonware_codec::codec::{impl commonware_codec::codec::CodecShared for _}",
+  "--include=commonware_codec::codec::{impl commonware_codec::codec::Codec for _}",
+  "--include=commonware_codec::codec::{impl commonware_codec::codec::Decode for _}",
+  "--include=commonware_codec::codec::{impl commonware_codec::codec::Encode for _}",
+  "--include=commonware_codec::codec::{impl commonware_codec::codec::EncodeSize for _}",
   # Read paths of keyless::Operation and Location are not called by the Write claims.
   "--opaque=commonware_storage::qmdb::keyless::operation::fixed::_::read_operation",
   "--opaque=commonware_storage::qmdb::keyless::operation::variable::_::read_operation",

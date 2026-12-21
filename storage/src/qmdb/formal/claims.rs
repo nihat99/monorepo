@@ -26,16 +26,14 @@ use terms::{fits, fixed_sizes, is_commit, prefix_conflict, same_operation};
 
 /// **Different keyless operations have different variable encodings.** (Safety.) Two different
 /// keyless operations `input.a` and `input.b`, given by the encodings of their parts, have
-/// different variable encodings, as production's `frame::keyless_variable` writes them, unless
-/// the metadata of two commits are encodings of which one is a proper prefix of the other: a
-/// value codec that is not prefix-free. Nothing is assumed about the codecs of values or floors.
-/// The database's root commits to these bytes, so two operations with one encoding would share
-/// every proof; `value_binding` relies on it. A frame that left out the tag or the metadata's
-/// presence would break it, as an append's value could then read as a commit.
-/// Public entrypoint: `Write` (and so `Encode`) for `qmdb::keyless::Operation` (not called: it
-/// writes to a `bytes` buffer, which has no Lean model, and maps the parts with the constructor
-/// `Encoded`, which Aeneas does not translate). The claim calls `frame::keyless_variable`, which
-/// that `Write` calls, with the encoding of each part, so it assumes nothing about the codecs.
+/// different variable encodings, as production's public `Write` implementation on
+/// `qmdb::keyless::Operation` writes them, unless the metadata of two commits are encodings of
+/// which one is a proper prefix of the other: a value codec that is not prefix-free. Nothing is
+/// assumed about the codecs of values or floors. The database's root commits to these bytes, so
+/// two operations with one encoding would share every proof; `value_binding` relies on it. A
+/// frame that left out the tag or the metadata's presence would break it, as an append's value
+/// could then read as a commit.
+/// Public entrypoint: `<Operation as Write>::write`, `Location::new`.
 /// Depends 65% on trusted code (statement 48%, assumptions 1%, plumbing 16%) of 115 lines.
 pub(crate) fn variable_injective<F: Family>(input: &inputs::VariableInjective) -> bool {
     let a = &input.a;
@@ -53,15 +51,13 @@ pub(crate) fn variable_injective<F: Family>(input: &inputs::VariableInjective) -
 }
 
 /// **Different keyless operations have different fixed encodings.** (Safety.) Two different keyless
-/// operations `input.a` and `input.b` whose values have `input.value_size` bytes and whose floors
-/// have 8 bytes, as the fixed codecs write them, have different fixed encodings, as production's
-/// `frame::keyless_fixed` writes them. A fixed-size
-/// database's root commits to these bytes, so two operations with one encoding would share every
-/// proof. A commit without metadata is padded with zeros, so a frame without a presence marker
-/// would give it the encoding of a commit with all-zero metadata.
-/// Public entrypoint: `Write` (and so `Encode`) for `qmdb::keyless::Operation` (not called, for
-/// the reasons `variable_injective` gives). The claim calls `frame::keyless_fixed`, which that
-/// `Write` calls.
+/// operations `input.a` and `input.b` whose values have `S::SIZE` bytes and whose floors have 8
+/// bytes, as the fixed codecs write them, have different fixed encodings, as production's public
+/// `Write` implementation on `qmdb::keyless::Operation` writes them. A fixed-size database's root
+/// commits to these bytes, so two operations with one encoding would share every proof. A commit
+/// without metadata is padded with zeros, so a frame without a presence marker would give it the
+/// encoding of a commit with all-zero metadata.
+/// Public entrypoint: `<Operation as Write>::write`, `Location::new`.
 /// Depends 56% on trusted code (statement 38%, assumptions 1%, plumbing 17%) of 110 lines.
 pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
     input: &inputs::FixedInjective,
@@ -93,7 +89,7 @@ pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
 /// on the bytes `keyless::operation::variable::write_append`/`write_commit` write for `Write`.
 /// `ProofExt::verify` itself is not called because `encode_ops` returns `impl ExactSizeIterator`
 /// and `Standard` reaches `Strategy`'s generic associated type.
-/// Public entrypoint: `Proof::verify_range_inclusion`.
+/// Public entrypoint: `<Operation as Write>::write`, `Location::as_u64`, `Location::new`, `Proof::verify_range_inclusion`.
 /// Depends 42% on trusted code (statement 13%, assumptions 0%, plumbing 29%) of 1127 lines.
 pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
     hasher: &H,
@@ -187,7 +183,7 @@ pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
 /// The claim calls the `Proof::verify_range_inclusion` that `qmdb::verify::ProofExt::verify` calls,
 /// on the bytes `keyless::operation::variable::write_append`/`write_commit` write for `Write`
 /// (`ProofExt::verify` itself is not called for the reasons `value_binding` gives).
-/// Public entrypoint: `Proof::verify_range_inclusion`.
+/// Public entrypoint: `<Operation as Write>::write`, `Location::as_u64`, `Location::new`, `Proof::verify_range_inclusion`.
 /// Depends 43% on trusted code (statement 15%, assumptions 0%, plumbing 28%) of 1150 lines.
 pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
     hasher: &H,

@@ -510,22 +510,35 @@ theorem array_index_rti {T : Type _} {N : Usize} (a : Std.Array T N)
 @[step] theorem variable.spec {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT)
     (op : Op) (fit : Fits op) :
     «variable» FI op ⦃ r => r.data.val = encV op ⦄ := by
-  unfold «variable» qmdb.keyless.operation.variable.write_append
+  unfold «variable»
+    qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
+    qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec
+    qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec.write_operation
+    qmdb.keyless.operation.variable.write_append
     qmdb.keyless.operation.variable.write_commit qmdb.operation.write_commit_variable
     core.option.Option.Insts.Commonware_codecCodecWrite.write
   rcases op with v | ⟨_ | m, f⟩ <;> simp only [Fits] at fit <;>
     simp only [core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
-      APPEND_CONTEXT, COMMIT_CONTEXT] <;>
+      APPEND_CONTEXT, COMMIT_CONTEXT, Std.bind_ok] <;>
     step* <;> simp_all [encV, alloc.vec.Vec.length]; scalar_tac
 
 @[step] theorem fixed.spec {F S PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT)
     (FL : FixedLen S) (n : Std.Usize) (hsize : FL.SIZE = ok n)
     (op : Op) (fit : Fits op) (fn : n.val ≤ Usize.max / 4) :
     fixed FI FL op ⦃ r => r.data.val = encF n.val op ⦄ := by
-  unfold fixed qmdb.keyless.operation.fixed.write_append
+  unfold fixed
+    qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
+    qmdb.value.FixedEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodecTupleVTuple
+    qmdb.value.FixedEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodecTupleVTuple.write_operation
+    qmdb.keyless.operation.fixed.write_append
     qmdb.keyless.operation.fixed.write_commit qmdb.operation.write_commit_fixed
     qmdb.keyless.operation.fixed.op_size qmdb.operation.commit_fixed_operation_size
-  dsimp only [FixedRaw.Insts.Commonware_codecCodecFixedSize]
+  dsimp only [FixedRaw.Insts.Commonware_codecCodecFixedSize,
+    qmdb.value.FixedValue.Blanket,
+    commonware_codec.codec.CodecFixedShared.Blanket,
+    commonware_codec.codec.CodecFixed.Blanket,
+    commonware_codec.codec.Codec.Blanket,
+    commonware_codec.codec.Encode.Blanket]
   unfold FixedRaw.Insts.Commonware_codecCodecFixedSize.SIZE
     U64.Insts.Commonware_codecCodecFixedSize.SIZE
   rcases op with v | ⟨_ | m, f⟩ <;> simp only [Fits] at fit <;>
