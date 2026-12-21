@@ -52,12 +52,20 @@ charon = [
   "--include=commonware_utils::range::contains_cyclic",
   "--include=core::ops::range::_::start_bound",
   "--include=core::ops::range::_::end_bound",
+  "--include=core::option::_::as_ref",
+  "--include=core::iter::adapters::map::Map",
+  "--include=core::iter::adapters::map::{impl _}::len",
   # Production Write impls for u8, bool, Option<T>, and UInt<u64> used by keyless::Operation::write.
   "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for u8}::write",
   "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for bool}::write",
   "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for core::option::Option<_>}::write",
+  "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::EncodeSize for core::option::Option<_>}::encode_size",
+  "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::FixedSize for bool}::SIZE",
   "--include=commonware_codec::varint::{impl commonware_codec::codec::Write for commonware_codec::varint::UInt<_>}::write",
+  "--include=commonware_codec::varint::{impl commonware_codec::codec::EncodeSize for commonware_codec::varint::UInt<_>}::encode_size",
   "--include=commonware_codec::varint::write",
+  "--include=commonware_codec::varint::size",
+  "--include=commonware_codec::varint::sealed::_::leading_zeros",
   "--include=commonware_codec::varint::BITS_PER_BYTE",
   "--include=commonware_codec::varint::DATA_BITS_PER_BYTE",
   "--include=commonware_codec::varint::CONTINUATION_BIT_MASK",
@@ -73,6 +81,8 @@ charon = [
   "--include=commonware_codec::codec::{impl commonware_codec::codec::Codec for _}",
   "--include=commonware_codec::codec::{impl commonware_codec::codec::Decode for _}",
   "--include=commonware_codec::codec::{impl commonware_codec::codec::Encode for _}",
+  "--include=commonware_codec::codec::Encode::encode",
+  "--include=commonware_codec::codec::Encode::encode_mut",
   "--include=commonware_codec::codec::{impl commonware_codec::codec::EncodeSize for _}",
   # Read paths of keyless::Operation and Location are not called by the Write claims.
   "--opaque=commonware_storage::qmdb::keyless::operation::fixed::_::read_operation",
@@ -85,9 +95,17 @@ charon = [
   "--opaque=commonware_storage::qmdb::any::operation::{impl commonware_codec::codec::Write for _}",
   "--opaque=commonware_storage::qmdb::any::operation::{impl commonware_codec::codec::EncodeSize for _}",
   "--opaque=commonware_storage::qmdb::any::operation::{impl commonware_codec::codec::Read for _}",
+  # ProofExt::verify builds Standard<H> via qmdb::hasher and maps Encode::encode over ops;
+  # node_digest_pair (parallel Strategy) and unused ProofExt methods stay opaque.
+  "--opaque=commonware_storage::merkle::hasher::{impl _}::node_digest_pair",
+  "--opaque=commonware_storage::qmdb::verify::{impl _}::verify_with_pinned_nodes",
+  "--opaque=commonware_storage::qmdb::verify::{impl _}::verify_and_extract_digests",
+  "--opaque=commonware_storage::qmdb::verify::{impl _}::to_proof_store",
+  "--opaque=commonware_storage::qmdb::verify::{impl _}::verify_multi",
 ]
 aeneas = [
   "-abstract-externals", "commonware_storage::qmdb::current::proof::operation::_::verify",
+  "-abstract-externals", "commonware_storage::merkle::hasher::Hasher::root_with_folded_peaks",
 ]
 
 # The SAKE handshake against a Dolev-Yao attacker and what its public steps accept
@@ -117,6 +135,7 @@ charon = [
   "--include=core::ops::range::_::contains",
   "--hide-traits=commonware_math::algebra::Random",
   "--opaque=commonware_codec::error::Error",
+  "--opaque=commonware_storage::merkle::hasher::Hasher::root_with_folded_peaks",
   "--opaque={impl core::fmt::Debug for _}",
   "--opaque={impl core::fmt::Display for _}",
   "--opaque={impl core::fmt::Display for _}",

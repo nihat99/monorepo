@@ -507,10 +507,199 @@ theorem array_index_rti {T : Type _} {N : Usize} (a : Std.Array T N)
   unfold is_commit
   rcases op with v | ⟨m, f⟩ <;> simp
 
+@[step] theorem bytes_mut_with_capacity.spec (c : Std.Usize) :
+    bytes.bytes_mut.BytesMut.with_capacity c ⦃ b => b.data.val = [] ⦄ := by
+  unfold bytes.bytes_mut.BytesMut.with_capacity
+  simp [alloc.vec.Vec.with_capacity]
+
+@[step] theorem bytes_mut_len.spec (b : bytes.bytes_mut.BytesMut) :
+    bytes.bytes_mut.BytesMut.len b ⦃ n => n.val = b.data.val.length ⦄ := by
+  unfold bytes.bytes_mut.BytesMut.len
+  simp [alloc.vec.Vec.len]
+
+theorem encVarint_len_eq (n : Nat) :
+    (encVarint n).length = if n = 0 then 1 else Nat.log 2 n / 7 + 1 := by
+  by_cases h128 : n < 128
+  · rw [encVarint_lt_128_len n h128]
+    by_cases h0 : n = 0
+    · simp [h0]
+    · simp only [h0, ↓reduceIte]
+      have hlog : Nat.log 2 n < 7 := Nat.log_lt_of_lt_pow h0 (by omega)
+      omega
+  · have hpos : n ≠ 0 := by omega
+    have hge : 128 ≤ n := by omega
+    have hdiv : n / 128 ≠ 0 := by omega
+    conv_lhs => unfold encVarint
+    rw [ite_eq_right h128]
+    simp only [List.length_cons, hpos, ↓reduceIte]
+    rw [encVarint_len_eq (n / 128)]
+    simp only [hdiv, ↓reduceIte]
+    have hlog : Nat.log 2 n = Nat.log 2 (n / 128) + 7 := by
+      have h1 : 1 < 2 := by omega
+      have h2 : 2 ^ 7 ≤ n := by omega
+      have := Nat.log_div_base (b := 2) (n := n)
+      have h7 : ∀ k m, 2 ^ k ≤ m → Nat.log 2 m = Nat.log 2 (m / 2 ^ k) + k := by
+        intro k
+        induction k with
+        | zero => intro m _; simp
+        | succ k ih =>
+          intro m hm
+          have hm2 : 2 ≤ m := by
+            have : 2 ^ 1 ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right (by omega) (by omega)
+            omega
+          have hstep : Nat.log 2 m = Nat.log 2 (m / 2) + 1 := by
+            rw [Nat.log_eq_iff (Or.inr ⟨by omega, by omega⟩)]
+            constructor
+            · have := Nat.pow_log_le_self 2 (show m / 2 ≠ 0 by omega)
+              rw [Nat.pow_succ]; omega
+            · have := Nat.lt_pow_succ_log_self (by omega : 1 < 2) (m / 2)
+              rw [Nat.pow_succ]; omega
+          have hm' : 2 ^ k ≤ m / 2 := by rw [Nat.pow_succ] at hm; omega
+          rw [hstep, ih (m / 2) hm', Nat.div_div_eq_div_mul, Nat.pow_succ]
+          ring_nf
+      exact h7 7 n h2
+    omega
+where
+  encVarint_lt_128_len (n : Nat) (h : n < 128) : (encVarint n).length = 1 := by
+    conv_lhs => unfold encVarint
+    rw [ite_eq_left h]; rfl
+
+@[step] theorem varint_size_u64.spec (v : Std.U64) :
+    commonware_codec.varint.UInt.Insts.Commonware_codecCodecEncodeSize.encode_size
+      U64.Insts.Commonware_codecVarintSealedUPrim v ⦃ n => n.val = (encVarint v.val).length ⦄ := by
+  unfold commonware_codec.varint.UInt.Insts.Commonware_codecCodecEncodeSize.encode_size
+    commonware_codec.varint.size
+  dsimp only [U64.Insts.Commonware_codecVarintSealedUPrim]
+  unfold U64.Insts.Commonware_codecVarintSealedUPrim.leading_zeros
+    U64.Insts.Commonware_codecVarintSealedUPrim.BITS
+  simp only [commonware_codec.varint.DATA_BITS_PER_BYTE, commonware_codec.varint.BITS_PER_BYTE,
+    lift, Std.bind_ok]
+  have hle : BitVec.leadingZeros v.bv ≤ 64 := by
+    unfold BitVec.leadingZeros; split <;> omega
+  have hlz : (core.num.U64.leading_zeros v).val = BitVec.leadingZeros v.bv := by
+    change (BitVec.ofNat 32 (BitVec.leadingZeros v.bv)).toNat = BitVec.leadingZeros v.bv
+    rw [BitVec.toNat_ofNat]
+    omega
+  have hcast : (UScalar.cast .Usize (core.num.U64.leading_zeros v)).val = BitVec.leadingZeros v.bv := by
+    rw [UScalar.cast_val_eq, hlz]
+    exact Nat.mod_eq_of_lt (by scalar_tac)
+  step as ⟨i1, i1_post⟩
+  step as ⟨data_bits, data_bits_post⟩
+  step as ⟨i2, i2_post⟩
+  simp only [Std.WP.spec_ok, core.cmp.impls.OrdUsize.max_val, encVarint_len_eq]
+  have hv_bv : v.bv = 0 ↔ v.val = 0 := by
+    constructor
+    · intro h; change v.bv.toNat = 0; rw [h]; rfl
+    · intro h; apply BitVec.eq_of_toNat_eq; exact h
+  have hbv_val : v.bv.toNat = v.val := rfl
+  have h1u : (1#usize).val = 1 := rfl
+  rw [h1u]
+  unfold BitVec.leadingZeros at hcast
+  by_cases h0 : v.val = 0
+  · have hbv0 : v.bv = 0 := hv_bv.mpr h0
+    simp only [h0, hbv0, ↓reduceIte] at hcast ⊢
+    have hdb : data_bits.val = 0 := by omega
+    have hi2 : i2.val = 0 := by
+      rw [i2_post, hdb]; decide
+    omega
+  · have hbv0 : v.bv ≠ 0 := fun h => h0 (hv_bv.mp h)
+    simp only [h0, hbv0, ↓reduceIte] at hcast ⊢
+    rw [hbv_val] at hcast
+    have hlog_lt : Nat.log 2 v.val < 64 := Nat.log_lt_of_lt_pow h0 (by have := v.hBounds; simpa [U64.size] using this)
+    have hdb : data_bits.val = Nat.log 2 v.val + 1 := by omega
+    have hceil : ∀ k, k ≤ 64 → (k ⌈/⌉ 7) = (k + 6) / 7 := by decide
+    have hi2 : i2.val = (Nat.log 2 v.val + 1 + 6) / 7 := by
+      rw [i2_post, hdb, hceil _ (by omega)]
+    omega
+
+@[step] theorem variable_op.spec {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT)
+    (op : Op) :
+    variable_op FI op ⦃ r =>
+      match op with
+      | .Append v => r = .Append v
+      | .Commit none f => r = .Commit none (f, ())
+      | .Commit (some m) f => r = .Commit (some m) (f, ()) ⦄ := by
+  unfold variable_op
+  rcases op with v | ⟨_ | m, f⟩ <;> simp only [] <;> step*
+  · congr 1; exact (alloc.vec.Vec.eq_iff _ _).mpr v1_post
+  · rcases l with ⟨l1, ⟨⟩⟩; simp_all
+  · rcases l with ⟨l1, ⟨⟩⟩
+    have hv : v = m := (alloc.vec.Vec.eq_iff _ _).mpr v_post
+    subst hv; subst f_post; rfl
+
+abbrev rawVarValueInst :=
+  qmdb.value.VariableValue.Blanket
+    (commonware_codec.codec.CodecShared.Blanket
+      (commonware_codec.codec.Codec.Blanket
+        (commonware_codec.codec.Encode.Blanket Raw.Insts.Commonware_codecCodecWrite
+          Raw.Insts.Commonware_codecCodecEncodeSize)
+        (commonware_codec.codec.Decode.Blanket Raw.Insts.Commonware_codecCodecReadTuple)))
+    Raw.Insts.CoreCloneClone
+
+abbrev opVarEncodeInst {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT) :=
+  commonware_codec.codec.Encode.Blanket
+    (qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite FI
+      (qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec
+        rawVarValueInst))
+    (qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecEncodeSize FI rawVarValueInst)
+
+@[step] theorem operation_encode_variable.spec {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT)
+    (op : Op) (fit : Fits op) :
+    let op_val : qmdb.keyless.operation.Operation F Raw := match op with
+      | .Append v => .Append v
+      | .Commit none f => .Commit none (f, ())
+      | .Commit (some m) f => .Commit (some m) (f, ())
+    (opVarEncodeInst FI).encode op_val ⦃ r => r.data.val = encV op ⦄ := by
+  dsimp only [opVarEncodeInst, rawVarValueInst, commonware_codec.codec.Encode.Blanket,
+    qmdb.value.VariableValue.Blanket, commonware_codec.codec.CodecShared.Blanket,
+    commonware_codec.codec.Codec.Blanket]
+  unfold qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecEncodeSize.encode_size
+    qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
+    qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec
+    qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec.write_operation
+    qmdb.keyless.operation.variable.write_append
+    qmdb.keyless.operation.variable.write_commit qmdb.operation.write_commit_variable
+    qmdb.operation.commit_variable_payload_size
+    core.option.Option.Insts.Commonware_codecCodecWrite.write
+    core.option.Option.Insts.Commonware_codecCodecEncodeSize.encode_size
+    merkle.location.Location.Insts.Commonware_codecCodecEncodeSize.encode_size
+    merkle.location.Location.Insts.Commonware_codecCodecWrite.write
+    commonware_codec.varint.UInt.Insts.Commonware_codecCodecWrite.write
+    Raw.Insts.Commonware_codecCodecEncodeSize.encode_size
+  have hvarlen : ∀ (f : Std.U64), (encVarint f.val).length ≤ 10 := by
+    intro f
+    rw [encVarint_len_eq]
+    by_cases h0 : f.val = 0
+    · simp [h0]
+    · simp only [h0, ↓reduceIte]
+      have : Nat.log 2 f.val < 64 := Nat.log_lt_of_lt_pow h0 (by have := f.hBounds; simpa [U64.size] using this)
+      omega
+  rcases op with v | ⟨_ | m, f⟩ <;> simp only [Fits] at fit <;>
+    simp only [core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
+      core.option.Option.as_ref, core.option.Option.map_or,
+      commonware_codec.types.primitives.EncodeSizeOption.encode_size.closure.Insts.CoreOpsFunctionFnOnceTupleShared0TUsize.call_once,
+      Raw.Insts.Commonware_codecCodecEncodeSize.encode_size,
+      APPEND_CONTEXT, COMMIT_CONTEXT, Std.bind_ok]
+  · step*
+    split
+    · step*; simp_all [encV]
+    · exfalso; apply ‹¬_ = _›; apply UScalar.eq_of_val_eq; simp_all; omega
+  · have := hvarlen f
+    step*
+    split
+    · step*; simp_all [encV]
+    · exfalso; apply ‹¬_ = _›; apply UScalar.eq_of_val_eq; simp_all; omega
+  · have := hvarlen f
+    step*
+    · simp_all [alloc.vec.Vec.length]; scalar_tac
+    · split
+      · step*; simp_all [encV]
+      · exfalso; apply ‹¬_ = _›; apply UScalar.eq_of_val_eq; simp_all; omega
+
 @[step] theorem variable.spec {F PT NT PHT : Type _} (FI : merkle.Family F PT NT PHT)
     (op : Op) (fit : Fits op) :
     «variable» FI op ⦃ r => r.data.val = encV op ⦄ := by
-  unfold «variable»
+  unfold «variable» variable_op
     qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
     qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec
     qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec.write_operation

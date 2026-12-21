@@ -11,17 +11,19 @@ pub(crate) mod inputs;
 #[path = "claims/terms.rs"]
 pub(crate) mod terms;
 
-use super::environment::harness::{FixedLen, fixed, variable};
+use super::environment::harness::{FixedLen, fixed, variable, variable_op};
 use crate::{
     formal_hash::{bytes_eq, same},
     merkle::{
         Family,
         formal::{claims::terms::is_collision, environment::extract::extract_root},
-        hasher::Hasher,
         proof::{FamilyNodes, range::range_root},
     },
+    qmdb::{self, verify::ProofExt as _},
 };
 use alloc::vec::Vec;
+use bytes::Bytes;
+use commonware_cryptography::Hasher;
 use terms::{fits, fixed_sizes, is_commit, prefix_conflict, same_operation};
 
 /// **Different keyless operations have different variable encodings.** (Safety.) Two different
@@ -75,24 +77,18 @@ pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
 
 /// **A proof under a root fixes the operation at its location.** (Safety.) Two keyless operations
 /// at the same `input.location`, given by the encodings of their parts, whose single-operation
-/// proofs `input.a` and `input.b` production's public `Proof::verify_range_inclusion` accepts
-/// against the same `input.root` with the hasher `hasher`, each verified on the operation's
-/// variable encoding as `frame::keyless_variable` writes it, are the same operation: if a proof
-/// verifies `Append(v)` at a location, the operation there is `Append(v)`. Otherwise the proofs
-/// give a hash collision, or the metadata of two commits show that the value codec is not
-/// prefix-free, or `D`'s `==` accepts as `input.root` two reconstructed roots whose bytes
-/// differ. Both proofs are the adversary's, including the sizes they claim, and so is the root. It
-/// rules out a server substituting another operation at a location, or passing one variant off as
-/// the other: binding the bytes at a location is not enough, and the claim needs
-/// `variable_injective` to bind the operation.
-/// The claim calls the `Proof::verify_range_inclusion` that `qmdb::verify::ProofExt::verify` calls,
-/// on the bytes `keyless::operation::variable::write_append`/`write_commit` write for `Write`.
-/// `ProofExt::verify` itself is not called because `encode_ops` returns `impl ExactSizeIterator`
-/// and `Standard` reaches `Strategy`'s generic associated type.
-/// Public entrypoint: `<Operation as Write>::write`, `Location::as_u64`, `Location::new`, `Proof::verify_range_inclusion`.
+/// proofs `input.a` and `input.b` production's public `ProofExt::verify` accepts against the same
+/// `input.root` under cryptographic hasher `H`, are the same operation: if a proof verifies
+/// `Append(v)` at a location, the operation there is `Append(v)`. Otherwise the proofs give a hash
+/// collision, or the metadata of two commits show that the value codec is not prefix-free, or `D`'s
+/// `==` accepts as `input.root` two reconstructed roots whose bytes differ. Both proofs are the
+/// adversary's, including the sizes they claim, and so is the root. It rules out a server
+/// substituting another operation at a location, or passing one variant off as the other: binding
+/// the bytes at a location is not enough, and the claim needs `variable_injective` to bind the
+/// operation.
+/// Public entrypoint: `<Operation as Write>::write`, `<Proof as ProofExt>::verify`, `Location::as_u64`, `Location::new`, `qmdb::hasher`.
 /// Depends 42% on trusted code (statement 13%, assumptions 0%, plumbing 29%) of 1127 lines.
-pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
-    hasher: &H,
+pub(crate) fn value_binding<F: Family, H: Hasher>(
     input: &inputs::ValueBinding<F, H::Digest>,
 ) -> bool {
     let root = &input.root;
@@ -108,19 +104,24 @@ pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
     if same_operation(oa, ob) {
         return true;
     }
-    let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
-    let (a, b): (&[u8], &[u8]) = (&va, &vb);
-    let mut ea = Vec::new();
-    ea.push(a);
-    let mut eb = Vec::new();
-    eb.push(b);
-    let (ea, eb): (&[&[u8]], &[&[u8]]) = (&ea, &eb);
-    if !pa.verify_range_inclusion(hasher, location, ea, root)
-        || !pb.verify_range_inclusion(hasher, location, eb, root)
+    let mut ops_a = Vec::new();
+    ops_a.push(variable_op::<F>(oa));
+    let mut ops_b = Vec::new();
+    ops_b.push(variable_op::<F>(ob));
+    if !pa.verify::<H, _>(location, &ops_a[..], root)
+        || !pb.verify::<H, _>(location, &ops_b[..], root)
     {
         return true;
     }
-    let nodes = FamilyNodes::new(hasher);
+    let hasher = qmdb::hasher::<H>();
+    let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
+    let mut ea = Vec::new();
+    ea.push(va);
+    let mut eb = Vec::new();
+    eb.push(vb);
+    let (ea, eb): (&[Bytes], &[Bytes]) = (&ea, &eb);
+    let (a, b): (&[u8], &[u8]) = (&ea[0], &eb[0]);
+    let nodes = FamilyNodes::<F, _>::new(&hasher);
     let (na, ia, da): (u64, usize, &[H::Digest]) =
         (pa.leaves.as_u64(), pa.inactive_peaks, &pa.digests);
     let (nb, ib, db): (u64, usize, &[H::Digest]) =
@@ -171,22 +172,17 @@ pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
 /// **Proofs of the last commit under a root agree on its metadata and floor.** (Safety.) Two
 /// single-operation proofs `input.a` and `input.b`, each of a commit as the last operation (its
 /// location is one less than the leaf count the proof claims), that production's public
-/// `Proof::verify_range_inclusion` accepts against the same `input.root` with the hasher
-/// `hasher`, each verified on the commit's variable encoding as `frame::keyless_variable` writes
-/// it, carry the same metadata and floor. Nothing is claimed of a proof whose operation is an
-/// append. Otherwise the proofs give a hash collision, or the metadata show that the value codec
-/// is not prefix-free, or `D`'s `==` accepts as `input.root` two reconstructed roots whose
-/// bytes differ. The proofs may claim different sizes, and so different locations. It rules out a
-/// server showing a client two different last commits, and so two inactivity floors or metadata,
-/// under one root. Binding the bytes at one location does not cover it, as the two locations
-/// differ: it needs the root's commitment to the size.
-/// The claim calls the `Proof::verify_range_inclusion` that `qmdb::verify::ProofExt::verify` calls,
-/// on the bytes `keyless::operation::variable::write_append`/`write_commit` write for `Write`
-/// (`ProofExt::verify` itself is not called for the reasons `value_binding` gives).
-/// Public entrypoint: `<Operation as Write>::write`, `Location::as_u64`, `Location::new`, `Proof::verify_range_inclusion`.
+/// `ProofExt::verify` accepts against the same `input.root` under cryptographic hasher `H`, carry
+/// the same metadata and floor. Nothing is claimed of a proof whose operation is an append.
+/// Otherwise the proofs give a hash collision, or the metadata show that the value codec is not
+/// prefix-free, or `D`'s `==` accepts as `input.root` two reconstructed roots whose bytes differ.
+/// The proofs may claim different sizes, and so different locations. It rules out a server showing
+/// a client two different last commits, and so two inactivity floors or metadata, under one root.
+/// Binding the bytes at one location does not cover it, as the two locations differ: it needs the
+/// root's commitment to the size.
+/// Public entrypoint: `<Operation as Write>::write`, `<Proof as ProofExt>::verify`, `Location::as_u64`, `Location::new`, `qmdb::hasher`.
 /// Depends 43% on trusted code (statement 15%, assumptions 0%, plumbing 28%) of 1150 lines.
-pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
-    hasher: &H,
+pub(crate) fn commit_binding<F: Family, H: Hasher>(
     input: &inputs::CommitBinding<F, H::Digest>,
 ) -> bool {
     let root = &input.root;
@@ -212,19 +208,24 @@ pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
     if same_operation(oa, ob) {
         return true;
     }
-    let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
-    let (a, b): (&[u8], &[u8]) = (&va, &vb);
-    let mut ea = Vec::new();
-    ea.push(a);
-    let mut eb = Vec::new();
-    eb.push(b);
-    let (ea, eb): (&[&[u8]], &[&[u8]]) = (&ea, &eb);
-    if !pa.verify_range_inclusion(hasher, la, ea, root)
-        || !pb.verify_range_inclusion(hasher, lb, eb, root)
+    let mut ops_a = Vec::new();
+    ops_a.push(variable_op::<F>(oa));
+    let mut ops_b = Vec::new();
+    ops_b.push(variable_op::<F>(ob));
+    if !pa.verify::<H, _>(la, &ops_a[..], root)
+        || !pb.verify::<H, _>(lb, &ops_b[..], root)
     {
         return true;
     }
-    let nodes = FamilyNodes::new(hasher);
+    let hasher = qmdb::hasher::<H>();
+    let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
+    let mut ea = Vec::new();
+    ea.push(va);
+    let mut eb = Vec::new();
+    eb.push(vb);
+    let (ea, eb): (&[Bytes], &[Bytes]) = (&ea, &eb);
+    let (a, b): (&[u8], &[u8]) = (&ea[0], &eb[0]);
+    let nodes = FamilyNodes::<F, _>::new(&hasher);
     let mut unused = Vec::new();
     match (
         range_root(

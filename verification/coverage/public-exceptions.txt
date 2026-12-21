@@ -4,9 +4,6 @@
 # that calls no public library function is missing here, or if a listed claim calls one, no
 # longer exists, or has no such doc comment.
 
-# value_binding and commit_binding are not listed: their entrypoint `ProofExt::verify` is not
-# called, but they call `Proof::verify_range_inclusion`, which it calls.
-
 qmdb walk_keeps_floor they are async and read the log and the activity bitmap from storage
 
 # The 16 symbolic/hashed SAKE claims are bridged to handshake::sake::{dial_start, listen_start,

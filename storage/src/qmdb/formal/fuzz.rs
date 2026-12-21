@@ -11,7 +11,6 @@ use super::{
 use crate::{
     merkle::{Family, Location, Proof},
     qmdb::{
-        self,
         keyless::Operation,
         value::{FixedEncoding, FixedValue, VariableEncoding, VariableValue},
     },
@@ -49,12 +48,11 @@ pub enum Claim<F: Family, D: commonware_cryptography::Digest> {
 /// database hasher of `H`. Lean proves every claim true: with SHA-256, a binding claim that fails
 /// would show a hash collision.
 pub fn check<F: Family, H: Hasher>(claim: &Claim<F, H::Digest>) -> bool {
-    let hasher = qmdb::hasher::<H>();
     match claim {
         Claim::VariableInjective(input) => claims::variable_injective::<F>(input),
         Claim::FixedInjective(input) => claims::fixed_injective::<F, Fixed8>(input),
-        Claim::ValueBinding(input) => claims::value_binding(&hasher, input),
-        Claim::CommitBinding(input) => claims::commit_binding(&hasher, input),
+        Claim::ValueBinding(input) => claims::value_binding::<F, H>(input),
+        Claim::CommitBinding(input) => claims::commit_binding::<F, H>(input),
     }
 }
 

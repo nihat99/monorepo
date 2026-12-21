@@ -74,16 +74,21 @@ impl<S: FixedLen> Read for FixedRaw<S> {
     }
 }
 
-/// The variable encoding of `op`, as production's public `Write` on `keyless::Operation` writes
-/// it.
-pub(crate) fn variable<F: Family>(op: &InputOp) -> Bytes {
-    let op: Operation<F, VariableEncoding<Raw>> = match op {
+/// Build production's `keyless::Operation` with variable-size raw payloads from `op`.
+pub(crate) fn variable_op<F: Family>(op: &InputOp) -> Operation<F, VariableEncoding<Raw>> {
+    match op {
         InputOp::Append(v) => Operation::Append(Raw(v.clone())),
         InputOp::Commit(None, floor) => Operation::Commit(None, Location::new(*floor)),
         InputOp::Commit(Some(m), floor) => {
             Operation::Commit(Some(Raw(m.clone())), Location::new(*floor))
         }
-    };
+    }
+}
+
+/// The variable encoding of `op`, as production's public `Write` on `keyless::Operation` writes
+/// it.
+pub(crate) fn variable<F: Family>(op: &InputOp) -> Bytes {
+    let op = variable_op::<F>(op);
     let mut buf = BytesMut::new();
     op.write(&mut buf);
     buf.freeze()
