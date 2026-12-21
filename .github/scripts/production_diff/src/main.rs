@@ -14,6 +14,7 @@
 //!   production-diff --write-exempt   exempt exactly the crates that differ now
 //!   --base <rev>   compare with <rev> instead of the pinned baseline
 //!   --docs         compare doc comments too
+//!   --list         list every scanned crate with its status
 
 mod normalize;
 
@@ -87,6 +88,7 @@ struct Args {
     report: bool,
     write_exempt: bool,
     docs: bool,
+    list: bool,
     base: Option<String>,
 }
 
@@ -127,6 +129,7 @@ fn main() {
             "--report" => args.report = true,
             "--write-exempt" => args.write_exempt = true,
             "--docs" => args.docs = true,
+            "--list" => args.list = true,
             "--base" => args.base = raw.next(),
             other => {
                 eprintln!("unknown argument {other}; see the header of main.rs");
@@ -178,6 +181,14 @@ fn run(args: &Args) -> Result<bool, String> {
                 paths.insert(line.to_string());
             }
         }
+    }
+
+    // The crates that are scanned, with their number of production files.
+    let mut scanned: BTreeMap<&str, usize> = BTreeMap::new();
+    for path in &paths {
+        *scanned
+            .entry(crate_of(path).expect("filtered"))
+            .or_default() += 1;
     }
 
     let mut crates: BTreeMap<String, BTreeMap<String, Result<FileChange, String>>> =
@@ -328,5 +339,28 @@ fn run(args: &Args) -> Result<bool, String> {
         "{} crates differ, {violations} violations, {stale} stale exemptions",
         crates.len()
     );
+    let exempt_scanned: Vec<&str> = scanned
+        .keys()
+        .copied()
+        .filter(|krate| exempt_crates.contains(*krate))
+        .collect();
+    println!(
+        "scanned {} crates ({} production files): {} checked, {} exempt ({})",
+        scanned.len(),
+        scanned.values().sum::<usize>(),
+        scanned.len() - exempt_scanned.len(),
+        exempt_scanned.len(),
+        exempt_scanned.join(", ")
+    );
+    if args.list {
+        for (krate, files) in &scanned {
+            let status = if exempt_crates.contains(*krate) {
+                "exempt"
+            } else {
+                "checked"
+            };
+            println!("  {krate:<36} {files:>4} files  {status}");
+        }
+    }
     Ok(args.report || (violations == 0 && stale == 0))
 }
