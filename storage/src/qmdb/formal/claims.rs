@@ -15,9 +15,9 @@ use super::environment::harness::{FixedLen, fixed, variable, variable_op};
 use crate::{
     formal_hash::{bytes_eq, same},
     merkle::{
-        Family,
+        Family, FamilyNodes,
         formal::{claims::terms::is_collision, environment::extract::extract_root},
-        proof::{FamilyNodes, range::range_root},
+        range_root,
     },
     qmdb::{self, verify::ProofExt as _},
 };

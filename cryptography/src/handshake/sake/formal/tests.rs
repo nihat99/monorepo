@@ -909,8 +909,8 @@ fn public_claims_hold_on_honest_and_rejected_messages() {
                             msg,
                         })));
                     }
-                    let matching = public_context(&input.dialer)
-                        .transcript
+                    let (_, transcript, _, _, _, _) = public_context(&input.dialer).into_parts();
+                    let matching = transcript
                         .fork(b"confirmation_d2l")
                         .summarize();
                     for confirmation in [matching, input.msg.confirmation] {

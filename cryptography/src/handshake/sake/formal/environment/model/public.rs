@@ -179,7 +179,7 @@ impl TryRng for Refuses {
 impl TryCryptoRng for Refuses {}
 
 /// Production's BLAKE3 transcript and X25519 key exchange, instantiating [`rules`] for the
-/// refinement claims that compare [`protocol`] against [`rules`].
+/// refinement claims that compare production's `protocol` against [`rules`].
 pub(crate) struct Scheme;
 
 impl rules::Terms for Scheme {

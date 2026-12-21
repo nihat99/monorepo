@@ -463,22 +463,25 @@ pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
     );
     let d = dialer();
     let (_, syn) = protocol::dial_start(Zeros, public_context(&d), names(&d));
+    let (time_ms, epk, sig) = syn.into_parts();
     let syn_fields = inputs::SynFields {
-        time_ms: syn.time_ms,
-        epk: syn.ek.clone(),
-        sig: syn.sig,
+        time_ms,
+        epk: epk.clone(),
+        sig,
     };
+    let syn = protocol::Syn::new(time_ms, epk, sig);
     let mut out = Vec::new();
     if let Ok((_, syn_ack)) =
         protocol::listen_start(Zeros, public_context(&listener), names(&listener), syn)
     {
+        let (time_ms, epk, sig, confirmation) = syn_ack.into_parts();
         out.push(Claim::Dial(inputs::Dial {
             dialer: dialer(),
             msg: inputs::SynAckFields {
-                time_ms: syn_ack.time_ms,
-                epk: syn_ack.ct,
-                sig: syn_ack.sig,
-                confirmation: syn_ack.confirmation,
+                time_ms,
+                epk,
+                sig,
+                confirmation,
             },
         }));
     }

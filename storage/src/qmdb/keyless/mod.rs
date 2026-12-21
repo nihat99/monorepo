@@ -67,7 +67,7 @@ pub mod batch;
 mod compact;
 mod db;
 pub mod fixed;
-pub(super) mod operation;
+mod operation;
 pub(crate) mod sync;
 pub mod variable;
 pub use compact::{

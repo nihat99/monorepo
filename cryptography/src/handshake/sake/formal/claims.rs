@@ -967,30 +967,31 @@ pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
     let (state, msg) = protocol::dial_start(Zeros, public_context(peer), names(peer));
-    let mut ctx = public_context(peer);
-    ctx.version
-        .commit_names(&mut ctx.transcript, &peer.local_name, &peer.peer_name);
+    let (version, mut transcript, now, ok_timestamps, signer, remote) =
+        public_context(peer).into_parts();
+    version.commit_names_for_formal(&mut transcript, &peer.local_name, &peer.peer_name);
     let window = Window {
-        start: ctx.ok_timestamps.start,
-        end: ctx.ok_timestamps.end,
+        start: ok_timestamps.start,
+        end: ok_timestamps.end,
     };
     let rctx = Context {
-        early: ctx.version.binds_identity_before_syn(),
-        transcript: ctx.transcript,
-        now: ctx.current_time,
+        early: version.early(),
+        transcript,
+        now,
         window: &window,
-        signer: &ctx.my_identity,
-        peer: &ctx.peer_identity,
+        signer: &signer,
+        peer: &remote,
     };
     let (r_secret, r_transcript, r_msg) = dial_start(&Scheme, &Scheme, rctx, Zeros);
-    same_epk(&state.dk.public(), &r_secret.public())
-        && same_transcript(&state.transcript, &r_transcript)
-        && participant(&state.peer_identity.0) == peer.remote
-        && state.ok_timestamps.start == peer.start
-        && state.ok_timestamps.end == peer.end
-        && msg.time_ms == r_msg.time_ms
-        && same_epk(&msg.ek, &r_msg.epk)
-        && participant(&msg.sig.0) == participant(&r_msg.sig.0)
+    let (time_ms, epk, sig) = msg.into_parts();
+    same_epk(&state.dk().public(), &r_secret.public())
+        && same_transcript(state.transcript(), &r_transcript)
+        && participant(&state.peer_identity().0) == peer.remote
+        && state.ok_timestamps().start == peer.start
+        && state.ok_timestamps().end == peer.end
+        && time_ms == r_msg.time_ms
+        && same_epk(&epk, &r_msg.epk)
+        && participant(&sig.0) == participant(&r_msg.sig.0)
 }
 
 /// **Production `protocol::listen_start` matches `rules::listen_start`.** (Refinement.) On every
@@ -1006,20 +1007,20 @@ pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
         names(listener),
         syn(&input.msg),
     );
-    let mut ctx = public_context(listener);
-    ctx.version
-        .commit_names(&mut ctx.transcript, &listener.peer_name, &listener.local_name);
+    let (version, mut transcript, now, ok_timestamps, signer, remote) =
+        public_context(listener).into_parts();
+    version.commit_names_for_formal(&mut transcript, &listener.peer_name, &listener.local_name);
     let window = Window {
-        start: ctx.ok_timestamps.start,
-        end: ctx.ok_timestamps.end,
+        start: ok_timestamps.start,
+        end: ok_timestamps.end,
     };
     let rctx = Context {
-        early: ctx.version.binds_identity_before_syn(),
-        transcript: ctx.transcript,
-        now: ctx.current_time,
+        early: version.early(),
+        transcript,
+        now,
         window: &window,
-        signer: &ctx.my_identity,
-        peer: &ctx.peer_identity,
+        signer: &signer,
+        peer: &remote,
     };
     let model = listen_start(
         &Scheme,
@@ -1031,15 +1032,14 @@ pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
     );
     match (prod, model) {
         (Ok((state, msg)), Ok((r_transcript, r_msg))) => {
-            same_transcript(&state.transcript, &r_transcript)
-                && msg.time_ms == r_msg.time_ms
-                && same_epk(&msg.ct, &r_msg.epk)
-                && participant(&msg.sig.0) == participant(&r_msg.sig.0)
-                && same_summary(&msg.confirmation, &r_msg.confirmation)
+            let (time_ms, epk, sig, confirmation) = msg.into_parts();
+            same_transcript(state.transcript(), &r_transcript)
+                && time_ms == r_msg.time_ms
+                && same_epk(&epk, &r_msg.epk)
+                && participant(&sig.0) == participant(&r_msg.sig.0)
+                && same_summary(&confirmation, &r_msg.confirmation)
         }
-        (Err(e), Err(r)) => {
-            same_rejection(&e, r, input.msg.time_ms, listener.start, listener.end)
-        }
+        (Err(e), Err(r)) => same_rejection(&e, r, input.msg.time_ms, listener.start, listener.end),
         _ => false,
     }
 }
@@ -1054,20 +1054,20 @@ pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
     let (state, _) = protocol::dial_start(Zeros, public_context(dialer), names(dialer));
     let prod = protocol::dial_end(state, syn_ack(&input.msg));
 
-    let mut ctx = public_context(dialer);
-    ctx.version
-        .commit_names(&mut ctx.transcript, &dialer.local_name, &dialer.peer_name);
+    let (version, mut transcript, now, ok_timestamps, signer, remote) =
+        public_context(dialer).into_parts();
+    version.commit_names_for_formal(&mut transcript, &dialer.local_name, &dialer.peer_name);
     let window = Window {
-        start: ctx.ok_timestamps.start,
-        end: ctx.ok_timestamps.end,
+        start: ok_timestamps.start,
+        end: ok_timestamps.end,
     };
     let rctx = Context {
-        early: ctx.version.binds_identity_before_syn(),
-        transcript: ctx.transcript,
-        now: ctx.current_time,
+        early: version.early(),
+        transcript,
+        now,
         window: &window,
-        signer: &ctx.my_identity,
-        peer: &ctx.peer_identity,
+        signer: &signer,
+        peer: &remote,
     };
     let (r_secret, r_transcript, _) = dial_start(&Scheme, &Scheme, rctx, Zeros);
     let peer_key = Key([dialer.remote]);
@@ -1083,7 +1083,7 @@ pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
     );
     match (prod, model) {
         (Ok((ack, transcript)), Ok((r_conf, r_transcript))) => {
-            same_summary(&ack.confirmation, &r_conf) && same_transcript(&transcript, &r_transcript)
+            same_summary(ack.confirmation(), &r_conf) && same_transcript(&transcript, &r_transcript)
         }
         (Err(e), Err(r)) => same_rejection(&e, r, input.msg.time_ms, dialer.start, dialer.end),
         _ => false,
@@ -1096,17 +1096,13 @@ pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
 /// BLAKE3 transcript.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_end_matches_rules(input: &inputs::ListenEnd) -> bool {
-    let ctx1 = public_context(&input.listener);
+    let (_, transcript1, _, _, _, _) = public_context(&input.listener).into_parts();
     let prod = protocol::listen_end(
-        protocol::ListenState {
-            transcript: ctx1.transcript,
-        },
-        protocol::Ack {
-            confirmation: input.confirmation,
-        },
+        protocol::ListenState::new(transcript1),
+        protocol::Ack::new(input.confirmation),
     );
-    let ctx2 = public_context(&input.listener);
-    let model = listen_end(&Scheme, ctx2.transcript, &input.confirmation);
+    let (_, transcript2, _, _, _, _) = public_context(&input.listener).into_parts();
+    let model = listen_end(&Scheme, transcript2, &input.confirmation);
     match (prod, model) {
         (Ok(t1), Some(t2)) => same_transcript(&t1, &t2),
         (Err(Error::InvalidConfirmation), None) => true,

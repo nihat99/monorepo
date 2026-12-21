@@ -15,13 +15,16 @@ mod persisted;
 pub use persisted::{compact, full};
 #[cfg(any(feature = "fuzzing", lawful))]
 pub mod formal;
+// The proof internals that the claims of other formal modules state.
+#[cfg(any(feature = "fuzzing", lawful))]
+pub(crate) use proof::{FamilyNodes, range::range_root};
 mod location;
 pub mod mem;
 pub mod mmb;
 pub mod mmr;
 pub mod path;
 mod position;
-pub(crate) mod proof;
+mod proof;
 mod read;
 #[cfg(feature = "std")]
 pub mod storage;

@@ -143,22 +143,18 @@ pub(crate) fn names(peer: &Peer) -> protocol::Names<'_> {
 /// The `Syn` with `fields`.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn syn(fields: &SynFields) -> protocol::Syn<Sig> {
-    protocol::Syn {
-        time_ms: fields.time_ms,
-        ek: fields.epk.clone(),
-        sig: fields.sig,
-    }
+    protocol::Syn::new(fields.time_ms, fields.epk.clone(), fields.sig)
 }
 
 /// The `SynAck` with `fields`.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn syn_ack(fields: &SynAckFields) -> protocol::SynAck<Sig> {
-    protocol::SynAck {
-        time_ms: fields.time_ms,
-        ct: fields.epk.clone(),
-        sig: fields.sig,
-        confirmation: fields.confirmation,
-    }
+    protocol::SynAck::new(
+        fields.time_ms,
+        fields.epk.clone(),
+        fields.sig,
+        fields.confirmation,
+    )
 }
 
 /// Whether a public step rejects for the peer's timestamp or signature.
