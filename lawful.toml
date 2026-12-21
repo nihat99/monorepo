@@ -48,8 +48,10 @@ charon = [
   "--include=commonware_cryptography::formal::environment::*",
   # Widen::widen for usize -> u64 used by qmdb::floor::Walk::new.
   "--include=commonware_utils::_::widen",
-  # Cyclic span check used by ExclusionProof::verify.
+  # Cyclic span check used by ExclusionProof::verify (over Range<&K>).
   "--include=commonware_utils::range::contains_cyclic",
+  "--include=core::ops::range::_::start_bound",
+  "--include=core::ops::range::_::end_bound",
   # Production Write impls for u8, bool, Option<T>, and UInt<u64> used by keyless::Operation::write.
   "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for u8}::write",
   "--include=commonware_codec::types::primitives::{impl commonware_codec::codec::Write for bool}::write",
@@ -76,6 +78,16 @@ charon = [
   "--opaque=commonware_storage::qmdb::keyless::operation::fixed::_::read_operation",
   "--opaque=commonware_storage::qmdb::keyless::operation::variable::_::read_operation",
   "--opaque=commonware_storage::merkle::location::_::read_cfg",
+  # ExclusionProof::verify checks the cyclic span and delegates operation authentication to
+  # OperationProof::verify; RangeProof (which carries Graftable::PendingChunk<D>) stays opaque.
+  "--opaque=commonware_storage::qmdb::current::proof::RangeProof",
+  "--opaque=commonware_storage::merkle::Graftable::chunk_peaks",
+  "--opaque=commonware_storage::qmdb::any::operation::{impl commonware_codec::codec::Write for _}",
+  "--opaque=commonware_storage::qmdb::any::operation::{impl commonware_codec::codec::EncodeSize for _}",
+  "--opaque=commonware_storage::qmdb::any::operation::{impl commonware_codec::codec::Read for _}",
+]
+aeneas = [
+  "-abstract-externals", "commonware_storage::qmdb::current::proof::operation::_::verify",
 ]
 
 # The SAKE handshake against a Dolev-Yao attacker and what its public steps accept

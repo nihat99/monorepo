@@ -43,11 +43,19 @@ end commonware_storage.index.formal.claims
 namespace commonware_storage.qmdb.current.ordered.formal.claims
 
 theorem exclusion_sound.holds : claim% exclusion_sound := by
-  intro input
-  exact ok_true (exclusion_sound_true input)
+  intro F V D H CP PT NT PHT Val VCfg GI VI DI HI EI ext op_proof root value input
+  intros
+  simp only [← exists_ok_iff_spec] at *
+  rename_i hver
+  have hclone : ∀ x, ∃ y, VI.corecloneCloneInst1.clone x = ok y := by assumption
+  exact ok_true (exclusion_sound_true GI VI DI HI EI ext hclone (fun p o r => hver GI DI _ HI EI p o r) op_proof root value input)
 
 theorem exclusion_complete.holds : claim% exclusion_complete := by
-  intro input
-  exact ok_true (exclusion_complete_true input)
+  intro F V D H CP PT NT PHT Val VCfg GI VI DI HI EI ext op_proof root value input
+  intros
+  simp only [← exists_ok_iff_spec] at *
+  rename_i hver
+  have hclone : ∀ x, ∃ y, VI.corecloneCloneInst1.clone x = ok y := by assumption
+  exact ok_true (exclusion_complete_true GI VI DI HI EI ext hclone (fun p o r => hver GI DI _ HI EI p o r) op_proof root value input)
 
 end commonware_storage.qmdb.current.ordered.formal.claims

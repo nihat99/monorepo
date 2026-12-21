@@ -2,6 +2,7 @@ module
 
 public import CommonwareStorage.Gen.Funs
 public import CommonwareStorage.Qmdb.Cyclic
+public import LawfulCheck.Result
 public import LawfulCheck.Slice
 
 /-! # Exclusion in an ordered database
@@ -48,15 +49,50 @@ theorem eq_u64 : core.cmp.PartialOrdU64.partialEqInst.eq = fun a b => ok (decide
 theorem ge_u64 : core.cmp.PartialOrd.ge core.cmp.PartialOrdU64 =
     fun a b => ok (decide (a.val ≥ b.val)) := rfl
 
-@[step] theorem contains_cyclic.spec (k n q : Std.U64) :
-    commonware_utils.range.contains_cyclic core.cmp.OrdU64
-      (core.ops.range.RangeBoundsRange Std.U64) { start := k, «end» := n } q ⦃ r =>
+private theorem key64_lt (a b : Std.U64) :
+    core.cmp.PartialOrd.lt.default Key64.Insts.CoreCmpPartialOrdKey64.partial_cmp a b =
+      ok (decide (a.val < b.val)) := by
+  unfold core.cmp.PartialOrd.lt.default core.cmp.PartialOrd.lt_body
+    Key64.Insts.CoreCmpPartialOrdKey64.partial_cmp Key64.Insts.CoreCmpOrd.cmp
+    core.cmp.impls.OrdU64.cmp
+  simp only [bind_ok, compare, compareOfLessAndEq]
+  by_cases h1 : a.val < b.val
+  · simp [h1]
+  · by_cases h2 : a.val = b.val <;> simp [h1, h2]
+
+private theorem key64_ge (a b : Std.U64) :
+    core.cmp.PartialOrd.ge.default Key64.Insts.CoreCmpPartialOrdKey64.partial_cmp a b =
+      ok (decide (b.val ≤ a.val)) := by
+  unfold core.cmp.PartialOrd.ge.default core.cmp.PartialOrd.ge_body
+    Key64.Insts.CoreCmpPartialOrdKey64.partial_cmp Key64.Insts.CoreCmpOrd.cmp
+    core.cmp.impls.OrdU64.cmp
+  simp only [bind_ok, compare, compareOfLessAndEq]
+  by_cases h1 : a.val < b.val
+  · have h2 : ¬ b.val ≤ a.val := by omega
+    simp [h1, h2]
+  · have h2 : b.val ≤ a.val := by omega
+    by_cases h3 : a.val = b.val <;> simp [h1, h2, h3]
+
+private theorem wp_exists {α : Type _} {e : RustM α} {P : α → Prop} (h : e ⦃ P ⦄) :
+    ∃ x, e = ok x ∧ P x :=
+  LawfulCheck.exists_of_spec h
+
+private theorem ok_inj {α : Type _} {a b : α} (h : (ok a : RustM α) = ok b) : a = b := by
+  have hspec : (ok a : RustM α) ⦃ x => x = a ⦄ := by simp
+  rw [h] at hspec
+  exact (by simpa using hspec : b = a).symm
+
+@[step] theorem contains_cyclic_key64.spec (k n q : Std.U64) :
+    commonware_utils.range.contains_cyclic Key64.Insts.CoreCmpOrd
+      (core.ops.range.RangeShared0T.Insts.CoreOpsRangeRangeBounds Key64)
+      { start := k, «end» := n } q ⦃ r =>
       r = decide (q.val = k.val ∨ spansA k.val n.val q.val) ⦄ := by
-  unfold commonware_utils.range.contains_cyclic core.ops.range.RangeBoundsRange
-    core.ops.range.RangeBoundsRange.start_bound core.ops.range.RangeBoundsRange.end_bound
-    core.cmp.impls.PartialOrdShared.ge core.cmp.impls.PartialOrdShared.lt
-  simp only [bind_ok]
-  unfold core.cmp.impls.PartialOrdU64.ge core.cmp.impls.PartialOrdU64.lt
+  unfold commonware_utils.range.contains_cyclic
+  simp only [core.ops.range.RangeShared0T.Insts.CoreOpsRangeRangeBounds,
+    core.ops.range.RangeShared0T.Insts.CoreOpsRangeRangeBounds.start_bound,
+    core.ops.range.RangeShared0T.Insts.CoreOpsRangeRangeBounds.end_bound,
+    core.cmp.impls.PartialOrdShared.ge, core.cmp.impls.PartialOrdShared.lt,
+    Key64.Insts.CoreCmpOrd, key64_lt, key64_ge, bind_ok]
   by_cases h1 : k.val < n.val <;> by_cases h2 : q.val < k.val <;> by_cases h3 : q.val < n.val <;>
     split_ifs <;> simp only [decide_eq_true_eq] at * <;> simp [spansA, h1, h3] <;> omega
 
@@ -259,36 +295,165 @@ def Linked (ks ns : List Std.U64) : Prop :=
 termination_by u.length - i.val
 decreasing_by all_goals scalar_decr_tac
 
-@[step] theorem excluding_loop.spec (ks ns : Slice Std.U64) (q : Std.U64) (count i : Std.Usize)
+abbrev Key64KeyInst :=
+  qmdb.operation.Key.Blanket (commonware_codec.codec.CodecShared.Blanket
+    (commonware_codec.codec.Codec.Blanket
+      (commonware_codec.codec.Encode.Blanket
+        Key64.Insts.Commonware_codecCodecWrite
+        Key64.Insts.Commonware_codecCodecEncodeSize)
+      (commonware_codec.codec.Decode.Blanket
+        Key64.Insts.Commonware_codecCodecReadTuple)))
+    Key64.Insts.CoreCloneClone
+    Key64.Insts.CoreCmpOrd
+    Key64.Insts.CoreHashHash
+    Key64.Insts.CoreConvertAsRefSliceU8
+    Key64.Insts.CoreFmtDebug
+
+theorem exclusion_verify_key_value
+    {F V D H CP PT NT PHT Val VCfg : Type _}
+    (GI : merkle.Graftable F CP PT NT PHT)
+    (VI : qmdb.value.ValueEncoding V Val VCfg)
+    (DI : commonware_cryptography.Digest D)
+    (HI : commonware_cryptography.Hasher H D)
+    (EI : commonware_codec.codec.Encode (qmdb.any.operation.Operation F
+      (qmdb.any.operation.update.ordered.Update Key64 Val) Key64 Val))
+    (ext : Externals)
+    (op_proof : qmdb.current.proof.operation.Proof F D (Array Std.U8 1#usize) CP PT NT PHT)
+    (u : qmdb.any.operation.update.ordered.Update Key64 Val)
+    (q : Std.U64) (root : D)
+    (hclone : ∀ x, ∃ y, VI.corecloneCloneInst1.clone x = ok y)
+    (hver : ∀ p o r, ∃ b, (ext.qmdb_current_proof_operation_Proof_verify GI DI
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize) HI EI) p o r = ok b) :
+    qmdb.current.ordered.proof.ExclusionProof.verify GI Key64KeyInst VI DI
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize) EI HI ext
+      (qmdb.current.ordered.proof.ExclusionProof.KeyValue op_proof u) q root ⦃ r =>
+        (r = true → q.val ≠ u.key.val ∧ spansA u.key.val u.next_key.val q.val) ∧
+        (∀ u', qmdb.any.operation.update.ordered.Update.Insts.CoreCloneClone.clone
+          Key64.Insts.CoreCloneClone Key64KeyInst VI.corecloneCloneInst VI VI.corecloneCloneInst1 u = ok u' →
+          (ext.qmdb_current_proof_operation_Proof_verify GI DI
+            (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize) HI EI)
+            op_proof (qmdb.any.operation.Operation.Update u') root = ok true →
+          r = decide (q.val ≠ u.key.val ∧ spansA u.key.val u.next_key.val q.val)) ⦄ := by
+  unfold qmdb.current.ordered.proof.ExclusionProof.verify
+  dsimp only
+  unfold Key64.Insts.CoreCmpPartialEqKey64.eq
+  simp only [bind_ok]
+  by_cases hkeq : u.key = q
+  · simp only [hkeq, decide_true, ↓reduceIte, Std.WP.spec_ok]
+    refine ⟨(fun h => nomatch h), fun _ _ _ => ?_⟩
+    simp
+  · have hneq : q.val ≠ u.key.val := fun h => hkeq (UScalar.eq_of_val_eq h).symm
+    simp only [hkeq, decide_false, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨b1, hb1_eq, hb1⟩ := wp_exists (contains_cyclic_key64.spec u.key u.next_key q)
+    rw [hb1_eq, bind_ok]
+    by_cases hspan : spansA u.key.val u.next_key.val q.val
+    · have hb1t : b1 = true := by rw [hb1]; simp [hspan]
+      simp only [hb1t, ↓reduceIte]
+      have hu : ∃ u', qmdb.any.operation.update.ordered.Update.Insts.CoreCloneClone.clone
+          Key64.Insts.CoreCloneClone Key64KeyInst VI.corecloneCloneInst VI VI.corecloneCloneInst1 u = ok u' := by
+        unfold qmdb.any.operation.update.ordered.Update.Insts.CoreCloneClone.clone
+        dsimp only [Key64.Insts.CoreCloneClone]
+        unfold Key64.Insts.CoreCloneClone.clone
+        obtain ⟨v', hv'⟩ := hclone u.value
+        exact ⟨{ key := u.key, value := v', next_key := u.next_key }, by simp [hv']⟩
+      obtain ⟨u', hu'⟩ := hu
+      rw [hu', bind_ok]
+      obtain ⟨bv, hbv⟩ := hver op_proof (qmdb.any.operation.Operation.Update u') root
+      rw [hbv, Std.WP.spec_ok]
+      refine ⟨fun _ => ⟨hneq, hspan⟩, fun u'' hu'' hv'' => ?_⟩
+      have h := ok_inj hu''
+      subst h
+      rw [hbv] at hv''
+      have hbv_true := ok_inj hv''
+      simp [hbv_true, hneq, hspan]
+    · have hb1f : b1 = false := by rw [hb1]; simp [hneq, hspan]
+      simp only [hb1f, Bool.false_eq_true, ↓reduceIte, Std.WP.spec_ok]
+      refine ⟨(fun h => nomatch h), fun _ _ _ => ?_⟩
+      simp [hspan]
+
+theorem excluding_loop.spec
+    {F V D H CP PT NT PHT Val VCfg : Type _}
+    (GI : merkle.Graftable F CP PT NT PHT)
+    (VI : qmdb.value.ValueEncoding V Val VCfg)
+    (DI : commonware_cryptography.Digest D)
+    (HI : commonware_cryptography.Hasher H D)
+    (EI : commonware_codec.codec.Encode (qmdb.any.operation.Operation F
+      (qmdb.any.operation.update.ordered.Update Key64 Val) Key64 Val))
+    (ext : Externals)
+    (hclone : ∀ x, ∃ y, VI.corecloneCloneInst1.clone x = ok y)
+    (hver : ∀ p o r, ∃ b, (ext.qmdb_current_proof_operation_Proof_verify GI DI
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize) HI EI) p o r = ok b)
+    (op_proof : qmdb.current.proof.operation.Proof F D (Array Std.U8 1#usize) CP PT NT PHT)
+    (root : D) (value : Val) (ks ns : Slice Std.U64) (count i : Std.Usize) (q : Std.U64)
     (hl : ns.length = ks.length) (hc : count.val ≤ i.val) (hi : i.val ≤ ks.length) :
-    excluding_loop ks ns q count i ⦃ r =>
-      r.val = count.val + ((List.range' i.val (ks.length - i.val)).filter
-        (fun j => exclB ks.val ns.val j (q.val))).length ⦄ := by
+    excluding_loop GI VI DI HI EI ext op_proof root value ks ns count i q ⦃ r =>
+      ∀ c, r = some c →
+        c.val = count.val + ((List.range' i.val (ks.length - i.val)).filter
+          (fun j => exclB ks.val ns.val j (q.val))).length ⦄ := by
   unfold excluding_loop
-  step*
-  · have hlt : i.val < ks.length := by scalar_tac
-    have hr : List.range' i.val (ks.length - i.val) =
-        i.val :: List.range' (i.val + 1) (ks.length - (i.val + 1)) := by
-      rw [show ks.length - i.val = (ks.length - (i.val + 1)) + 1 by omega, List.range'_succ]
-    by_cases hqi : i2 = q
-    · have hx : exclB ks.val ns.val i.val q.val = false := by
-        rw [exclB, kN_eq _ _ hlt, ← i2_post, hqi]
-        simp
-      have hb : (i2 != q) = false := by simp [hqi]
-      rw [hr, List.filter_cons, hx]
-      simp only [hb, Bool.false_eq_true, ↓reduceIte, bind_ok]
-      step*
-    · have hv : q.val ≠ i2.val := fun h => hqi (UScalar.eq_of_val_eq h).symm
-      have hb : (i2 != q) = true := by simpa using hqi
-      simp only [hb, ↓reduceIte]
-      step as ⟨x, hxp⟩
-      step as ⟨b, hbp⟩
-      have hx : exclB ks.val ns.val i.val q.val = b := by
-        rw [hbp, exclB, kN_eq _ _ hlt, kN_eq _ _ (by scalar_tac), ← i2_post, ← hxp]
-        simp [hv]
-      rw [hr, List.filter_cons, hx]
-      split <;> step*
-  · have : ks.length - i.val = 0 := by scalar_tac
+  by_cases hlt : i.val < ks.length
+  · have hlt' : i < ks.len := by scalar_tac
+    simp only [hlt', ↓reduceIte]
+    step as ⟨i2, hi2⟩
+    obtain ⟨t, ht⟩ := hclone value
+    rw [ht, bind_ok]
+    step as ⟨i3, hi3⟩
+    have hve := exclusion_verify_key_value GI VI DI HI EI ext op_proof
+      { key := i2, value := t, next_key := i3 } q root hclone hver
+    obtain ⟨accepted, hacc, hacc_post⟩ := wp_exists hve
+    rw [hacc, bind_ok]
+    have hu : ∃ u', qmdb.any.operation.update.ordered.Update.Insts.CoreCloneClone.clone
+        Key64.Insts.CoreCloneClone Key64KeyInst VI.corecloneCloneInst VI VI.corecloneCloneInst1
+        { key := i2, value := t, next_key := i3 } = ok u' := by
+      unfold qmdb.any.operation.update.ordered.Update.Insts.CoreCloneClone.clone
+      dsimp only [Key64.Insts.CoreCloneClone]
+      unfold Key64.Insts.CoreCloneClone.clone
+      obtain ⟨v', hv'⟩ := hclone t
+      exact ⟨{ key := i2, value := v', next_key := i3 }, by simp [hv']⟩
+    obtain ⟨u', hu'⟩ := hu
+    rw [hu', bind_ok]
+    obtain ⟨bv, hbv⟩ := hver op_proof (qmdb.any.operation.Operation.Update u') root
+    rw [hbv, bind_ok]
+    by_cases hbvt : bv = true
+    · simp only [hbvt, ↓reduceIte]
+      have hx : accepted = exclB ks.val ns.val i.val q.val := by
+        have h1 := hacc_post.2 u' hu' (hbvt ▸ hbv)
+        rw [h1, exclB, kN_eq _ _ hlt, kN_eq _ _ (by scalar_tac), ← hi2, ← hi3]
+      have hr : List.range' i.val (ks.length - i.val) =
+          i.val :: List.range' (i.val + 1) (ks.length - (i.val + 1)) := by
+        rw [show ks.length - i.val = (ks.length - (i.val + 1)) + 1 by omega, List.range'_succ]
+      rw [hr, List.filter_cons, ← hx]
+      by_cases ha : accepted = true
+      · simp only [ha, ↓reduceIte]
+        step as ⟨count1, hcount1⟩
+        step as ⟨i4, hi4⟩
+        have hrec := excluding_loop.spec GI VI DI HI EI ext hclone hver op_proof root value ks ns
+          count1 i4 q hl (by scalar_tac) (by scalar_tac)
+        apply Std.WP.spec_mono hrec
+        intro r hr' c hc'
+        have := hr' c hc'
+        have hi4v : i4.val = i.val + 1 := by scalar_tac
+        have hc1v : count1.val = count.val + 1 := by scalar_tac
+        rw [hi4v, hc1v] at this
+        simp only [List.length_cons]
+        omega
+      · simp only [ha, Bool.false_eq_true, ↓reduceIte, bind_ok]
+        step as ⟨i4, hi4⟩
+        have hrec := excluding_loop.spec GI VI DI HI EI ext hclone hver op_proof root value ks ns
+          count i4 q hl (by scalar_tac) (by scalar_tac)
+        apply Std.WP.spec_mono hrec
+        intro r hr' c hc'
+        have := hr' c hc'
+        have hi4v : i4.val = i.val + 1 := by scalar_tac
+        rw [hi4v] at this
+        omega
+    · simp only [hbvt, Bool.false_eq_true, ↓reduceIte, Std.WP.spec_ok]
+      intro c hc'; cases hc'
+  · have hlt' : ¬ i < ks.len := by scalar_tac
+    simp only [hlt', ↓reduceIte, Std.WP.spec_ok]
+    intro c hc'
+    cases hc'
+    have : ks.length - i.val = 0 := by omega
     simp [this]
 termination_by ks.length - i.val
 decreasing_by all_goals scalar_decr_tac
@@ -309,69 +474,125 @@ theorem not_spans_key (S : List Nat) (g : Nat → Nat) (k n : Nat) (j : Nat) (hj
       · simp only [not_exists, not_and] at hex
         exact absurd (h3 hex j hj) (not_le.2 hn)
 
-theorem exclusion_sound_true (input : claims.inputs.ExclusionSound) :
-    claims.exclusion_sound input ⦃ r => r = true ⦄ := by
+theorem exclusion_sound_true
+    {F V D H CP PT NT PHT Val VCfg : Type _}
+    (GI : merkle.Graftable F CP PT NT PHT)
+    (VI : qmdb.value.ValueEncoding V Val VCfg)
+    (DI : commonware_cryptography.Digest D)
+    (HI : commonware_cryptography.Hasher H D)
+    (EI : commonware_codec.codec.Encode (qmdb.any.operation.Operation F
+      (qmdb.any.operation.update.ordered.Update Key64 Val) Key64 Val))
+    (ext : Externals)
+    (hclone : ∀ x, ∃ y, VI.corecloneCloneInst1.clone x = ok y)
+    (hver : ∀ p o r, ∃ b, (ext.qmdb_current_proof_operation_Proof_verify GI DI
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize) HI EI) p o r = ok b)
+    (op_proof : qmdb.current.proof.operation.Proof F D (Array Std.U8 1#usize) CP PT NT PHT)
+    (root : D) (value : Val) (input : claims.inputs.ExclusionSound) :
+    claims.exclusion_sound GI VI DI HI EI ext op_proof root value input ⦃ r => r = true ⦄ := by
   obtain ⟨⟨keys, nexts⟩, i, query⟩ := input
   unfold claims.exclusion_sound
   dsimp only
   generalize alloc.vec.Vec.deref keys = keys
   generalize alloc.vec.Vec.deref nexts = nexts
-  step*
-  case hbound => have := (b_post ‹_›).1; scalar_tac
-  have hik : i.val < keys.length := by scalar_tac
-  have hL := b_post ‹_›
-  have hin : i.val < nexts.length := by have := hL.1; scalar_tac
-  have hx : exclB keys.val nexts.val i.val (query.val) = true := by
-    have hq : query.val ≠ i1.val := fun h => ‹¬i1 = query› (UScalar.eq_of_val_eq h).symm
-    have hb1 : b1 = true := ‹b1 = true›
-    rw [b1_post, decide_eq_true_eq] at hb1
-    simp only [exclB, kN_eq _ _ hik, kN_eq _ _ hin, ← i1_post, ← i2_post]
-    simpa [hq] using hb1.resolve_left hq
-  simp only [exclB, decide_eq_true_eq] at hx
-  simp only [decide_eq_true_eq]
-  rw [b2_post]
-  rintro ⟨j, -, hj, hk⟩
-  exact not_spans_key _ _ _ _ j (List.mem_range.2 hj) (hL.2.2 i.val hik) (hk ▸ hx.2)
+  by_cases hge : i ≥ keys.len
+  · simp [hge]
+  · simp only [hge, ↓reduceIte]
+    step as ⟨b, hb⟩
+    by_cases hbt : b = true
+    · simp only [hbt, ↓reduceIte]
+      have hik : i.val < keys.length := by scalar_tac
+      have hL := hb hbt
+      have hin : i.val < nexts.length := by have := hL.1; scalar_tac
+      step as ⟨i1, hi1⟩
+      step as ⟨i2, hi2⟩
+      have hve := exclusion_verify_key_value GI VI DI HI EI ext op_proof
+        { key := i1, value := value, next_key := i2 } query root hclone hver
+      obtain ⟨b1, hb1, hb1_post⟩ := wp_exists hve
+      rw [hb1, bind_ok]
+      by_cases hb1t : b1 = true
+      · simp only [hb1t, ↓reduceIte]
+        step as ⟨b2, hb2⟩
+        have ⟨_, hspan⟩ := hb1_post.1 hb1t
+        have hspan' : spansA (kN keys.val i.val) (kN nexts.val i.val) query.val := by
+          rw [kN_eq _ _ hik, kN_eq _ _ hin, ← hi1, ← hi2]; exact hspan
+        have hna : b2 = false := by
+          by_contra h
+          have hb2t : b2 = true := Bool.eq_true_of_not_eq_false h
+          obtain ⟨j, -, hj, hk⟩ := hb2.mp hb2t
+          exact not_spans_key _ _ _ _ j (List.mem_range.2 hj) (hL.2.2 i.val hik) (hk ▸ hspan')
+        simp [hna]
+      · simp [hb1t]
+    · simp [hbt]
 
-theorem exclusion_complete_true (input : claims.inputs.ExclusionComplete) :
-    claims.exclusion_complete input ⦃ r => r = true ⦄ := by
+theorem exclusion_complete_true
+    {F V D H CP PT NT PHT Val VCfg : Type _}
+    (GI : merkle.Graftable F CP PT NT PHT)
+    (VI : qmdb.value.ValueEncoding V Val VCfg)
+    (DI : commonware_cryptography.Digest D)
+    (HI : commonware_cryptography.Hasher H D)
+    (EI : commonware_codec.codec.Encode (qmdb.any.operation.Operation F
+      (qmdb.any.operation.update.ordered.Update Key64 Val) Key64 Val))
+    (ext : Externals)
+    (hclone : ∀ x, ∃ y, VI.corecloneCloneInst1.clone x = ok y)
+    (hver : ∀ p o r, ∃ b, (ext.qmdb_current_proof_operation_Proof_verify GI DI
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize) HI EI) p o r = ok b)
+    (op_proof : qmdb.current.proof.operation.Proof F D (Array Std.U8 1#usize) CP PT NT PHT)
+    (root : D) (value : Val) (input : claims.inputs.ExclusionComplete) :
+    claims.exclusion_complete GI VI DI HI EI ext op_proof root value input ⦃ r => r = true ⦄ := by
   obtain ⟨⟨keys, nexts⟩, query⟩ := input
   unfold claims.exclusion_complete
   dsimp only
   generalize alloc.vec.Vec.deref keys = keys
   generalize alloc.vec.Vec.deref nexts = nexts
-  step*
-  · have hL := b_post ‹_›
-    have := hL.1
-    scalar_tac
-  · have hL := b_post ‹_›
-    have hna : ∀ j, j < keys.length → kN keys.val j ≠ query.val :=
-      fun j hj he => ‹¬b1 = true› (b1_post.2 ⟨j, Nat.zero_le _, hj, he⟩)
-    have hne : keys.length ≠ 0 := fun h => ‹¬keys.len = 0#usize› (by scalar_tac)
-    have hcount : ((List.range keys.length).filter
-        (fun j => decide (spansA (kN keys.val j) (kN nexts.val j) (query.val)))).length = 1 := by
-      apply count_spans
-      · apply List.Nodup.map_on _ List.nodup_range
-        intro x hx y hy hxy
-        rw [List.mem_range] at hx hy
-        rcases lt_trichotomy x y with h | h | h
-        · exact absurd hxy (ne_of_lt (hL.2.1 x y h hy))
-        · exact h
-        · exact absurd hxy (ne_of_gt (hL.2.1 y x h hx))
-      · simpa [List.range_eq_nil] using hne
-      · intro m hm; exact hna m (List.mem_range.1 hm)
-      · intro l hl; exact hL.2.2 l (List.mem_range.1 hl)
-    have hcongr : (List.range' 0 (keys.length - 0)).filter
-        (fun j => exclB keys.val nexts.val j (query.val)) =
-        (List.range keys.length).filter
-          (fun j => decide (spansA (kN keys.val j) (kN nexts.val j) (query.val))) := by
-      rw [Nat.sub_zero, ← List.range_eq_range']
-      apply List.filter_congr
-      intro j hj
-      have := hna j (List.mem_range.1 hj)
-      simp [exclB, Ne.symm this]
-    rw [hcongr, hcount] at i1_post
-    simp only [decide_eq_true_eq]
-    scalar_tac
+  by_cases h0 : keys.len = 0#usize
+  · simp [h0]
+  · simp only [h0, ↓reduceIte]
+    step as ⟨b, hb⟩
+    by_cases hbt : b = true
+    · simp only [hbt, ↓reduceIte]
+      step as ⟨b1, hb1⟩
+      by_cases hb1t : b1 = true
+      · simp [hb1t]
+      · simp only [hb1t, Bool.false_eq_true, ↓reduceIte]
+        have hL := hb hbt
+        unfold excluding
+        have hex := excluding_loop.spec GI VI DI HI EI ext hclone hver op_proof root value
+          keys nexts 0#usize 0#usize query (by have := hL.1; scalar_tac) (by simp) (by simp)
+        obtain ⟨o, ho, ho_post⟩ := wp_exists hex
+        rw [ho, bind_ok]
+        cases o with
+        | none => simp
+        | some c =>
+          simp only [Std.WP.spec_ok, decide_eq_true_eq]
+          have hc := ho_post c rfl
+          have hna : ∀ j, j < keys.length → kN keys.val j ≠ query.val :=
+            fun j hj he => hb1t (hb1.2 ⟨j, Nat.zero_le _, hj, he⟩)
+          have hne : keys.length ≠ 0 := fun h => h0 (by scalar_tac)
+          have hcount : ((List.range keys.length).filter
+              (fun j => decide (spansA (kN keys.val j) (kN nexts.val j) (query.val)))).length = 1 := by
+            apply count_spans
+            · apply List.Nodup.map_on _ List.nodup_range
+              intro x hx y hy hxy
+              rw [List.mem_range] at hx hy
+              rcases lt_trichotomy x y with h | h | h
+              · exact absurd hxy (ne_of_lt (hL.2.1 x y h hy))
+              · exact h
+              · exact absurd hxy (ne_of_gt (hL.2.1 y x h hx))
+            · simpa [List.range_eq_nil] using hne
+            · intro m hm; exact hna m (List.mem_range.1 hm)
+            · intro l hl; exact hL.2.2 l (List.mem_range.1 hl)
+          have hcongr : (List.range' 0 (keys.length - 0)).filter
+              (fun j => exclB keys.val nexts.val j (query.val)) =
+              (List.range keys.length).filter
+                (fun j => decide (spansA (kN keys.val j) (kN nexts.val j) (query.val))) := by
+            rw [Nat.sub_zero, ← List.range_eq_range']
+            apply List.filter_congr
+            intro j hj
+            have := hna j (List.mem_range.1 hj)
+            simp [exclB, Ne.symm this]
+          have h0v : (0#usize).val = 0 := rfl
+          rw [h0v, hcongr, hcount] at hc
+          scalar_tac
+    · simp [hbt]
 
 end commonware_storage.qmdb.current.ordered.formal

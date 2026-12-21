@@ -7,8 +7,6 @@
 # value_binding and commit_binding are not listed: their entrypoint `ProofExt::verify` is not
 # called, but they call `Proof::verify_range_inclusion`, which it calls.
 
-qmdb exclusion_complete Charon cannot extract it, because the operation proof it opens holds the generic associated type `Graftable::PendingChunk<D>`
-qmdb exclusion_sound Charon cannot extract it, because the operation proof it opens holds the generic associated type `Graftable::PendingChunk<D>`
 qmdb walk_keeps_floor they are async and read the log and the activity bitmap from storage
 
 # The 16 symbolic/hashed SAKE claims are bridged to handshake::sake::{dial_start, listen_start,
