@@ -1139,6 +1139,21 @@ jobs:
     - name: Check Multimmit properties evidence
       run: python3 .github/scripts/check_multimmit_properties_evidence.py
 
+  production-diff:
+    name: Check Production Diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # The check reads the baseline revision in .github/formal-baseline.
+        fetch-depth: 0
+    - name: Check that production code matches the baseline
+      run: |
+        cargo test --manifest-path .github/scripts/production_diff/Cargo.toml
+        cargo run --release --quiet --manifest-path .github/scripts/production_diff/Cargo.toml
+
   zepter:
     name: Feature Propagation
     runs-on: ubuntu-slim

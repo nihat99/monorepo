@@ -1,0 +1,17 @@
+[package]
+name = "production-diff"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Fails when the production code of a crate differs from the pinned upstream baseline, ignoring formal-only items."
+
+# Not a member of the monorepo workspace: CI builds it on its own.
+[workspace]
+
+[dependencies]
+prettyplease = "0.2"
+proc-macro2 = "1"
+quote = "1"
+similar = "2"
+syn = { version = "2", features = ["full", "parsing", "printing", "visit-mut", "clone-impls"] }
+toml = "0.8"
