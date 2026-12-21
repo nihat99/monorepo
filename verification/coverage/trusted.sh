@@ -22,6 +22,7 @@ status=0
 # shellcheck disable=SC2086
 python3 -I coverage/trusted.py --claims $claims "$@" || status=$?
 case " $* " in
-  *" --check "*) CLAIM_TSVS=$claims sh coverage/public.sh || status=$? ;;
+  *" --check "*) CLAIM_TSVS=$claims sh coverage/public.sh --check || status=$? ;;
+  *" --write "*) CLAIM_TSVS=$claims sh coverage/public.sh --write || status=$? ;;
 esac
 exit "$status"

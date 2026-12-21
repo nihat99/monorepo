@@ -188,10 +188,11 @@ A claim's doc comment has the form
   Rust's core library count as neither, and the trait implementations a claim is given are not
   reached. `verification/coverage/trusted.sh --write` writes this line and `--check` fails if
   it is stale. In this line only, *trusted* means the formal modules, not the trusted base above.
-- A claim that calls no public library function (rule 9 of Claims) says, before that line,
-  which public entrypoint it stands for and why it does not call it:
-  ``Public entrypoint: `path` (not called: reason)``. Its line in
-  `coverage/public-exceptions.txt` gives the start of that reason.
+- Immediately before `Depends ...`, every claim carries a generated
+  `/// Public entrypoint: ...` line maintained by `verification/coverage/public.sh --write` (and
+  checked by `--check` and `trusted.sh --check`), listing the public library function(s) its
+  frontier calls (directly or via a proved refinement bridge in `coverage/public-refinements.txt`),
+  or `none (<reason>)` from `coverage/public-exceptions.txt`.
 
 ### Lean
 

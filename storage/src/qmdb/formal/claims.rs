@@ -89,13 +89,11 @@ pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
 /// rules out a server substituting another operation at a location, or passing one variant off as
 /// the other: binding the bytes at a location is not enough, and the claim needs
 /// `variable_injective` to bind the operation.
-/// Public entrypoint: `qmdb::verify::ProofExt::verify` (not called: it encodes the operation with
-/// the public `Encode` and hashes with `qmdb::hasher`, which Aeneas does not translate:
-/// `encode_ops` returns `impl ExactSizeIterator` and passes `Encode::encode` as a function,
-/// `Write for keyless::Operation` maps parts with the constructor `Encoded`, the `Standard`
-/// hasher reaches the generic associated type of `commonware_parallel::Strategy`, and the
-/// `bytes` buffers have no Lean model). The claim calls the `verify_range_inclusion` that
-/// `ProofExt::verify` calls, on the bytes `frame.rs` writes for every `Write` of an operation.
+/// The claim calls the `Proof::verify_range_inclusion` that `qmdb::verify::ProofExt::verify` calls,
+/// on the bytes `keyless::operation::variable::write_append`/`write_commit` write for `Write`.
+/// `ProofExt::verify` itself is not called because `encode_ops` returns `impl ExactSizeIterator`
+/// and `Standard` reaches `Strategy`'s generic associated type.
+/// Public entrypoint: `Proof::verify_range_inclusion`.
 /// Depends 42% on trusted code (statement 13%, assumptions 0%, plumbing 29%) of 1127 lines.
 pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
     hasher: &H,
@@ -186,9 +184,10 @@ pub(crate) fn value_binding<F: Family, H: Hasher<F>>(
 /// server showing a client two different last commits, and so two inactivity floors or metadata,
 /// under one root. Binding the bytes at one location does not cover it, as the two locations
 /// differ: it needs the root's commitment to the size.
-/// Public entrypoint: `qmdb::verify::ProofExt::verify` (not called, for the reasons
-/// `value_binding` gives). The claim calls the `verify_range_inclusion` that
-/// `ProofExt::verify` calls, on the bytes `frame.rs` writes for every `Write` of an operation.
+/// The claim calls the `Proof::verify_range_inclusion` that `qmdb::verify::ProofExt::verify` calls,
+/// on the bytes `keyless::operation::variable::write_append`/`write_commit` write for `Write`
+/// (`ProofExt::verify` itself is not called for the reasons `value_binding` gives).
+/// Public entrypoint: `Proof::verify_range_inclusion`.
 /// Depends 43% on trusted code (statement 15%, assumptions 0%, plumbing 28%) of 1150 lines.
 pub(crate) fn commit_binding<F: Family, H: Hasher<F>>(
     hasher: &H,

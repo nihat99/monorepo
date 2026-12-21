@@ -26,11 +26,11 @@ use terms::{same_values, too_long};
 /// where it moves from the inline value into the overflow values, would make a writer miss a
 /// location that `get` returns. It pins the exact sequence of values on every chain, including the
 /// collisions an adversary forces.
-/// Public entrypoint: the claim drives the cursor through `index::Cursor::{next, update, insert}`
-/// and reads the chain through `Iterator::next` of `Values`, which `Unordered::get` returns.
-/// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
-/// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
-/// type argument, so the claim runs the cursor on the harness's maps.
+/// The claim drives the cursor through `index::Cursor::{next, update, insert}` and reads the chain
+/// through `Iterator::next` of `Values` (which `Unordered::get` returns). `Unordered::get_mut` is
+/// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
+/// rejects as a type argument, so the claim runs the cursor on the harness's maps.
+/// Public entrypoint: `Cursor::insert`, `Cursor::next`, `Cursor::update`.
 /// Depends 36% on trusted code (statement 9%, assumptions 0%, plumbing 27%) of 196 lines.
 pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::Chain) -> bool {
     let head = input.head;
@@ -50,11 +50,11 @@ pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &input
 /// dropped the values after it or lost the inline value would silently remove the location of
 /// another key that shares the translated key. It pins every value of the resulting chain for
 /// every position a caller updates, the inline value and the last overflow value included.
-/// Public entrypoint: the claim drives the cursor through `index::Cursor::{next, update, insert}`
-/// and reads the chain through `Iterator::next` of `Values`, which `Unordered::get` returns.
-/// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
-/// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
-/// type argument, so the claim runs the cursor on the harness's maps.
+/// The claim drives the cursor through `index::Cursor::{next, update, insert}` and reads the chain
+/// through `Iterator::next` of `Values` (which `Unordered::get` returns). `Unordered::get_mut` is
+/// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
+/// rejects as a type argument, so the claim runs the cursor on the harness's maps.
+/// Public entrypoint: `Cursor::insert`, `Cursor::next`, `Cursor::update`.
 /// Depends 38% on trusted code (statement 10%, assumptions 0%, plumbing 28%) of 239 lines.
 pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(
     env: &M,
@@ -80,11 +80,11 @@ pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(
 /// way, so a cursor that overwrote the last value instead, or lost the chain while creating its
 /// overflow values, would drop an existing key from the index. It pins the whole resulting chain,
 /// including on a chain with no overflow values yet.
-/// Public entrypoint: the claim drives the cursor through `index::Cursor::{next, update, insert}`
-/// and reads the chain through `Iterator::next` of `Values`, which `Unordered::get` returns.
-/// `Unordered::get_mut`, which creates production's cursor, is not called: its cursor's entry
-/// type `OccupiedEntry` holds a mutable borrow of the map, and Aeneas rejects such a type as a
-/// type argument, so the claim runs the cursor on the harness's maps.
+/// The claim drives the cursor through `index::Cursor::{next, update, insert}` and reads the chain
+/// through `Iterator::next` of `Values` (which `Unordered::get` returns). `Unordered::get_mut` is
+/// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
+/// rejects as a type argument, so the claim runs the cursor on the harness's maps.
+/// Public entrypoint: `Cursor::insert`, `Cursor::next`, `Cursor::update`.
 /// Depends 31% on trusted code (statement 8%, assumptions 0%, plumbing 23%) of 261 lines.
 pub(crate) fn insert_appends<M: Tally + Copy + Send + Sync>(
     env: &M,

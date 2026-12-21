@@ -23,10 +23,13 @@ paths from the crate root (re-exports included, `#[doc(hidden)]` items excluded)
 methods of the trait implementations it documents. A frontier function is matched to rustdoc by
 file, name and lines.
 
-A claim passes if its frontier holds a public library function. A claim that does not is an
-error unless the exceptions file lists it, with a reason that the claim's doc comment gives as
-`Public entrypoint: ... (not called: <reason>...)`: the listed reason must start that text. A
-listed claim that passes, does not exist, or has no such doc comment is an error too.
+A claim passes if its frontier holds a public library function (directly or through a proved
+refinement bridge in --refinements). A claim that does not is an error unless the exceptions file
+lists it. A listed exception that passes or does not exist is an error too.
+
+With --write, the script writes a generated `/// Public entrypoint: ...` line into each claim's
+doc comment (immediately before `/// Depends ...`, matching trusted.py). With --check, it fails
+if any claim's `/// Public entrypoint:` line is missing or stale.
 
 The script prints, for every claim, the public library functions its frontier holds, and writes
 the same as TSV with --tsv.
@@ -43,10 +46,11 @@ import sys
 # Importing it writes no __pycache__ into the repository.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from trusted import GROUPS, ROOT, is_formal, repo_path, role  # noqa: E402
+from trusted import GROUPS, MARKER as DEPENDS_MARKER, ROOT, is_formal, repo_path, role  # noqa: E402
 
 # The roles whose functions the walk to the frontier neither enters nor counts.
 ASSUMPTIONS = GROUPS["assumptions"]
+ENTRYPOINT_MARKER = re.compile(r"^(\s*)/// Public entrypoint:")
 
 
 def crate_of(path):
@@ -223,33 +227,54 @@ def frontier(root, reached):
     return out
 
 
-def not_called(path, claim):
-    """The text after `(not called` in the claim's `Public entrypoint:` doc line, or None."""
-    text = open(os.path.join(ROOT, path)).read().split("\n")
+def doc_line(indent, found, reason):
+    """The generated `/// Public entrypoint: ...` line for a claim."""
+    if found:
+        items = []
+        for entry in sorted(found):
+            if " (via " in entry and entry.endswith(")"):
+                pub, ref = entry[:-1].split(" (via ", 1)
+                items.append(f"`{pub}` (via `{ref}`)")
+            else:
+                items.append(f"`{entry}`")
+        return f"{indent}/// Public entrypoint: {', '.join(items)}.\n"
+    if reason is not None:
+        return f"{indent}/// Public entrypoint: none ({reason}).\n"
+    return f"{indent}/// Public entrypoint: none.\n"
+
+
+def update(path, claim, found, reason, write):
+    """Set the claim's `/// Public entrypoint:` doc line; returns whether it already matched."""
+    full = os.path.join(ROOT, path)
+    text = open(full).readlines()
     sig = re.compile(rf"^\s*(pub(\([^)]*\))?\s+)?fn {re.escape(claim)}\b")
     starts = [i for i, line in enumerate(text) if sig.match(line)]
     if len(starts) != 1:
-        return None
-    i = starts[0]
-    while i > 0 and text[i - 1].lstrip().startswith("#["):
-        i -= 1
-    doc = []
-    while i > 0 and text[i - 1].lstrip().startswith("///"):
-        i -= 1
-        doc.insert(0, text[i].lstrip()[3:].strip())
-    doc = " ".join(doc)
-    at = doc.find("Public entrypoint:")
-    if at < 0:
-        return None
-    at = doc.find("(not called", at)
-    if at < 0:
-        return None
-    depth, end = 0, at
-    for end in range(at, len(doc)):
-        depth += {"(": 1, ")": -1}.get(doc[end], 0)
-        if depth == 0:
-            break
-    return doc[at + len("(not called"):end].lstrip(":, ")
+        sys.exit(f"{path}: expected one definition of {claim}, found {len(starts)}")
+    fn_i = starts[0]
+    end = fn_i
+    while end > 0 and text[end - 1].lstrip().startswith("#["):
+        end -= 1
+    start = end
+    while start > 0 and text[start - 1].lstrip().startswith("///"):
+        start -= 1
+    if start == end:
+        sys.exit(f"{path}: {claim} has no doc comment")
+    indent = re.match(r"^\s*", text[end - 1]).group(0)
+    line = doc_line(indent, found, reason)
+    # Place before `/// Depends ...` if present, otherwise at the end of the doc comment.
+    insert_at = end - 1 if DEPENDS_MARKER.match(text[end - 1]) else end
+    existing = [i for i in range(start, insert_at) if ENTRYPOINT_MARKER.match(text[i])]
+    if existing:
+        ep_start = existing[0]
+        if ep_start == insert_at - 1 and text[ep_start] == line:
+            return True
+        text[ep_start:insert_at] = [line]
+    else:
+        text.insert(insert_at, line)
+    if write:
+        open(full, "w").writelines(text)
+    return False
 
 
 def read_exceptions(path):
@@ -291,6 +316,9 @@ def main():
     parser.add_argument("--exceptions", required=True)
     parser.add_argument("--refinements", help="proven refinement bridges linking model functions to public functions")
     parser.add_argument("--tsv", help="write each claim's public functions here")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="update each claim's Public entrypoint doc line")
+    mode.add_argument("--check", action="store_true", help="fail if any claim's Public entrypoint doc line is stale")
     args = parser.parse_args()
 
     public = {}
@@ -353,13 +381,10 @@ def main():
                           + ", ".join(sorted(f[0] for f in frontier(root, reached))))
         else:
             result = f"exception: {reason}"
-            doc = not_called(path, claim)
-            if doc is None:
-                errors.append(f"{target} {claim}: listed as an exception, but its doc comment has "
-                              "no 'Public entrypoint: ... (not called: ...)'")
-            elif not " ".join(doc.split()).startswith(" ".join(reason.split())):
-                errors.append(f"{target} {claim}: the listed reason does not start the doc "
-                              f"comment's 'not called' text: {doc}")
+        if (args.write or args.check) and (found or reason is not None):
+            if not update(path, claim, found, reason, args.write):
+                if args.check:
+                    errors.append(f"{target} {claim}: stale Public entrypoint doc line in {path} (run public.sh --write)")
         rows.append((target, claim, result))
         print(f"{target:<13} {claim:<42} {'exception' if reason and not found else result}")
     for target, claim in sorted(set(exceptions) - set(claims)):

@@ -51,10 +51,10 @@ use super::{
 /// (`chunk_mul_is_elementwise`), so a wrong product here would corrupt recovery shards without
 /// any error. It compares production with `polynomial_mul`, which uses no table, and covers zero,
 /// which has no logarithm and which `mul` handles apart.
-/// Public entrypoint: `reed_solomon::engine::tables::mul`, a re-export of `field::mul`, which the
-/// claim calls. It calls it on the tables that `new_exp_log` builds, which
-/// `engine::tables::get_exp_log` keeps in a `LazyLock` (not called: Aeneas does not translate that
-/// static, whose initializer is a function pointer).
+/// It calls `mul` on the tables that `new_exp_log` builds, rather than `engine::tables::get_exp_log`
+/// (which keeps them in a `LazyLock` static whose initializer is a function pointer that Aeneas does
+/// not translate).
+/// Public entrypoint: `reed_solomon::engine::tables::mul`.
 /// Depends 36% on trusted code (statement 8%, assumptions 28%, plumbing 0%) of 120 lines.
 pub fn mul_is_polynomial_mul(input: &inputs::MulIsPolynomialMul) -> bool {
     let a = input.a;
@@ -72,10 +72,10 @@ pub fn mul_is_polynomial_mul(input: &inputs::MulIsPolynomialMul) -> bool {
 /// split between byte `i` and byte `i + SHARD_CHUNK_BYTES / 2`, so a layout bug would mix
 /// neighbouring elements. This is what lets results about one element per shard apply to this
 /// primitive on chunks.
-/// Public entrypoint: `<reed_solomon::engine::Scalar as Engine>::mul`, which runs `mul16_chunk` on
-/// each chunk with the nibble tables of `log_m` (not called: `Scalar::new` reads those tables from
-/// a `LazyLock` static, which Aeneas does not translate, and `Scalar` holds `&'static` tables, so a
-/// claim cannot build one from tables it computes).
+/// `<reed_solomon::engine::Scalar as Engine>::mul` runs `mul16_chunk` on each chunk with the
+/// nibble tables of `log_m`, but is not called directly because `Scalar::new` reads those tables
+/// from a `LazyLock` static (which Aeneas does not translate) and `Scalar` holds `&'static` tables.
+/// Public entrypoint: `reed_solomon::engine::tables::mul`.
 /// Depends 11% on trusted code (statement 11%, assumptions 0%, plumbing 0%) of 122 lines.
 pub fn chunk_mul_is_elementwise(input: &inputs::ChunkMulIsElementwise) -> bool {
     let chunk = input.chunk;
@@ -98,9 +98,11 @@ pub fn chunk_mul_is_elementwise(input: &inputs::ChunkMulIsElementwise) -> bool {
 /// elements are. It is the butterfly step of the `Scalar` transforms on chunks. As in
 /// `chunk_mul_is_elementwise`, the split of each element across two bytes rules out a layout that
 /// mixes neighbours.
-/// Public entrypoint: `<reed_solomon::engine::Scalar as Engine>::fft` and `ifft`, whose butterflies
-/// run `mul16_add_chunk` (not called: as for `chunk_mul_is_elementwise`, and Aeneas fails on the
-/// four-shard borrows of `ShardsRefMut::dist4_mut` that the butterflies take).
+/// `<reed_solomon::engine::Scalar as Engine>::fft` and `ifft` run `mul16_add_chunk` in their
+/// butterflies, but are not called directly for the same `LazyLock`/`&'static` reasons as
+/// `chunk_mul_is_elementwise` (and because Aeneas fails on the four-shard borrows of
+/// `ShardsRefMut::dist4_mut`).
+/// Public entrypoint: `reed_solomon::engine::tables::mul`.
 /// Depends 13% on trusted code (statement 13%, assumptions 0%, plumbing 0%) of 128 lines.
 pub fn chunk_mul_add_is_elementwise(input: &inputs::ChunkMulAddIsElementwise) -> bool {
     let x = input.x;
