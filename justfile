@@ -61,8 +61,8 @@ clippy *args='':
 fix-clippy *args='':
     cargo {{ clippy_toolchain }} clippy --all-targets --fix --allow-dirty $@
 
-# Runs all lints (fmt, clippy, docs, features, toml, custom, publish order, formal layout, and stability)
-lint: check-fmt check-toml-fmt clippy check-docs check-features dylint check-publish-order check-formal-layout check-production-diff check-stability
+# Runs all lints (fmt, clippy, docs, features, toml, custom, publish order, formal layout, unproved public functions, and stability)
+lint: check-fmt check-toml-fmt clippy check-docs check-features dylint check-publish-order check-formal-layout check-formal-public check-production-diff check-stability
 
 # Fixes all lint issues in the workspace
 fix: fix-clippy fix-fmt fix-toml-fmt fix-features
@@ -200,6 +200,10 @@ check-publish-order:
 # Check that formal modules (formal.rs and formal/) follow the layout of formal/README.md
 check-formal-layout:
     python3 .github/scripts/check_formal_layout.py
+
+# Check that every public function in the scope of formal/unproved.toml has a claim or is listed there
+check-formal-public:
+    python3 .github/scripts/check_formal_public.py
 
 # Check that production code matches the pinned upstream baseline, except for items gated behind cfg(lawful) and cfg(test)
 check-production-diff:

@@ -85,6 +85,17 @@ that the initializer is deterministic and has no effect but its result.
 Cargo lawful extracts each crate for the host and with its default features. Code for another
 `target_arch` or without `std` is not in the extraction.
 
+## What has no proof
+
+[`unproved.toml`](unproved.toml) lists the public functions that no claim calls, and those that the
+claims cover only in part, with the reasons. `just check-formal-public`, which `just lint` runs,
+fails if a public function in its scope has neither a claim nor an entry, or if an entry is out of
+date. It compares rustdoc with the `Public entrypoint` lines of the claims, so it needs no
+extraction. Its scope is the coding scheme and the Reed-Solomon codec.
+
+The check sees that a claim calls a function, not what the claim says about it. A claim that covers
+some engine, strategy or input only belongs under `[[partial]]`, which needs a reviewer.
+
 ## Layout of a formal module
 
 Aeneas names every extracted function after its module path (`formal.environment.model.symbolic.commit`), so a

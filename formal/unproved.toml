@@ -1,0 +1,223 @@
+# The public functions that no claim covers, or that the claims cover only in part, with the reason.
+#
+# `just check-formal-public` checks this list: every public function of the files in `scope` must
+# be called by a claim or listed under [[unproved]], and an entry that a claim calls, or that is not
+# public any more, is an error. Implementations of derived and formatting traits are left out.
+#
+# The check sees which functions a claim calls, not how much the claim says about them. What a claim
+# leaves out goes under [[partial]], which a reviewer has to keep right.
+#
+# `arch` marks functions that exist on one architecture only.
+
+scope = [
+  "coding/src/reed_solomon.rs",
+  "cryptography/src/reed_solomon",
+]
+
+[[unproved]]
+crate = "commonware_coding"
+reason = "Only tests and fuzzing compare them with the model that the claims are about (formal/environment/rules.rs)."
+functions = [
+  "<ReedSolomon as Scheme>::decode",
+  "<ReedSolomon as Scheme>::encode",
+]
+
+[[unproved]]
+crate = "commonware_coding"
+reason = "Tested. check_many runs the same check of a chunk as check, after it hashes the shards in batches."
+functions = [
+  "<ReedSolomon as Scheme>::check_many",
+  "<ReedSolomon as Scheme>::max_shard_size",
+]
+
+[[partial]]
+crate = "commonware_coding"
+reason = "check_matches_rules covers the Sequential strategy, and takes the BMT's verifier as any function that returns."
+functions = ["<ReedSolomon as Scheme>::check"]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "They choose the engine from the features of the CPU, behind a Box<dyn Engine>, which Aeneas does not translate."
+functions = [
+  "<DefaultEngine as Engine>::eval_poly",
+  "<DefaultEngine as Engine>::fft",
+  "<DefaultEngine as Engine>::ifft",
+  "<DefaultEngine as Engine>::mul",
+  "DefaultEngine::new",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "They run the coders of both rates, which the claims cover, with DefaultEngine and the choice of a rate, which they do not."
+functions = [
+  "<DefaultRate as Rate>::supports",
+  "<DefaultRateDecoder as RateDecoder>::add_original_shard",
+  "<DefaultRateDecoder as RateDecoder>::add_recovery_shard",
+  "<DefaultRateDecoder as RateDecoder>::decode",
+  "<DefaultRateDecoder as RateDecoder>::into_parts",
+  "<DefaultRateDecoder as RateDecoder>::new",
+  "<DefaultRateDecoder as RateDecoder>::reset",
+  "<DefaultRateDecoder as RateDecoder>::validate",
+  "<DefaultRateEncoder as RateEncoder>::add_original_shard",
+  "<DefaultRateEncoder as RateEncoder>::encode",
+  "<DefaultRateEncoder as RateEncoder>::into_parts",
+  "<DefaultRateEncoder as RateEncoder>::new",
+  "<DefaultRateEncoder as RateEncoder>::reset",
+  "<DefaultRateEncoder as RateEncoder>::validate",
+  "Decoder::add_original_shard",
+  "Decoder::add_recovery_shard",
+  "Decoder::decode",
+  "Decoder::new",
+  "Decoder::reset",
+  "Decoder::supports",
+  "Encoder::add_original_shard",
+  "Encoder::encode",
+  "Encoder::new",
+  "Encoder::reset",
+  "Encoder::supports",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "Decoding with the erasure coefficients of a Plan. decode_impl is extracted, but no claim reaches its branches for a plan."
+functions = [
+  "Decoder::decode_with_plan",
+  "Decoder::decode_with_recovery_plan",
+  "Plan::new",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "The claims state the restored originals, not the restored recovery shards."
+functions = [
+  "Decoder::decode_with_recovery",
+  "RecoveryDecoderResult::original",
+  "RecoveryDecoderResult::original_iter",
+  "RecoveryDecoderResult::recovery",
+  "RecoveryDecoderResult::recovery_iter",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "SIMD intrinsics, which Aeneas does not translate. Tests and fuzzing compare the engine with Naive."
+arch = "aarch64"
+functions = [
+  "<Neon as Engine>::eval_poly",
+  "<Neon as Engine>::fft",
+  "<Neon as Engine>::ifft",
+  "<Neon as Engine>::mul",
+  "Neon::new",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "SIMD intrinsics, which Aeneas does not translate. Tests and fuzzing compare the engines with Naive."
+arch = "x86_64"
+functions = [
+  "<Avx2 as Engine>::eval_poly",
+  "<Avx2 as Engine>::fft",
+  "<Avx2 as Engine>::ifft",
+  "<Avx2 as Engine>::mul",
+  "<Avx512 as Engine>::eval_poly",
+  "<Avx512 as Engine>::fft",
+  "<Avx512 as Engine>::ifft",
+  "<Avx512 as Engine>::mul",
+  "Avx2::new",
+  "Avx512::new",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "The reference engine of the tests. The claims cover Scalar."
+functions = [
+  "<Naive as Engine>::fft",
+  "<Naive as Engine>::ifft",
+  "<Naive as Engine>::mul",
+  "Naive::new",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "The claims about the encoders and decoders run them, and Lean lemmas specify them there, but no claim states what they do on their own."
+functions = [
+  "<Scalar as Engine>::fft",
+  "<Scalar as Engine>::ifft",
+  "<ShardsRefMut as IndexMut>::index_mut",
+  "Engine::eval_poly",
+  "ShardsRefMut::dist2_mut",
+  "ShardsRefMut::dist4_mut",
+  "ShardsRefMut::len",
+  "ShardsRefMut::new",
+  "ShardsRefMut::split_at_mut",
+  "ShardsRefMut::zero",
+  "reed_solomon::engine::tables::get_log_walsh",
+  "reed_solomon::engine::tables::get_mul16",
+  "reed_solomon::engine::tables::get_skew",
+  "reed_solomon::engine::utils::eval_poly",
+  "reed_solomon::engine::utils::xor",
+  "reed_solomon::engine::utils::xor_within",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "The claims build each coder with new and use it for one round, on inputs that it accepts."
+functions = [
+  "<HighRate as Rate>::supports",
+  "<HighRateDecoder as RateDecoder>::into_parts",
+  "<HighRateDecoder as RateDecoder>::reset",
+  "<HighRateDecoder as RateDecoder>::validate",
+  "<HighRateEncoder as RateEncoder>::into_parts",
+  "<HighRateEncoder as RateEncoder>::reset",
+  "<HighRateEncoder as RateEncoder>::validate",
+  "<LowRate as Rate>::supports",
+  "<LowRateDecoder as RateDecoder>::into_parts",
+  "<LowRateDecoder as RateDecoder>::reset",
+  "<LowRateDecoder as RateDecoder>::validate",
+  "<LowRateEncoder as RateEncoder>::into_parts",
+  "<LowRateEncoder as RateEncoder>::reset",
+  "<LowRateEncoder as RateEncoder>::validate",
+  "DecoderWork::new",
+  "EncoderWork::new",
+  "Rate::decoder",
+  "Rate::encoder",
+  "Rate::validate",
+  "RateDecoder::supports",
+  "RateEncoder::supports",
+]
+
+[[unproved]]
+crate = "commonware_cryptography"
+reason = "Accessors of the results and views, and the table of the SIMD engines. Tested."
+functions = [
+  "<Originals as Iterator>::next",
+  "<Originals as Iterator>::size_hint",
+  "<Recoveries as Iterator>::next",
+  "<Recoveries as Iterator>::size_hint",
+  "<Recovery as Iterator>::next",
+  "<Recovery as Iterator>::size_hint",
+  "<ShardsRefMut as Index>::index",
+  "DecoderResult::original_iter",
+  "EncoderResult::recovery_iter",
+  "ShardsRefMut::is_empty",
+  "reed_solomon::engine::tables::get_mul128",
+]
+
+[[partial]]
+crate = "commonware_cryptography"
+reason = "The claims cover the Scalar engine, one round of a new coder, and not the AVX-512 leaf of formal_derivative that Scalar also runs on some CPUs."
+functions = [
+  "<HighRateDecoder as RateDecoder>::add_original_shard",
+  "<HighRateDecoder as RateDecoder>::add_recovery_shard",
+  "<HighRateDecoder as RateDecoder>::decode",
+  "<HighRateDecoder as RateDecoder>::new",
+  "<HighRateEncoder as RateEncoder>::add_original_shard",
+  "<HighRateEncoder as RateEncoder>::encode",
+  "<HighRateEncoder as RateEncoder>::new",
+  "<LowRateDecoder as RateDecoder>::add_original_shard",
+  "<LowRateDecoder as RateDecoder>::add_recovery_shard",
+  "<LowRateDecoder as RateDecoder>::decode",
+  "<LowRateDecoder as RateDecoder>::new",
+  "<LowRateEncoder as RateEncoder>::add_original_shard",
+  "<LowRateEncoder as RateEncoder>::encode",
+  "<LowRateEncoder as RateEncoder>::new",
+]
