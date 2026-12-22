@@ -9,10 +9,11 @@
 #![allow(clippy::missing_const_for_fn, clippy::implicit_saturating_sub)]
 
 use super::{
-    ReconstructionError,
+    LeafBytes, ReconstructionError,
     element::{Nodes, Peak, fold_peaks},
 };
 use alloc::vec::Vec;
+use bytes::BytesMut;
 
 /// Where the digests of a range proof go, given the structure's peaks.
 ///
@@ -171,7 +172,7 @@ pub(crate) struct Inputs<'a, E, D> {
 /// range is one sibling digest. With `collect`, appends the position and digest of both children
 /// of every rebuilt node to `collected`, children before parents.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn rebuild<N: Nodes, E: LeafBytes>(
     nodes: &N,
     position: u64,
     height: u32,
@@ -180,6 +181,7 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
     cursor: usize,
     collect: bool,
     collected: &mut Vec<(u64, N::Digest)>,
+    scratch: &mut BytesMut,
 ) -> Result<(N::Digest, usize), ReconstructionError> {
     if height >= 64 {
         return Err(ReconstructionError::InvalidSize);
@@ -198,7 +200,7 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
         if index >= inputs.elements.len() as u64 {
             return Err(ReconstructionError::MissingElements);
         }
-        let digest = nodes.leaf_digest(position, inputs.elements[index as usize].as_ref());
+        let digest = nodes.leaf_digest(position, inputs.elements[index as usize].as_bytes(scratch));
         return Ok((digest, cursor));
     }
     let (left, right) = nodes.children(position, height);
@@ -216,6 +218,7 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
         cursor,
         collect,
         collected,
+        scratch,
     )?;
     let (right_digest, cursor) = rebuild(
         nodes,
@@ -226,6 +229,7 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
         cursor,
         collect,
         collected,
+        scratch,
     )?;
     if collect {
         collected.push((left, left_digest));
@@ -242,7 +246,7 @@ pub(crate) fn rebuild<N: Nodes, E: AsRef<[u8]>>(
 /// With `collect`, appends to `collected` as [`rebuild`] does, and then each peak's position and
 /// digest.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rebuild_peaks<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn rebuild_peaks<N: Nodes, E: LeafBytes>(
     nodes: &N,
     peaks: &[Peak],
     k: usize,
@@ -252,6 +256,7 @@ pub(crate) fn rebuild_peaks<N: Nodes, E: AsRef<[u8]>>(
     collect: bool,
     collected: &mut Vec<(u64, N::Digest)>,
     list: &mut Vec<N::Digest>,
+    scratch: &mut BytesMut,
 ) -> Result<usize, ReconstructionError> {
     if k >= last || k >= peaks.len() {
         return Ok(cursor);
@@ -266,6 +271,7 @@ pub(crate) fn rebuild_peaks<N: Nodes, E: AsRef<[u8]>>(
         cursor,
         collect,
         collected,
+        scratch,
     )?;
     if collect {
         collected.push((peak.position, digest));
@@ -281,6 +287,7 @@ pub(crate) fn rebuild_peaks<N: Nodes, E: AsRef<[u8]>>(
         collect,
         collected,
         list,
+        scratch,
     )
 }
 
@@ -308,7 +315,7 @@ pub(crate) fn valid_peaks(peaks: &[Peak], k: usize, expected: u64, leaves: u64) 
 /// `collected` the position and digest of every peak listed individually and every node
 /// rebuilt, as range verification reports them.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn range_list<N: Nodes, E: LeafBytes>(
     nodes: &N,
     leaves: u64,
     inactive: usize,
@@ -364,6 +371,7 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
         elements,
         siblings: &digests[head..],
     };
+    let mut scratch = BytesMut::new();
     let cursor = rebuild_peaks(
         nodes,
         &peaks,
@@ -374,6 +382,7 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
         collect,
         collected,
         &mut list,
+        &mut scratch,
     )?;
     let mut j = 0;
     while j < layout.listed_after {
@@ -408,7 +417,7 @@ pub(crate) fn range_list<N: Nodes, E: AsRef<[u8]>>(
 /// the proof's `digests`: the peak list of [`range_list`], folded and committed. With `collect`,
 /// appends to `collected` as [`range_list`] does.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn range_root<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn range_root<N: Nodes, E: LeafBytes>(
     nodes: &N,
     leaves: u64,
     inactive: usize,

@@ -8,10 +8,12 @@
 //! [`fold_peaks`] and `commit` as `Hasher::root` does.
 
 use super::{
+    LeafBytes,
     element::{Nodes, Peak, fold_peaks},
     range::valid_peaks,
 };
 use alloc::vec::Vec;
+use bytes::BytesMut;
 
 /// The inputs of a multi-proof: the selected `elements` at strictly ascending `locations`, and
 /// the proof's `digests` of the nodes at strictly ascending `positions`.
@@ -41,7 +43,7 @@ pub(crate) fn witness<E, D: Copy>(inputs: &Multi<'_, E, D>, position: u64) -> Op
 /// and rebuilt otherwise. A rebuilt digest must also be in the proof, and equal, if
 /// `sibling_selected`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn child<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn child<N: Nodes, E: LeafBytes>(
     nodes: &N,
     position: u64,
     height: u32,
@@ -50,6 +52,7 @@ pub(crate) fn child<N: Nodes, E: AsRef<[u8]>>(
     lo: usize,
     hi: usize,
     sibling_selected: bool,
+    scratch: &mut BytesMut,
 ) -> Option<N::Digest>
 where
     N::Digest: AsRef<[u8]>,
@@ -57,7 +60,7 @@ where
     if lo >= hi {
         return witness(inputs, position);
     }
-    let digest = rebuild_multi(nodes, position, height, first, inputs, lo, hi)?;
+    let digest = rebuild_multi(nodes, position, height, first, inputs, lo, hi, scratch)?;
     if sibling_selected {
         let listed = witness(inputs, position)?;
         if listed.as_ref() != digest.as_ref() {
@@ -70,7 +73,7 @@ where
 /// Rebuilds the subtree at `position` with `2^height` leaves, the first at location `first`,
 /// from its selected elements `lo..hi`, which are not empty, and the proof's digests.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rebuild_multi<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn rebuild_multi<N: Nodes, E: LeafBytes>(
     nodes: &N,
     position: u64,
     height: u32,
@@ -78,6 +81,7 @@ pub(crate) fn rebuild_multi<N: Nodes, E: AsRef<[u8]>>(
     inputs: &Multi<'_, E, N::Digest>,
     lo: usize,
     hi: usize,
+    scratch: &mut BytesMut,
 ) -> Option<N::Digest>
 where
     N::Digest: AsRef<[u8]>,
@@ -89,7 +93,7 @@ where
         if hi - lo != 1 {
             return None;
         }
-        return Some(nodes.leaf_digest(position, inputs.elements[lo].as_ref()));
+        return Some(nodes.leaf_digest(position, inputs.elements[lo].as_bytes(scratch)));
     }
     let (left, right) = nodes.children(position, height);
     let half = 1u64 << (height - 1);
@@ -99,7 +103,17 @@ where
     }
     let bound = first + half;
     let mid = lo + inputs.locations[lo..hi].partition_point(move |&loc| loc < bound);
-    let left_digest = child(nodes, left, height - 1, first, inputs, lo, mid, mid < hi)?;
+    let left_digest = child(
+        nodes,
+        left,
+        height - 1,
+        first,
+        inputs,
+        lo,
+        mid,
+        mid < hi,
+        scratch,
+    )?;
     let right_digest = child(
         nodes,
         right,
@@ -109,6 +123,7 @@ where
         mid,
         hi,
         lo < mid,
+        scratch,
     )?;
     Some(nodes.node_digest(position, &left_digest, &right_digest))
 }
@@ -116,13 +131,14 @@ where
 /// Appends the digests of `peaks[k..]` to `list`, the selected elements from `lo` on going to
 /// the peaks that hold them. Returns whether every peak has a digest and every selected element
 /// a peak.
-pub(crate) fn multi_peaks<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn multi_peaks<N: Nodes, E: LeafBytes>(
     nodes: &N,
     peaks: &[Peak],
     k: usize,
     inputs: &Multi<'_, E, N::Digest>,
     lo: usize,
     list: &mut Vec<N::Digest>,
+    scratch: &mut BytesMut,
 ) -> bool
 where
     N::Digest: AsRef<[u8]>,
@@ -143,11 +159,12 @@ where
         lo,
         hi,
         hi - lo != count,
+        scratch,
     ) else {
         return false;
     };
     list.push(digest);
-    multi_peaks(nodes, peaks, k + 1, inputs, hi, list)
+    multi_peaks(nodes, peaks, k + 1, inputs, hi, list, scratch)
 }
 
 /// Whether `values[i..]` is strictly ascending.
@@ -163,7 +180,7 @@ pub(crate) fn ascending(values: &[u64], i: usize) -> bool {
 
 /// The peak list of a multi-proof of `inputs` in a structure with `leaves` leaves, or `None`
 /// if the proof is invalid.
-pub(crate) fn multi_list<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn multi_list<N: Nodes, E: LeafBytes>(
     nodes: &N,
     leaves: u64,
     inputs: &Multi<'_, E, N::Digest>,
@@ -184,7 +201,8 @@ where
         return None;
     }
     let mut list = Vec::new();
-    if !multi_peaks(nodes, &peaks, 0, inputs, 0, &mut list) {
+    let mut scratch = BytesMut::new();
+    if !multi_peaks(nodes, &peaks, 0, inputs, 0, &mut list, &mut scratch) {
         return None;
     }
     Some(list)
@@ -192,7 +210,7 @@ where
 
 /// The root that a multi-proof of `inputs` gives, in a structure with `leaves` leaves of which
 /// the proof commits `inactive` peaks as inactive, or `None` if the proof is invalid.
-pub(crate) fn multi_root<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn multi_root<N: Nodes, E: LeafBytes>(
     nodes: &N,
     leaves: u64,
     inactive: usize,

@@ -72,21 +72,21 @@ theorem filterMap_getD {α β : Type _} (f : α → Option β) (d : β) (l : Lis
 /-- The identity `as_ref` of byte slices. -/
 theorem elemF_bytes (ae' : ∀ s, ∃ s',
       (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s =
-        ok s') (s : Slice Std.U8) : elemF ae' s = s := by
+        ok s') (s : Slice Std.U8) : elemF (leafBytes_blanket ae') s = s := by
+  rw [elemF_blanket ae']
   have h1 : (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s =
-      ok (elemF ae' s) := Classical.choose_spec (ae' s)
+      ok (Classical.choose (ae' s)) := Classical.choose_spec (ae' s)
   have h2 : (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s =
       ok s := rfl
-  rw [h2] at h1
-  simp only [Std.Result.ok.injEq] at h1
-  exact h1.symm
+  exact Eq.mp ok.injEq (h1.symm.trans h2)
 
 /-- The bytes of the elements, read as byte slices, are the bytes of the elements. -/
-theorem elemOf_bytes {AE : core.convert.AsRef E (Slice Std.U8)} (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+theorem elemOf_bytes {AE : merkle.proof.LeafBytes E}
+    (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
     (ae' : ∀ s, ∃ s',
       (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s =
         ok s') (els : List E) :
-    elemOf ae' (els.map (elemF ae)) = elemOf ae els := by
+    elemOf (leafBytes_blanket ae') (els.map (elemF ae)) = elemOf ae els := by
   funext i
   unfold elemOf
   by_cases h : i < els.length
@@ -116,7 +116,7 @@ theorem multi_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
   have hpos : 0 < leaves.val := by
     have := (hsel 0 (by omega) (Nat.zero_le _)).1
     omega
-  step with range_root_full law ae leaves inactive elements s
+  step with range_root_full law (leafBytes_blanket ae) leaves inactive elements s
     (alloc.vec.Vec.new (Std.U64 × D)) hleaves hpos (by simp [s_post])
     (by simp [alloc.vec.Vec.new]; scalar_tac) as ⟨ r, honest_nodes, hr ⟩
   cases r with
@@ -140,7 +140,7 @@ theorem multi_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
     have hLM : Lists M (sorted_positions.val.zip sorted_digests.val) :=
       ⟨by simp only [M, deref_val]; rw [List.map_fst_zip (le_of_eq hlenS)],
         by simp only [M, deref_val]; rw [List.map_snd_zip (le_of_eq hlenS.symm)], hasc⟩
-    set el := elemOf ae elements.val with hel
+    set el := elemOf (leafBytes_blanket ae) elements.val with hel
     have hlook : ∀ e ∈ peakEntriesN law el peaks.val,
         surface.lookupN sorted_positions.deref sorted_digests.deref e.1.val = some e.2 := by
       intro e he
@@ -215,8 +215,8 @@ theorem multi_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
       hdslen)
     obtain ⟨Lv, Xv, Qv, rfl, hLv, hXv, hQv⟩ := hmipost
     -- the inputs of multi_root, as the verifier passes them
-    let els' := elements.val.map (elemF ae)
-    have hel' : elemOf ae' els' = el := elemOf_bytes ae ae' elements.val
+    let els' := elements.val.map (elemF (leafBytes_blanket ae))
+    have hel' : elemOf (leafBytes_blanket ae') els' = el := elemOf_bytes (leafBytes_blanket ae) ae' elements.val
     let inputs : multi.Multi (Slice Std.U8) D := ⟨Lv.deref, Xv.deref, Qv.deref, ds.deref⟩
     have hLL : inputs.locations.val = L := by simp only [inputs, deref_val, hLv, hL]
     let entries := ps.val.map (fun q => (q.1, f q))
@@ -226,7 +226,7 @@ theorem multi_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
     have hl : Lists inputs entries :=
       ⟨by simp [inputs, entries, deref_val, hQv], by simp [inputs, entries, deref_val, hds'],
         by simpa [inputs, deref_val, hQv] using hascQ⟩
-    have hent : ∀ e ∈ peakReadsN law (elemOf ae' els') inputs.locations.val peaks.val 0,
+    have hent : ∀ e ∈ peakReadsN law (elemOf (leafBytes_blanket ae') els') inputs.locations.val peaks.val 0,
         e ∈ entries := by
       intro e he
       rw [hLL, hel'] at he
@@ -236,7 +236,7 @@ theorem multi_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
       have hle := hlook e ((peakReadsN_sublist law el L peaks.val 0).subset he)
       refine List.mem_map.mpr ⟨q, hq, ?_⟩
       simp only [f, hq1, hle, Option.getD_some]
-    have hc : Chosen ae' els' inputs := by
+    have hc : Chosen (leafBytes_blanket ae') els' inputs := by
       refine ⟨?_, by rw [hLL]; exact hascL, ?_⟩
       · simp [inputs, Slice.length, deref_val, hLv, hXv]
       · intro j hj hc'
@@ -246,14 +246,14 @@ theorem multi_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
         simp only [inputs, deref_val, hLv, hXv, List.getElem_map]
         rw [elemF_bytes ae']
         exact hs
-    have hml := multiListN_reads law ae' els' leaves inputs peaks hpk hsmall hvalid
+    have hml := multiListN_reads law (leafBytes_blanket ae') els' leaves inputs peaks hpk hsmall hvalid
       (by simp [els', hleaves]) (by simpa [els'] using hels) entries hl hent hc
       (by simpa [inputs, Slice.length, deref_val, hLv] using hne)
       (fun j hj => by
         have hj' : j < chosen.length := by simpa [inputs, Slice.length, deref_val, hLv] using hj
         have := (hsel j hj' (Nat.zero_le _)).1
         simpa [inputs, deref_val, hLv, els'] using this)
-    obtain ⟨mo, hmo, hmo'⟩ := spec_exists (multi_root.spec law ae' leaves inactive inputs)
+    obtain ⟨mo, hmo, hmo'⟩ := spec_exists (multi_root.spec law (leafBytes_blanket ae') leaves inactive inputs)
     rw [hml, Option.bind_some, hel'] at hmo'
     simp only [honestRootN] at hroot
     rw [hroot] at hmo'

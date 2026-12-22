@@ -15,11 +15,11 @@ use crate::{
         Error,
         any::{
             self,
-            batch::{DiffCursors, DiffEntry, Staged as AnyStaged},
+            batch::{DiffEntry, Staged as AnyStaged},
             operation::{Operation, update},
         },
-        bitmap::{Candidates, Shared, fill_from},
-        chain::Bounds,
+        bitmap::{Candidates, fill_from},
+        chain::{Bounds, Compatible},
         current::{db::compute_ops_root_witness, grafting, proof::OpsRootWitness},
         floor::{Policy, Proportional},
         operation::Key,
@@ -28,13 +28,13 @@ use crate::{
 };
 use ahash::AHashMap;
 use commonware_codec::Codec;
-use commonware_cryptography::{Digest, Hasher};
+use commonware_cryptography::Hasher;
 use commonware_parallel::Strategy;
 use commonware_utils::{
     Widen,
     bitmap::{self, Readable as _},
 };
-use core::{borrow::Borrow, ops::Range};
+use core::{borrow::Borrow, num::NonZeroUsize, ops::Range};
 use std::sync::Arc;
 
 /// Speculative chunk-level bitmap overlay: materialized bytes for every chunk that differs from
@@ -52,8 +52,8 @@ pub(crate) struct ChunkOverlay<const N: usize> {
 }
 
 /// Parent-bitmap dimensions captured once per overlay. `chunk_mut` needs them on every newly
-/// materialized chunk, and reading each through a `Base` chain costs a lock acquisition on
-/// the DB's shared bitmap, so they are read once instead of per touched chunk.
+/// materialized chunk, so they are read once instead of per touched chunk. `len` is also the
+/// size of the state the overlay was built on (see `BitmapView::trim_committed`).
 #[derive(Clone, Copy, Debug, Default)]
 struct Dimensions {
     len: u64,
@@ -138,17 +138,14 @@ impl<const N: usize> ChunkOverlay<N> {
     }
 }
 
-/// Bitmap-accelerated candidate scan over a layered `BitmapBatch` chain. Fills `out` with up to
-/// `limit` floor candidates in `[floor, tip)`, returning the next scan location. Skips locations
-/// where the layered bitmap bit is unset (including locations superseded by unapplied ancestors),
-/// avoiding I/O reads for inactive operations. Produces the same sequence as repeatedly calling the
-/// `next_candidate` test oracle over the chain.
-///
-/// Each fill scans with one set-bit iterator: overlay chunks resolve lock-free and the applied
-/// base is locked once per untouched chunk, rather than several times per candidate. The
-/// iterator's chunk caching is sound here because bitmap mutators require `&mut` on the
-/// database, which cannot coexist with the `&db` a merkleize holds.
-impl<F: Graftable, const N: usize> Candidates<F> for &BitmapBatch<N> {
+/// Bitmap-accelerated candidate scan over a [`BitmapView`]. Fills `out` with up to `limit` floor
+/// candidates in `[floor, tip)`, returning the next scan location. Skips locations where the
+/// view's bit is unset (including locations superseded by unapplied ancestors), avoiding I/O reads
+/// for inactive operations. Produces the same sequence as repeatedly calling the `next_candidate`
+/// test oracle over the view.
+impl<F: Graftable, const N: usize> Candidates<F> for &BitmapView<'_, N> {
+    const INCLUDES_ANCESTORS: bool = true;
+
     fn fill(
         &mut self,
         floor: Location<F>,
@@ -188,8 +185,8 @@ impl<R: Readable, B: Readable<Family = R::Family, Digest = R::Digest>> Readable
 }
 
 /// Result of merkleizing a batch.
-type MerkleizeResult<F, D, U, const N: usize, S> =
-    Result<Arc<MerkleizedBatch<F, D, U, N, S>>, Error<F>>;
+type MerkleizeResult<F, H, U, const N: usize, S> =
+    Result<Arc<MerkleizedBatch<F, H, U, N, S>>, Error<F>>;
 
 /// A speculative batch of mutations whose root digest has not yet been computed,
 /// in contrast to [`MerkleizedBatch`].
@@ -209,8 +206,8 @@ where
     /// Parent's grafted tree state.
     grafted_parent: Arc<merkle::batch::MerkleizedBatch<F, H::Digest, S>>,
 
-    /// Parent's bitmap state (COW, Arc-based).
-    bitmap_parent: BitmapBatch<N>,
+    /// Parent's bitmap overlays, oldest first (see [`BitmapView`]).
+    bitmap_parent: Overlays<N>,
 }
 
 /// Staged batch returned by [`UnmerkleizedBatch::stage`].
@@ -223,7 +220,7 @@ where
 {
     inner: AnyStaged<F, H, U, S>,
     grafted_parent: Arc<merkle::batch::MerkleizedBatch<F, H::Digest, S>>,
-    bitmap_parent: BitmapBatch<N>,
+    bitmap_parent: Overlays<N>,
 }
 
 /// A speculative batch of operations whose root digest has been computed, in contrast to
@@ -242,22 +239,22 @@ where
 /// not include the new state. Reads through a stale batch return [`Error::StaleRead`], and
 /// applying it or merkleizing a child of it returns [`Error::StaleBatch`] without changing the
 /// database (see [`crate::qmdb::chain`]).
-pub struct MerkleizedBatch<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
+pub struct MerkleizedBatch<F: Graftable, H: Hasher, U: update::Update, const N: usize, S: Strategy>
 {
     /// Inner any-layer batch (ops tree, diff, floor, commit loc, sizes).
-    pub(crate) inner: Arc<any::batch::MerkleizedBatch<F, D, U, S>>,
+    pub(crate) inner: Arc<any::batch::MerkleizedBatch<F, H, U, S>>,
 
     /// Grafted tree state.
-    pub(crate) grafted: Arc<merkle::batch::MerkleizedBatch<F, D, S>>,
+    pub(crate) grafted: Arc<merkle::batch::MerkleizedBatch<F, H::Digest, S>>,
 
-    /// COW bitmap state (for use as a parent in speculative batches).
-    pub(crate) bitmap: BitmapBatch<N>,
+    /// This batch's bitmap overlays, oldest first (see [`BitmapView`]).
+    pub(crate) bitmap: Overlays<N>,
 
     /// The canonical root, including the ops, grafted, pending, and partial contributions.
-    pub(crate) canonical_root: D,
+    pub(crate) canonical_root: H::Digest,
 
     /// Witness binding the ops root to `canonical_root`.
-    pub(crate) ops_root_witness: OpsRootWitness<F, D>,
+    pub(crate) ops_root_witness: OpsRootWitness<F, H::Digest>,
 
     /// Physical bitmap pruning boundary when the batch was merkleized.
     pruned_chunks: u64,
@@ -455,7 +452,8 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleBatch`] if `db` is not at a state of this batch's chain, an unapplied
-    /// ancestor was dropped, or `db` is not the database instance that created the batch.
+    /// ancestor was dropped, or `db` is at a state older than one an earlier merkleize in this
+    /// batch's chain ran against.
     ///
     /// # Panics
     ///
@@ -465,7 +463,7 @@ where
         slots: Vec<Slot<V::Value>>,
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &super::db::Db<F, E, C, I, H, update::Unordered<K, V>, N, S>,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
@@ -489,7 +487,7 @@ where
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &super::db::Db<F, E, C, I, H, update::Unordered<K, V>, N, S>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
@@ -501,7 +499,10 @@ where
             grafted_parent,
             bitmap_parent,
         } = self;
-        bitmap_parent.ensure_based_on(&db.any.bitmap)?;
+        let any = inner.compatible(&db.any).map_err(|_| Error::StaleBatch)?;
+        let bitmap_parent =
+            BitmapView::gated(bitmap_parent, Compatible::map(any, |any| &any.bitmap))
+                .ok_or(Error::StaleBatch)?;
 
         let (prepared, staged) = inner
             .resolve_updates_prefetched(slots, unstaged, &db.any, &*policy, &bitmap_parent)
@@ -509,7 +510,7 @@ where
         let inner = prepared
             .walk_floor_and_merkleize(staged, &bitmap_parent, policy)
             .await?;
-        compute_current_layer(inner, db, &grafted_parent, &bitmap_parent).await
+        compute_current_layer(inner, db, &grafted_parent, bitmap_parent).await
     }
 }
 
@@ -539,7 +540,8 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleBatch`] if `db` is not at a state of this batch's chain, an unapplied
-    /// ancestor was dropped, or `db` is not the database instance that created the batch.
+    /// ancestor was dropped, or `db` is at a state older than one an earlier merkleize in this
+    /// batch's chain ran against.
     ///
     /// # Panics
     ///
@@ -549,7 +551,7 @@ where
         slots: Vec<Slot<V::Value>>,
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &super::db::Db<F, E, C, I, H, update::Ordered<K, V>, N, S>,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
@@ -573,7 +575,7 @@ where
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &super::db::Db<F, E, C, I, H, update::Ordered<K, V>, N, S>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
@@ -585,13 +587,16 @@ where
             grafted_parent,
             bitmap_parent,
         } = self;
-        bitmap_parent.ensure_based_on(&db.any.bitmap)?;
+        let any = inner.compatible(&db.any).map_err(|_| Error::StaleBatch)?;
+        let bitmap_parent =
+            BitmapView::gated(bitmap_parent, Compatible::map(any, |any| &any.bitmap))
+                .ok_or(Error::StaleBatch)?;
         let (inner, staged) = inner.resolve_updates(slots, unstaged, db.any.strategy());
         let prepared = inner.prepare(&db.any)?;
         let inner = prepared
             .walk_floor_and_merkleize(staged, &bitmap_parent, policy)
             .await?;
-        compute_current_layer(inner, db, &grafted_parent, &bitmap_parent).await
+        compute_current_layer(inner, db, &grafted_parent, bitmap_parent).await
     }
 }
 
@@ -610,11 +615,12 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleBatch`] if `db` is not at a state of this batch's chain, an unapplied
-    /// ancestor was dropped, or `db` is not the database instance that created the batch.
+    /// ancestor was dropped, or `db` is at a state older than one an earlier merkleize in this
+    /// batch's chain ran against.
     pub async fn merkleize<E, C, I>(
         self,
         db: &super::db::Db<F, E, C, I, H, update::Unordered<K, V>, N, S>,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
@@ -634,7 +640,7 @@ where
         self,
         db: &super::db::Db<F, E, C, I, H, update::Unordered<K, V>, N, S>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
@@ -646,12 +652,15 @@ where
             grafted_parent,
             bitmap_parent,
         } = self;
-        bitmap_parent.ensure_based_on(&db.any.bitmap)?;
+        let any = inner.compatible(&db.any).map_err(|_| Error::StaleBatch)?;
+        let bitmap_parent =
+            BitmapView::gated(bitmap_parent, Compatible::map(any, |any| &any.bitmap))
+                .ok_or(Error::StaleBatch)?;
         let prepared = inner.prepare(&db.any)?;
         let inner = prepared
             .walk_floor_and_merkleize(Vec::new(), &bitmap_parent, policy)
             .await?;
-        compute_current_layer(inner, db, &grafted_parent, &bitmap_parent).await
+        compute_current_layer(inner, db, &grafted_parent, bitmap_parent).await
     }
 }
 
@@ -670,11 +679,12 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleBatch`] if `db` is not at a state of this batch's chain, an unapplied
-    /// ancestor was dropped, or `db` is not the database instance that created the batch.
+    /// ancestor was dropped, or `db` is at a state older than one an earlier merkleize in this
+    /// batch's chain ran against.
     pub async fn merkleize<E, C, I>(
         self,
         db: &super::db::Db<F, E, C, I, H, update::Ordered<K, V>, N, S>,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
@@ -694,7 +704,7 @@ where
         self,
         db: &super::db::Db<F, E, C, I, H, update::Ordered<K, V>, N, S>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, N, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, N, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
@@ -706,68 +716,100 @@ where
             grafted_parent,
             bitmap_parent,
         } = self;
-        bitmap_parent.ensure_based_on(&db.any.bitmap)?;
+        let any = inner.compatible(&db.any).map_err(|_| Error::StaleBatch)?;
+        let bitmap_parent =
+            BitmapView::gated(bitmap_parent, Compatible::map(any, |any| &any.bitmap))
+                .ok_or(Error::StaleBatch)?;
         let prepared = inner.prepare(&db.any)?;
         let inner = prepared
             .walk_floor_and_merkleize(Vec::new(), &bitmap_parent, policy)
             .await?;
-        compute_current_layer(inner, db, &grafted_parent, &bitmap_parent).await
+        compute_current_layer(inner, db, &grafted_parent, bitmap_parent).await
     }
 }
 
-/// Derive all bitmap mutations (pushes + clears) for this batch in a single pass over the diff and
-/// ancestor diffs. Avoids iterating raw operations.
+/// Replace each changed key's parent bit with its final bit.
+/// Creations have no parent bit and deletions have no final bit.
 ///
-/// Pushes: one bit per operation in the batch. All false except active diff entries (whose `loc`
-/// falls in the batch) and the Commit (last op).
-///
-/// Clears: previous Commit, plus the most recent superseded location for each mutated key. We
-/// search back through ancestors to find the most recent active location, and if none exists, we
-/// clear the key's database location (`base_old_loc`).
-#[allow(clippy::type_complexity)]
-fn build_chunk_overlay<F: Graftable, U, B: bitmap::Readable<N>, const N: usize>(
+/// ```text
+///                    batch_base               commit
+///                        |                       |
+/// changes   [clear only] [set only ............. 1]
+/// chunks    [parent] [partial parent] [new chunks]
+/// ```
+fn build_chunk_overlay<F: Graftable, K: Sync, B: bitmap::Readable<N> + Sync, const N: usize>(
     base: &B,
     batch_len: usize,
     batch_base: u64,
-    diff: &[(U::Key, DiffEntry<F, U::Value>)],
-    ancestor_diffs: &[Arc<Vec<(U::Key, DiffEntry<F, U::Value>)>>],
-) -> ChunkOverlay<N>
-where
-    U: update::Update,
-{
+    diff: &[(K, DiffEntry<F>)],
+    strategy: &impl Strategy,
+) -> ChunkOverlay<N> {
     let total_bits = base.len() + batch_len as u64;
-    let appended_chunks = (batch_len as u64).div_ceil(ChunkOverlay::<N>::CHUNK_BITS) as usize;
-    let mut overlay = ChunkOverlay::new(base, total_bits, diff.len() + appended_chunks + 1);
-
-    // 1. Commit (last op) is always active.
     let commit_loc = batch_base + batch_len as u64 - 1;
+    let first = bitmap::Prunable::<N>::to_chunk_index(batch_base);
+    let last = bitmap::Prunable::<N>::to_chunk_index(commit_loc);
+    let appended = last - first + 1;
+    let mut overlay = ChunkOverlay::new(base, total_bits, diff.len() + appended + 1);
+
+    // Each worker reads both endpoints from the same entry.
+    let changes = |range: Range<usize>| {
+        diff[range].iter().map(|(_, entry)| {
+            let new = entry
+                .loc()
+                .filter(|loc| (batch_base..=commit_loc).contains(&**loc));
+            (new, entry.parent_loc())
+        })
+    };
+
+    // A single range edits the overlay directly. Parallel ranges can touch the same chunk.
+    strategy.run_batches(diff.len(), NonZeroUsize::MIN, 1, |batches| {
+        if batches.is_whole() {
+            for (new, old) in changes(0..diff.len()) {
+                if let Some(loc) = new {
+                    overlay.set_bit(base, *loc);
+                }
+                if let Some(loc) = old {
+                    overlay.clear_bit(base, *loc);
+                }
+            }
+            return;
+        }
+
+        // Sets cluster at the tip. Clears can reach anywhere in the parent.
+        let parts = batches.map_collect_vec(
+            |ranges| ranges,
+            |range| {
+                let mut sets = vec![[0u8; N]; appended];
+                let mut clears = Vec::with_capacity(range.len());
+                for (new, old) in changes(range) {
+                    if let Some(loc) = new {
+                        let i = bitmap::Prunable::<N>::to_chunk_index(*loc) - first;
+                        let bit = (*loc % ChunkOverlay::<N>::CHUNK_BITS) as usize;
+                        sets[i][bit / 8] |= 1 << (bit % 8);
+                    }
+                    clears.extend(old);
+                }
+                (sets, clears)
+            },
+        );
+
+        // Sets and clears never overlap, even within the parent's partial chunk.
+        for (sets, clears) in parts {
+            for (i, mask) in sets.into_iter().enumerate() {
+                let chunk = overlay.chunk_mut(base, first + i);
+                for (byte, bits) in chunk.iter_mut().zip(mask) {
+                    *byte |= bits;
+                }
+            }
+            for loc in clears {
+                overlay.clear_bit(base, *loc);
+            }
+        }
+    });
+
+    // Only the final commit stays active.
     overlay.set_bit(base, commit_loc);
-
-    // 2. Inactivate previous Commit.
     overlay.clear_bit(base, batch_base - 1);
-
-    // 3. Set active bits + clear superseded locations from the diff. The diff is key-sorted,
-    // so ancestor resolution streams (one cursor per ancestor diff).
-    let mut ancestors = DiffCursors::new(ancestor_diffs.iter().map(|d| d.as_slice()));
-    for (key, entry) in diff {
-        // Set the active bit for this key's final location.
-        if let Some(loc) = entry.loc()
-            && *loc >= batch_base
-            && *loc < batch_base + batch_len as u64
-        {
-            overlay.set_bit(base, *loc);
-        }
-
-        // Clear the most recent superseded location. Older locations were already cleared by the
-        // ancestor batch that superseded them.
-        let mut prev_loc = entry.base_old_loc();
-        if let Some(ancestor_entry) = ancestors.resolve(key) {
-            prev_loc = ancestor_entry.loc();
-        }
-        if let Some(old) = prev_loc {
-            overlay.clear_bit(base, *old);
-        }
-    }
 
     // Ensure all new complete chunks beyond the parent are materialized, so downstream consumers
     // don't read from the parent and panic on out-of-range indices. Uses chunk_mut to inherit the
@@ -799,7 +841,6 @@ where
     let ancestors = grafted_batch.retain_ancestors();
     let grafted_tree = Arc::clone(grafted_tree);
     strategy
-        .clone()
         .spawn(graft_inputs.len(), move |strategy| {
             let new_leaves = grafting::grafted_leaf_digests::<H, _, N>(&strategy, graft_inputs);
             for (chunk_idx, digest) in new_leaves {
@@ -827,11 +868,11 @@ where
 /// Builds a chunk overlay from the diff, computes grafted leaves from dirty chunks, and
 /// produces the `Arc<MerkleizedBatch>` directly.
 async fn compute_current_layer<F, E, U, C, I, H, const N: usize, S>(
-    inner: Arc<any::batch::MerkleizedBatch<F, H::Digest, U, S>>,
+    inner: Arc<any::batch::MerkleizedBatch<F, H, U, S>>,
     db: &super::db::Db<F, E, C, I, H, U, N, S>,
     grafted_parent: &Arc<merkle::batch::MerkleizedBatch<F, H::Digest, S>>,
-    bitmap_parent: &BitmapBatch<N>,
-) -> Result<Arc<MerkleizedBatch<F, H::Digest, U, N, S>>, Error<F>>
+    mut bitmap: BitmapView<'_, N>,
+) -> Result<Arc<MerkleizedBatch<F, H, U, N, S>>, Error<F>>
 where
     F: Graftable,
     E: Context,
@@ -846,13 +887,7 @@ where
     let batch_base = *inner.bounds.tip.size - batch_len as u64;
 
     // Build chunk overlay: materialized bytes for every dirty chunk.
-    let overlay = build_chunk_overlay::<F, U, _, N>(
-        bitmap_parent,
-        batch_len,
-        batch_base,
-        &inner.diff,
-        &inner.ancestor_diffs,
-    );
+    let overlay = build_chunk_overlay(&bitmap, batch_len, batch_base, &inner.diff, &db.strategy);
 
     let grafting_height = grafting::height::<N>();
 
@@ -892,26 +927,29 @@ where
     //   2) Pending -> graftable transitions: chunks newly graftable because the ops tree built
     //      their h=G ancestor in this batch. Their bitmap bytes may not be dirty (the chunk
     //      became graftable via ops growth alone) but they need a grafted-leaf entry now.
-    let mut chunk_indices_to_update: Vec<usize> = overlay
-        .chunks
-        .iter()
-        .filter(|&(&idx, _)| idx < graftable_parent && idx >= pruned_chunks)
-        .map(|(&idx, _)| idx)
-        .collect();
-    chunk_indices_to_update.sort_unstable();
-
-    // Newly graftable chunks come last, in ascending order, so they append to the grafted tree as
-    // its next leaves.
-    let new_chunks = graftable_parent..graftable_overlay;
-    let mut graft_inputs = Vec::with_capacity(chunk_indices_to_update.len() + new_chunks.len());
-    for idx in chunk_indices_to_update.into_iter().chain(new_chunks) {
-        let chunk = overlay
-            .get(idx)
+    let mut chunk_indices_to_update: Vec<usize> = Vec::with_capacity(overlay.chunks.len());
+    chunk_indices_to_update.extend(
+        overlay
+            .chunks
+            .keys()
             .copied()
-            .unwrap_or_else(|| bitmap_parent.get_chunk(idx));
-        let digest = db.graft_roots.get_or_read::<F, N>(idx, &ops_tree)?;
-        graft_inputs.push((idx, digest, chunk));
-    }
+            .filter(|&idx| idx < graftable_parent && idx >= pruned_chunks),
+    );
+    db.strategy
+        .sort_unstable_by(&mut chunk_indices_to_update, Ord::cmp);
+
+    // Newly graftable chunks append after the sorted updates, in leaf order.
+    chunk_indices_to_update.extend(graftable_parent..graftable_overlay);
+    let graft_inputs = db
+        .strategy
+        .try_map_collect_vec(chunk_indices_to_update, |idx| {
+            let chunk = overlay
+                .get(idx)
+                .copied()
+                .unwrap_or_else(|| bitmap.get_chunk(idx));
+            let digest = db.graft_roots.get_or_read::<F, N>(idx, &ops_tree)?;
+            Ok::<_, Error<F>>((idx, digest, chunk))
+        })?;
 
     // Run graft hashing and the grafted batch's build and merkleization as one strategy job,
     // against a view of the DB's grafted tree. An empty graft set hashes nothing, so it
@@ -932,14 +970,10 @@ where
         .await
     };
 
-    // Build the layered bitmap (parent + overlay) before computing the canonical root, so that
-    // the root witness sees newly completed chunks. Using bitmap_parent alone would miss chunks
-    // that transitioned from partial to complete in this batch.
-    let bitmap_batch = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-        parent: bitmap_parent.clone(),
-        overlay: Arc::new(overlay),
-        shared: Arc::clone(bitmap_parent.shared()),
-    }));
+    // Layer this batch's overlay on before computing the canonical root, so that the root
+    // witness sees newly completed chunks. The parent alone would miss chunks that transitioned
+    // from partial to complete in this batch.
+    bitmap.overlays.push(Arc::new(overlay));
 
     // Compute the canonical root. Grafted nodes the batch chain appended or updated come from the
     // chain, and every other grafted node comes from the database's grafted tree.
@@ -952,7 +986,7 @@ where
         grafting::Storage::<F, H, _, _>::new(&grafted_tree, grafting_height, &ops_tree);
 
     let ops_root_witness = compute_ops_root_witness::<F, H, _, _, N>(
-        &bitmap_batch,
+        &bitmap,
         &grafted_storage,
         overlay_ops_leaves,
         inner.bounds.inactivity_floor,
@@ -962,109 +996,76 @@ where
     Ok(Arc::new(MerkleizedBatch {
         inner,
         grafted: grafted_batch,
-        bitmap: bitmap_batch,
+        bitmap: bitmap.overlays,
         canonical_root,
         ops_root_witness,
         pruned_chunks: Widen::widen(pruned_chunks),
     }))
 }
 
-/// A view of the DB's bitmap plus zero or more speculative overlay `Layer`s.
+/// A batch's speculative bitmap overlays, oldest first. Read through [`BitmapView`].
+pub(crate) type Overlays<const N: usize> = Vec<Arc<ChunkOverlay<N>>>;
+
+/// A batch's bitmap, read as `overlays` over `committed`, a DB's bitmap at the state they were
+/// built on. A chunk comes from the newest overlay that materialized it, else from the DB's bitmap.
 ///
-/// The chain terminates in a `Base` that references the DB's shared bitmap. This enum performs no
-/// validity check of its own. Merkleization validates the database commitment and the bitmap
-/// instance before computing a root (see [`crate::qmdb::chain`]), and child construction may
-/// read the shared bitmap's length to trim applied layers without validating the chain.
-#[derive(Clone, Debug)]
-pub(crate) enum BitmapBatch<const N: usize> {
-    /// Chain terminal: shared reference to the DB's bitmap.
-    Base(Arc<Shared<N>>),
-    /// Speculative layer on top of a parent batch.
-    Layer(Arc<BitmapBatchLayer<N>>),
-}
-
-/// The data behind a [`BitmapBatch::Layer`].
+/// Merkleize builds the view with [`Self::gated`], so the batch-chain gate (see
+/// [`crate::qmdb::chain`]) has admitted the DB before any overlay is trimmed or read.
 #[derive(Debug)]
-pub(crate) struct BitmapBatchLayer<const N: usize> {
-    pub(crate) parent: BitmapBatch<N>,
-    /// Chunk-level overlay: materialized bytes for every chunk that differs from parent.
-    pub(crate) overlay: Arc<ChunkOverlay<N>>,
-    /// Cached terminal [`Shared`] so [`BitmapBatch::shared`] and
-    /// [`BitmapBatch::pruned_chunks`] answer in O(1) instead of walking the chain.
-    pub(crate) shared: Arc<Shared<N>>,
+pub(crate) struct BitmapView<'a, const N: usize> {
+    overlays: Overlays<N>,
+    committed: &'a bitmap::Prunable<N>,
 }
 
-impl<const N: usize> BitmapBatch<N> {
+impl<'a, const N: usize> BitmapView<'a, N> {
     const CHUNK_SIZE_BITS: u64 = bitmap::Prunable::<N>::CHUNK_SIZE_BITS;
 
-    /// Return the terminal [`Shared`] at the bottom of the chain.
-    fn shared(&self) -> &Arc<Shared<N>> {
-        match self {
-            Self::Base(s) => s,
-            Self::Layer(layer) => &layer.shared,
+    pub(crate) const fn over(overlays: Overlays<N>, committed: &'a bitmap::Prunable<N>) -> Self {
+        Self {
+            overlays,
+            committed,
         }
     }
 
-    /// Return [`Error::StaleBatch`] unless this chain terminates in `bitmap`.
-    ///
-    /// Each database instance owns one bitmap, so this binds a batch to the instance that created
-    /// it. Another instance with the same commitment cannot stand in for it, because the retained
-    /// chain reads the originating instance's bitmap.
-    fn ensure_based_on<F: Graftable>(&self, bitmap: &Arc<Shared<N>>) -> Result<(), Error<F>> {
-        if Arc::ptr_eq(self.shared(), bitmap) {
-            Ok(())
-        } else {
-            Err(Error::StaleBatch)
-        }
+    /// View `overlays` over `committed`, the bitmap of a DB the batch-chain gate admitted, then
+    /// [trim](Self::trim_committed) it. Without the gate, a same-size state off the chain would
+    /// keep overlays built on another state.
+    pub(crate) fn gated(
+        overlays: Overlays<N>,
+        committed: Compatible<'a, bitmap::Prunable<N>>,
+    ) -> Option<Self> {
+        Self::over(overlays, Compatible::into_ref(committed)).trim_committed()
     }
 
-    /// Return a chain equivalent to `self` with any `Layer` whose overlay is fully applied replaced
-    /// by a direct reference to the DB's bitmap. Since `apply_batch` applies contiguous prefixes,
-    /// applied `Layer`s are always at the bottom of the chain.
-    fn trim_committed(&self) -> Self {
-        let shared = self.shared();
-        let committed = bitmap::Readable::<N>::len(shared.as_ref());
-        let mut kept = Vec::new();
-        let mut current = self;
-        while let Self::Layer(layer) = current {
-            if layer.overlay.len <= committed {
-                break;
-            }
-            kept.push(Arc::clone(&layer.overlay));
-            current = &layer.parent;
+    /// Drop the overlays the DB's state already includes, those no longer than its bitmap. Returns
+    /// `None` when the oldest remaining overlay was not built on that state, because the DB is at
+    /// a state older than one an earlier merkleize trimmed against (for example after a bounded
+    /// reopen at an ancestor). Reads would then mix two states.
+    fn trim_committed(mut self) -> Option<Self> {
+        let committed = self.committed.len();
+        self.overlays.retain(|overlay| overlay.len > committed);
+        if self
+            .overlays
+            .first()
+            .is_some_and(|overlay| overlay.parent.len != committed)
+        {
+            return None;
         }
-        let mut result = Self::Base(Arc::clone(shared));
-        for overlay in kept.into_iter().rev() {
-            result = Self::Layer(Arc::new(BitmapBatchLayer {
-                parent: result,
-                overlay,
-                shared: Arc::clone(shared),
-            }));
-        }
-        result
+        Some(self)
     }
 }
 
-impl<const N: usize> bitmap::Readable<N> for BitmapBatch<N> {
+impl<const N: usize> bitmap::Readable<N> for BitmapView<'_, N> {
     fn complete_chunks(&self) -> usize {
         (self.len() / Self::CHUNK_SIZE_BITS) as usize
     }
 
     fn get_chunk(&self, idx: usize) -> [u8; N] {
-        // Walk the layer chain. Each layer's overlay either holds the chunk (return it) or
-        // doesn't (descend).
-        let mut current = self;
-        loop {
-            match current {
-                Self::Base(shared) => return shared.get_chunk(idx),
-                Self::Layer(layer) => {
-                    if let Some(&chunk) = layer.overlay.get(idx) {
-                        return chunk;
-                    }
-                    current = &layer.parent;
-                }
-            }
-        }
+        self.overlays
+            .iter()
+            .rev()
+            .find_map(|overlay| overlay.get(idx).copied())
+            .unwrap_or_else(|| *self.committed.get_chunk(idx))
     }
 
     fn last_chunk(&self) -> ([u8; N], u64) {
@@ -1083,32 +1084,31 @@ impl<const N: usize> bitmap::Readable<N> for BitmapBatch<N> {
     }
 
     fn pruned_chunks(&self) -> usize {
-        self.shared().pruned_chunks()
+        self.committed.pruned_chunks()
     }
 
     fn len(&self) -> u64 {
-        match self {
-            Self::Base(shared) => bitmap::Readable::<N>::len(shared.as_ref()),
-            Self::Layer(layer) => layer.overlay.len,
-        }
+        self.overlays
+            .last()
+            .map_or_else(|| self.committed.len(), |overlay| overlay.len)
     }
 }
 
-impl<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
-    MerkleizedBatch<F, D, U, N, S>
+impl<F: Graftable, H: Hasher, U: update::Update, const N: usize, S: Strategy>
+    MerkleizedBatch<F, H, U, N, S>
 {
     /// Return the canonical root.
-    pub const fn root(&self) -> D {
+    pub const fn root(&self) -> H::Digest {
         self.canonical_root
     }
 
     /// Return the QMDB ops-only root.
-    pub fn ops_root(&self) -> D {
+    pub fn ops_root(&self) -> H::Digest {
         self.inner.root()
     }
 
     /// Return the witness binding [`Self::ops_root`] to [`Self::root`].
-    pub const fn ops_root_witness(&self) -> &OpsRootWitness<F, D> {
+    pub const fn ops_root_witness(&self) -> &OpsRootWitness<F, H::Digest> {
         &self.ops_root_witness
     }
 
@@ -1122,17 +1122,15 @@ impl<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
     /// No chunk is below [`Self::pruned_chunks`]. Replaying a chain's chunks in order reproduces
     /// each batch's unpruned chunks.
     pub fn chunks(&self) -> Vec<(u64, [u8; N])> {
-        // A `Base` bitmap has no overlay, so its batch wrote no chunks. The sort gives equal
-        // results an equal order.
-        let mut chunks: Vec<(u64, [u8; N])> = match &self.bitmap {
-            BitmapBatch::Base(_) => Vec::new(),
-            BitmapBatch::Layer(layer) => layer
-                .overlay
+        // A merkleized batch's newest overlay is its own. A batch from `Db::to_batch` has no
+        // overlay, so it wrote no chunks. The sort gives equal results an equal order.
+        let mut chunks: Vec<(u64, [u8; N])> = self.bitmap.last().map_or_else(Vec::new, |overlay| {
+            overlay
                 .chunks
                 .iter()
                 .map(|(&index, &chunk)| (Widen::widen(index), chunk))
-                .collect(),
-        };
+                .collect()
+        });
         chunks.sort_unstable_by_key(|(index, _)| *index);
         chunks
     }
@@ -1141,9 +1139,9 @@ impl<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
     /// position.
     ///
     /// Replaying a chain's nodes in order reproduces each batch's grafted tree.
-    pub fn grafted_nodes(&self) -> Vec<(Position<F>, D)> {
+    pub fn grafted_nodes(&self) -> Vec<(Position<F>, H::Digest)> {
         // The sort gives equal results an equal order.
-        let mut nodes: Vec<(Position<F>, D)> = self
+        let mut nodes: Vec<(Position<F>, H::Digest)> = self
             .grafted
             .local_nodes()
             .map(|(pos, digest)| {
@@ -1161,7 +1159,7 @@ impl<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
     ///
     /// All commitments (`base`, `db`, `tip`, and `ancestors`) contain ops roots. In particular,
     /// `bounds().tip.root` equals [`Self::ops_root`], not [`Self::root`].
-    pub fn bounds(&self) -> &Bounds<F, D> {
+    pub fn bounds(&self) -> &Bounds<F, H::Digest> {
         self.inner.bounds()
     }
 
@@ -1187,8 +1185,8 @@ impl<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
     }
 }
 
-impl<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
-    MerkleizedBatch<F, D, U, N, S>
+impl<F: Graftable, H: Hasher, U: update::Update, const N: usize, S: Strategy>
+    MerkleizedBatch<F, H, U, N, S>
 where
     Operation<F, U>: Codec,
 {
@@ -1200,29 +1198,25 @@ where
     /// A child can be created from a stale parent. While the database is at none of the chain's
     /// states, the child's reads return [`Error::StaleRead`], and merkleizing it returns
     /// [`Error::StaleBatch`].
-    pub fn new_batch<H>(self: &Arc<Self>) -> UnmerkleizedBatch<F, H, U, N, S>
-    where
-        H: Hasher<Digest = D>,
-    {
+    pub fn new_batch(self: &Arc<Self>) -> UnmerkleizedBatch<F, H, U, N, S> {
         UnmerkleizedBatch {
-            inner: self.inner.new_batch::<H>(),
+            inner: self.inner.new_batch(),
             grafted_parent: Arc::clone(&self.grafted),
-            bitmap_parent: self.bitmap.trim_committed(),
+            bitmap_parent: self.bitmap.clone(),
         }
     }
 
     /// Return the operations-tree frontier at this batch's first operation, with the order, errors,
     /// and retention of [`any::batch::MerkleizedBatch::pinned_nodes`]. Replaying
     /// [`Self::operations`] onto it at the batch's inactivity floor recomputes [`Self::ops_root`].
-    pub fn ops_pinned_nodes<E, C, I, H>(
+    pub fn ops_pinned_nodes<E, C, I>(
         &self,
         db: &super::db::Db<F, E, C, I, H, U, N, S>,
-    ) -> Result<Vec<D>, Error<F>>
+    ) -> Result<Vec<H::Digest>, Error<F>>
     where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>>,
-        H: Hasher<Digest = D>,
     {
         self.inner.pinned_nodes(&db.any)
     }
@@ -1232,7 +1226,7 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get<E, C, I, H>(
+    pub async fn get<E, C, I>(
         &self,
         key: &U::Key,
         db: &super::db::Db<F, E, C, I, H, U, N, S>,
@@ -1241,7 +1235,6 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>> + 'static,
-        H: Hasher<Digest = D>,
     {
         self.inner.get(key, &db.any).await
     }
@@ -1253,7 +1246,7 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get_many<E, C, I, H>(
+    pub async fn get_many<E, C, I>(
         &self,
         keys: &[impl Borrow<U::Key> + Sync],
         db: &super::db::Db<F, E, C, I, H, U, N, S>,
@@ -1262,18 +1255,17 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>> + 'static,
-        H: Hasher<Digest = D>,
     {
         self.inner.get_many(keys, &db.any).await
     }
 }
 
-impl<F, K, V, D, const N: usize, S: Strategy> MerkleizedBatch<F, D, update::Ordered<K, V>, N, S>
+impl<F, K, V, H, const N: usize, S: Strategy> MerkleizedBatch<F, H, update::Ordered<K, V>, N, S>
 where
     F: Graftable,
     K: Key,
     V: ValueEncoding,
-    D: Digest,
+    H: Hasher,
     Operation<F, update::Ordered<K, V>>: Codec,
 {
     /// Returns the smallest active key strictly greater than `key` in this batch's view.
@@ -1284,7 +1276,7 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get_next_key<E, C, I, H>(
+    pub async fn get_next_key<E, C, I>(
         &self,
         key: &K,
         db: &super::db::Db<F, E, C, I, H, update::Ordered<K, V>, N, S>,
@@ -1293,7 +1285,6 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, update::Ordered<K, V>>>,
         I: crate::index::Ordered<Value = Location<F>>,
-        H: Hasher<Digest = D>,
     {
         self.inner.get_next_key(key, &db.any).await
     }
@@ -1306,7 +1297,7 @@ where
     /// # Errors
     ///
     /// Returns [`Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get_prev_key<E, C, I, H>(
+    pub async fn get_prev_key<E, C, I>(
         &self,
         key: &K,
         db: &super::db::Db<F, E, C, I, H, update::Ordered<K, V>, N, S>,
@@ -1315,7 +1306,6 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, update::Ordered<K, V>>>,
         I: crate::index::Ordered<Value = Location<F>>,
-        H: Hasher<Digest = D>,
     {
         self.inner.get_prev_key(key, &db.any).await
     }
@@ -1337,7 +1327,7 @@ where
         UnmerkleizedBatch {
             inner: self.any.new_batch(),
             grafted_parent: self.grafted_batch(),
-            bitmap_parent: BitmapBatch::Base(Arc::clone(&self.any.bitmap)),
+            bitmap_parent: Vec::new(),
         }
     }
 
@@ -1345,12 +1335,12 @@ where
     ///
     /// Once the DB moves to another state, reads through it return [`Error::StaleRead`] and
     /// applying it returns [`Error::StaleBatch`].
-    pub fn to_batch(&self) -> Arc<MerkleizedBatch<F, H::Digest, U, N, S>> {
+    pub fn to_batch(&self) -> Arc<MerkleizedBatch<F, H, U, N, S>> {
         let grafted = self.grafted_batch();
         Arc::new(MerkleizedBatch {
             inner: self.any.to_batch(),
             grafted,
-            bitmap: BitmapBatch::Base(Arc::clone(&self.any.bitmap)),
+            bitmap: Vec::new(),
             canonical_root: self.root,
             ops_root_witness: self.ops_root_witness.clone(),
             pruned_chunks: Widen::widen(self.any.bitmap.pruned_chunks()),
@@ -1358,20 +1348,20 @@ where
     }
 }
 
-impl<F: Graftable, D: Digest, U: update::Update, const N: usize, S: Strategy>
-    crate::qmdb::sync::MerkleizedBatch for MerkleizedBatch<F, D, U, N, S>
+impl<F: Graftable, H: Hasher, U: update::Update, const N: usize, S: Strategy>
+    crate::qmdb::sync::MerkleizedBatch for MerkleizedBatch<F, H, U, N, S>
 where
     Operation<F, U>: Codec,
 {
     type Family = F;
-    type Digest = D;
+    type Digest = H::Digest;
 
-    fn root(&self) -> D {
+    fn root(&self) -> H::Digest {
         self.root()
     }
 
     /// The root is the ops root, which the sync engine verifies against.
-    fn target(&self) -> crate::qmdb::sync::Target<F, D> {
+    fn target(&self) -> crate::qmdb::sync::Target<F, H::Digest> {
         crate::qmdb::sync::Target {
             root: self.ops_root(),
             range: commonware_utils::non_empty_range!(self.sync_boundary(), self.bounds().tip.size),
@@ -1387,18 +1377,28 @@ mod tests {
         mmb, mmr,
         qmdb::{
             ProofExt,
-            current::{tests::fixed_config, unordered::fixed},
+            any::batch::tests::ReleaseAtLimits,
+            current::{
+                tests::{fixed_config, fixed_config_full},
+                unordered::{fixed, proof::constant::KeyValueProof},
+            },
             floor::Hold,
+            value::FixedEncoding,
         },
         translator::OneCap,
         utils::detached::block_strategy,
     };
     use commonware_cryptography::{Sha256, sha256::Digest};
     use commonware_macros::test_traced;
-    use commonware_parallel::{Rayon, Sequential, mocks::Explorer, rayon::ThreadPoolBuilder};
-    use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
+    use commonware_parallel::{
+        Rayon, Sequential,
+        mocks::{Explorer, explore},
+        rayon::ThreadPoolBuilder,
+    };
+    use commonware_runtime::{Runner as _, Strategizer as _, Supervisor as _, deterministic};
     use commonware_utils::{NZUsize, bitmap::Prunable as BitMap};
     use std::{
+        cell::Cell,
         collections::BTreeMap,
         future::Future as _,
         task::Context as TaskContext,
@@ -1420,7 +1420,7 @@ mod tests {
         Operation<F, U>: Codec,
     {
         /// The location each staged read slot resolved to, or `None` for an unresolved slot.
-        pub(crate) fn resolved_locs(&self) -> Vec<Option<any::batch::StagedLoc<F>>> {
+        pub(crate) fn resolved_locs(&self) -> Vec<Option<crate::merkle::Location<F>>> {
             self.inner.resolved_locs()
         }
     }
@@ -1509,12 +1509,9 @@ mod tests {
 
     #[test]
     fn chunk_overlay_pushes() {
-        use crate::qmdb::value::FixedEncoding;
         use commonware_utils::sequence::FixedBytes;
 
         type K = FixedBytes<4>;
-        type V = FixedEncoding<u64>;
-        type U = crate::qmdb::any::operation::update::Unordered<K, V>;
 
         let key1 = FixedBytes::from([1, 0, 0, 0]);
         let key2 = FixedBytes::from([2, 0, 0, 0]);
@@ -1528,23 +1525,21 @@ mod tests {
             (
                 key1,
                 DiffEntry::Active {
-                    value: 100u64,
                     loc: Location::new(4), // offset 0 in batch
-                    base_old_loc: None,
+                    parent_loc: None,
                 },
             ),
             (
                 key2,
                 DiffEntry::Active {
-                    value: 200u64,
                     loc: Location::new(99), // not in batch [4,8), so superseded
-                    base_old_loc: None,
+                    parent_loc: None,
                 },
             ),
         ];
         diff.sort_by(|a, b| a.0.cmp(&b.0));
 
-        let overlay = build_chunk_overlay::<mmr::Family, U, _, N>(&base, 4, 4, &diff, &[]);
+        let overlay = build_chunk_overlay::<mmr::Family, K, _, N>(&base, 4, 4, &diff, &Sequential);
 
         // Chunk 0 should have: bits 0-3 from base (all set), bit 4 set (key1), bits 5-6 false
         // (inactive), bit 7 set (Commit at loc 7). Also bit 3 cleared (previous commit).
@@ -1558,11 +1553,9 @@ mod tests {
 
     #[test]
     fn chunk_overlay_clears() {
-        use crate::qmdb::value::FixedEncoding;
         use commonware_utils::sequence::FixedBytes;
 
         type K = FixedBytes<4>;
-        type U = crate::qmdb::any::operation::update::Unordered<K, FixedEncoding<u64>>;
 
         let key1 = FixedBytes::from([1, 0, 0, 0]);
         let key2 = FixedBytes::from([2, 0, 0, 0]);
@@ -1571,34 +1564,32 @@ mod tests {
         // Base bitmap with 64 bits, all set.
         let base = make_bitmap(&[true; 64]);
 
-        let mut diff: Vec<(K, DiffEntry<mmr::Family, u64>)> = vec![
+        let mut diff: Vec<(K, DiffEntry<mmr::Family>)> = vec![
             (
                 key1,
                 DiffEntry::Active {
-                    value: 100,
                     loc: Location::new(70),
-                    base_old_loc: Some(Location::new(5)),
+                    parent_loc: Some(Location::new(5)),
                 },
             ),
             (
                 key2,
                 DiffEntry::Deleted {
-                    base_old_loc: Some(Location::new(10)),
+                    parent_loc: Some(Location::new(10)),
                 },
             ),
             (
                 key3,
                 DiffEntry::Active {
-                    value: 300,
                     loc: Location::new(71),
-                    base_old_loc: None,
+                    parent_loc: None,
                 },
             ),
         ];
         diff.sort_by(|a, b| a.0.cmp(&b.0));
 
         // Segment of 8 ops starting at 64; previous commit at loc 63.
-        let overlay = build_chunk_overlay::<mmr::Family, U, _, N>(&base, 8, 64, &diff, &[]);
+        let overlay = build_chunk_overlay::<mmr::Family, K, _, N>(&base, 8, 64, &diff, &Sequential);
 
         // Verify bits 5 and 10 are cleared in chunk 0.
         let c0 = overlay.get(0).expect("chunk 0 should be dirty");
@@ -1615,11 +1606,9 @@ mod tests {
     /// partial chunk data, not zero it out.
     #[test]
     fn chunk_overlay_preserves_partial_parent_chunk() {
-        use crate::qmdb::value::FixedEncoding;
         use commonware_utils::sequence::FixedBytes;
 
         type K = FixedBytes<4>;
-        type U = crate::qmdb::any::operation::update::Unordered<K, FixedEncoding<u64>>;
 
         // Base: 20 bits set (partial chunk 0, CHUNK_SIZE_BITS=32).
         let base = make_bitmap(&[true; 20]);
@@ -1632,14 +1621,14 @@ mod tests {
         let mut diff = vec![(
             key1,
             DiffEntry::Active {
-                value: 42u64,
                 loc: Location::new(35),
-                base_old_loc: None,
+                parent_loc: None,
             },
         )];
         diff.sort_by(|a, b| a.0.cmp(&b.0));
 
-        let overlay = build_chunk_overlay::<mmr::Family, U, _, N>(&base, 20, 20, &diff, &[]);
+        let overlay =
+            build_chunk_overlay::<mmr::Family, K, _, N>(&base, 20, 20, &diff, &Sequential);
 
         // Chunk 0 should be materialized and preserve the parent's first 20 bits.
         let c0 = overlay.get(0).expect("chunk 0 should be in overlay");
@@ -1651,10 +1640,60 @@ mod tests {
         assert_eq!(c0[2], 0x07);
     }
 
+    #[test]
+    fn chunk_overlay_matches_across_batch_shapes() {
+        fn check<const BYTES: usize>() {
+            // The parent has a pruned prefix and a partial last chunk.
+            let bits = BitMap::<BYTES>::CHUNK_SIZE_BITS;
+            let start = 4 * bits + 17;
+            let mut base = BitMap::<BYTES>::new();
+            for loc in 0..start {
+                let active = (2 * bits..3 * bits).contains(&loc)
+                    && loc != 2 * bits + 1
+                    && loc != 2 * bits + 2;
+                base.push(active || loc == 4 * bits - 1 || loc == 4 * bits + 3 || loc == start - 1);
+            }
+            base.prune_to_bit(bits);
+
+            // The first two holes correspond to a recreation and a move to a later chunk.
+            let diff: Vec<_> = (0..bits)
+                .map(|key| {
+                    let parent_loc = match key {
+                        1 => None,
+                        2 => Some(Location::new(4 * bits - 1)),
+                        _ => Some(Location::new(2 * bits + key)),
+                    };
+                    let entry = if key % 5 == 0 {
+                        DiffEntry::<mmr::Family>::Deleted { parent_loc }
+                    } else {
+                        DiffEntry::Active {
+                            loc: Location::new(start + bits - key),
+                            parent_loc,
+                        }
+                    };
+                    (key, entry)
+                })
+                .collect();
+
+            // The serial and split runs must materialize the same set of chunks, byte for byte.
+            let len = bits as usize + 3;
+            let chunks =
+                explore(|strategy| build_chunk_overlay(&base, len, start, &diff, strategy).chunks);
+            assert!(!chunks.contains_key(&1));
+            assert_eq!(chunks[&2], [0; BYTES]);
+            assert_eq!(chunks[&3], [0; BYTES]);
+            assert_eq!(chunks[&4][0], 1 << 3);
+            assert_eq!(chunks[&4][2] & 1, 0);
+            assert_eq!(chunks[&5][2], 0b1001);
+        }
+        check::<32>();
+        check::<512>();
+    }
+
     /// Single-step oracle for [`Candidates::fill`]: return the next floor candidate in
     /// `[floor, tip)` over any [`bitmap::Readable`]. `fill_candidates_matches_oracle` checks
     /// that the production scan produces exactly this sequence over its constructed flat, layered,
-    /// and pruned chains.
+    /// and pruned views.
     fn next_candidate<B: bitmap::Readable<N2>, const N2: usize>(
         bitmap: &B,
         floor: Location,
@@ -1754,21 +1793,21 @@ mod tests {
 
     #[test]
     fn fill_candidates_matches_oracle() {
-        // Sequence parity plus split-resume for one (chain, tip): the scan matches
-        // single-stepping the oracle over the same chain, and any split point resumes
+        // Sequence parity plus split-resume for one (view, tip): the scan matches
+        // single-stepping the oracle over the same view, and any split point resumes
         // seamlessly via the returned continuation.
-        fn assert_matches(name: &str, mut chain: &BitmapBatch<N>, tip: u64) {
+        fn assert_matches(name: &str, mut view: &BitmapView<'_, N>, tip: u64) {
             for floor in 0..=tip {
                 let mut want = Vec::new();
                 let mut scan = Location::new(floor);
-                while let Some(c) = next_candidate(chain, scan, tip) {
+                while let Some(c) = next_candidate(view, scan, tip) {
                     want.push(c);
                     scan = c + 1;
                 }
                 for split in 0..=want.len() {
                     let mut got = Vec::new();
-                    let next = chain.fill(Location::new(floor), tip, split, &mut got);
-                    chain.fill(next, tip, want.len() + 1, &mut got);
+                    let next = view.fill(Location::new(floor), tip, split, &mut got);
+                    view.fill(next, tip, want.len() + 1, &mut got);
                     assert_eq!(got, want, "{name} floor={floor} split={split}");
                 }
             }
@@ -1777,44 +1816,32 @@ mod tests {
         let bits = [true, false, true, true, false, false, true, false];
         let base = make_bitmap(&bits);
 
-        // Flat base.
-        let flat = BitmapBatch::Base(Arc::new(Shared::new(make_bitmap(&bits))));
+        // Flat committed base.
+        let flat = Vec::new();
 
-        // One layer: clears base bits 3 and 6, appends 8..12 (only 9 set).
-        let shared = Arc::new(Shared::new(make_bitmap(&bits)));
+        // One layer: clears committed bits 3 and 6, appends 8..12 (only 9 set).
         let mut overlay = ChunkOverlay::new(&base, 12, 1);
         overlay.clear_bit(&base, 3);
         overlay.clear_bit(&base, 6);
         overlay.set_bit(&base, 9);
-        let one_layer = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-            parent: BitmapBatch::Base(Arc::clone(&shared)),
-            overlay: Arc::new(overlay),
-            shared,
-        }));
+        let one_layer = vec![Arc::new(overlay)];
 
         // Two layers, mirroring `fill_candidates_filters_ancestor_clears`.
-        let shared = Arc::new(Shared::new(make_bitmap(&bits)));
         let mut overlay1 = ChunkOverlay::new(&base, 12, 2);
         overlay1.clear_bit(&base, 3);
         overlay1.set_bit(&base, 9);
-        let chain1 = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-            parent: BitmapBatch::Base(Arc::clone(&shared)),
-            overlay: Arc::new(overlay1),
-            shared: Arc::clone(&shared),
-        }));
-        let mut overlay2 = ChunkOverlay::new(&chain1, 14, 2);
-        overlay2.clear_bit(&chain1, 6);
-        overlay2.clear_bit(&chain1, 9);
-        overlay2.set_bit(&chain1, 13);
-        let two_layer = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-            parent: chain1,
-            overlay: Arc::new(overlay2),
-            shared,
-        }));
+        let lower = vec![Arc::new(overlay1)];
+        let lower_view = BitmapView::over(lower.clone(), &base);
+        let mut overlay2 = ChunkOverlay::new(&lower_view, 14, 2);
+        overlay2.clear_bit(&lower_view, 6);
+        overlay2.clear_bit(&lower_view, 9);
+        overlay2.set_bit(&lower_view, 13);
+        let mut two_layer = lower;
+        two_layer.push(Arc::new(overlay2));
 
         // Pruned base: 40 bits with chunk 0 pruned (33 and 38 set beyond the pruned
         // boundary), plus a layer clearing 38 and appending 40..46 (41 and 44 set).
-        let make_pruned = || {
+        let pruned_base = {
             let mut bits = [false; 40];
             bits[33] = true;
             bits[38] = true;
@@ -1822,27 +1849,22 @@ mod tests {
             bm.prune_to_bit(32);
             bm
         };
-        let pruned_base = make_pruned();
-        let shared = Arc::new(Shared::new(make_pruned()));
         let mut overlay = ChunkOverlay::new(&pruned_base, 46, 1);
         overlay.clear_bit(&pruned_base, 38);
         overlay.set_bit(&pruned_base, 41);
         overlay.set_bit(&pruned_base, 44);
-        let pruned = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-            parent: BitmapBatch::Base(Arc::clone(&shared)),
-            overlay: Arc::new(overlay),
-            shared,
-        }));
+        let pruned = vec![Arc::new(overlay)];
 
-        for (name, chain, committed) in [
-            ("flat", flat, 8),
-            ("one-layer", one_layer, 8),
-            ("two-layer", two_layer, 8),
-            ("pruned-base", pruned, 40),
+        for (name, overlays, committed_bitmap, committed) in [
+            ("flat", flat, &base, 8),
+            ("one-layer", one_layer, &base, 8),
+            ("two-layer", two_layer, &base, 8),
+            ("pruned-base", pruned, &pruned_base, 40),
         ] {
-            let len = bitmap::Readable::<N>::len(&chain);
+            let view = BitmapView::over(overlays, committed_bitmap);
+            let len = bitmap::Readable::<N>::len(&view);
             for tip in [committed, len, len + 3] {
-                assert_matches(name, &chain, tip);
+                assert_matches(name, &view, tip);
             }
 
             // Prefetch-then-scan handoff: the prefetch is clamped to `committed` and the
@@ -1851,13 +1873,13 @@ mod tests {
             // `[len, tip)`.
             let tip = len + 3;
             let cap = tip as usize;
-            let pruned_bits = bitmap::Readable::<N>::pruned_bits(&chain);
+            let pruned_bits = bitmap::Readable::<N>::pruned_bits(&view);
             for floor in pruned_bits..=committed {
                 let mut got = Vec::new();
-                let next = (&chain).fill(Location::new(floor), committed, cap, &mut got);
-                (&chain).fill(next, tip, cap, &mut got);
+                let next = (&view).fill(Location::new(floor), committed, cap, &mut got);
+                (&view).fill(next, tip, cap, &mut got);
                 let want: Vec<Location> = (floor..tip)
-                    .filter(|&loc| loc >= len || bitmap::Readable::<N>::get_bit(&chain, loc))
+                    .filter(|&loc| loc >= len || bitmap::Readable::<N>::get_bit(&view, loc))
                     .map(Location::new)
                     .collect();
                 assert_eq!(got, want, "{name} floor={floor}");
@@ -1869,42 +1891,36 @@ mod tests {
     fn fill_candidates_filters_ancestor_clears() {
         let bits = [true, false, true, true, false, false, true, false];
         let base = make_bitmap(&bits);
-        let shared = Arc::new(Shared::new(make_bitmap(&bits)));
 
-        // Layer 1 clears base bit 3 and appends bits 8..12 (only 9 set).
+        // Layer 1 clears committed bit 3 and appends bits 8..12 (only 9 set).
         let mut overlay1 = ChunkOverlay::new(&base, 12, 2);
         overlay1.clear_bit(&base, 3);
         overlay1.set_bit(&base, 9);
-        let chain1 = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-            parent: BitmapBatch::Base(Arc::clone(&shared)),
-            overlay: Arc::new(overlay1),
-            shared: Arc::clone(&shared),
-        }));
+        let one = vec![Arc::new(overlay1)];
+        let one_view = BitmapView::over(one.clone(), &base);
 
         // Layer 2 (materialized against the layer-1 view, as `build_chunk_overlay` does)
         // clears bits 6 and 9, and appends bits 12..14 (only 13 set).
-        let mut overlay2 = ChunkOverlay::new(&chain1, 14, 2);
-        overlay2.clear_bit(&chain1, 6);
-        overlay2.clear_bit(&chain1, 9);
-        overlay2.set_bit(&chain1, 13);
-        let chain2 = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-            parent: chain1.clone(),
-            overlay: Arc::new(overlay2),
-            shared,
-        }));
+        let mut overlay2 = ChunkOverlay::new(&one_view, 14, 2);
+        overlay2.clear_bit(&one_view, 6);
+        overlay2.clear_bit(&one_view, 9);
+        overlay2.set_bit(&one_view, 13);
+        let mut two = one;
+        two.push(Arc::new(overlay2));
+        let two_view = BitmapView::over(two, &base);
 
-        // Bits cleared by any layer are skipped (no wasted log reads), set bits (base or appended,
-        // from whichever layer materialized the chunk last) are emitted ascending, and locations at
-        // or beyond the layered length up to `tip` are emitted sequentially.
-        let scan = |mut chain: &BitmapBatch<N>, tip: u64| {
+        // Bits cleared by any layer are skipped (no wasted log reads), set bits (committed or
+        // appended, from whichever layer materialized the chunk last) are emitted ascending, and
+        // locations at or beyond the layered length up to `tip` are emitted sequentially.
+        let scan = |mut view: &BitmapView<'_, N>, tip: u64| {
             let mut got = Vec::new();
-            chain.fill(Location::new(0), tip, 16, &mut got);
+            view.fill(Location::new(0), tip, 16, &mut got);
             got
         };
         let want = |locs: &[u64]| locs.iter().copied().map(Location::new).collect::<Vec<_>>();
-        assert_eq!(scan(&chain1, 12), want(&[0, 2, 6, 9]));
-        assert_eq!(scan(&chain2, 14), want(&[0, 2, 13]));
-        assert_eq!(scan(&chain2, 16), want(&[0, 2, 13, 14, 15]));
+        assert_eq!(scan(&one_view, 12), want(&[0, 2, 6, 9]));
+        assert_eq!(scan(&two_view, 14), want(&[0, 2, 13]));
+        assert_eq!(scan(&two_view, 16), want(&[0, 2, 13, 14, 15]));
     }
 
     #[test]
@@ -1915,157 +1931,118 @@ mod tests {
             bits[i] = true;
         }
         let base = make_bitmap(&bits);
-        let shared = Arc::new(Shared::new(make_bitmap(&bits)));
 
-        // Layer touches only chunk 1: clears base bit 35 and appends bits 40..44 (only 41 set).
-        // Chunk 0 stays unmaterialized, so the scan must fall through to the base there.
+        // Layer touches only chunk 1: clears committed bit 35 and appends bits 40..44
+        // (only 41 set). Chunk 0 stays unmaterialized, so the scan must fall through to
+        // the committed base there.
         let mut overlay = ChunkOverlay::new(&base, 44, 1);
         overlay.clear_bit(&base, 35);
         overlay.set_bit(&base, 41);
-        let chain = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-            parent: BitmapBatch::Base(Arc::clone(&shared)),
-            overlay: Arc::new(overlay),
-            shared,
-        }));
+        let view = BitmapView::over(vec![Arc::new(overlay)], &base);
 
         // Chunk 0 bits come from the base, chunk 1 bits from the overlay (35 filtered,
         // the appended 41 emitted).
         let mut got = Vec::new();
-        (&chain).fill(Location::new(0), 44, 16, &mut got);
+        (&view).fill(Location::new(0), 44, 16, &mut got);
         let want: Vec<Location> = [1, 30, 33, 38, 41].into_iter().map(Location::new).collect();
         assert_eq!(got, want);
     }
 
-    //
-    // `trim_committed` is called from `MerkleizedBatch::new_batch` to strip any `Layer`s whose
-    // overlays have already been absorbed into the DB's shared bitmap by a prior apply. The
-    // implementation is a single loop that collects unapplied overlays top-down and rebuilds a
-    // fresh chain rooted at `Base`. These tests cover distinct input shapes directly, without going
-    // through the full Db/batch machinery, so the function's structural output can be asserted.
+    // `trim_committed` runs at merkleize to drop the overlays a prior apply has already applied to
+    // the DB's bitmap. These tests cover distinct input shapes directly, without going through the
+    // full Db/batch machinery, so the structural output can be asserted.
 
-    /// Build a chain `Base(shared) -> Layer(len=L1) -> Layer(len=L2) -> ...` from a list of
-    /// overlay lengths (bottom to top). Each constructed `Layer` caches `shared` per the
-    /// struct's invariant.
-    fn make_chain(shared: &Arc<Shared<N>>, overlay_lens: &[u64]) -> BitmapBatch<N> {
-        let mut chain = BitmapBatch::Base(Arc::clone(shared));
+    /// Build a view over the DB bitmap `committed` with one overlay per length in `overlay_lens`
+    /// (oldest first), each materialized against the view below it.
+    fn make_view<'a>(committed: &'a Bm, overlay_lens: &[u64]) -> BitmapView<'a, N> {
+        let mut view = BitmapView::over(Vec::new(), committed);
         for &len in overlay_lens {
-            let overlay = Arc::new(ChunkOverlay::new(&chain, len, 0));
-            chain = BitmapBatch::Layer(Arc::new(BitmapBatchLayer {
-                parent: chain,
-                overlay,
-                shared: Arc::clone(shared),
-            }));
+            let overlay = ChunkOverlay::new(&view, len, 0);
+            view.overlays.push(Arc::new(overlay));
         }
-        chain
+        view
     }
 
-    /// Walk a chain and return its overlay lengths in bottom-to-top order. Used to assert the
-    /// structural output of `trim_committed` without touching private fields. Panics if the
-    /// chain isn't terminated by a single `Base` at the bottom.
-    fn chain_overlays(batch: &BitmapBatch<N>) -> Vec<u64> {
-        let mut lens = Vec::new();
-        let mut current = batch;
-        while let BitmapBatch::Layer(layer) = current {
-            lens.push(layer.overlay.len);
-            current = &layer.parent;
-        }
-        assert!(matches!(current, BitmapBatch::Base(_)));
-        lens.reverse();
-        lens
+    /// Overlay lengths of a view, oldest first.
+    fn overlay_lens(view: &BitmapView<'_, N>) -> Vec<u64> {
+        view.overlays.iter().map(|overlay| overlay.len).collect()
     }
 
-    /// Input is already a bare `Base` with no speculative layers on top. The loop body never runs,
-    /// `kept` stays empty, and the result is a freshly constructed `Base` pointing at the same
-    /// `Shared`. Real-world trigger: `MerkleizedBatch::new_batch` on a batch whose chain was
-    /// previously trimmed flat (e.g., immediately after an apply collapsed everything).
+    /// No overlays: nothing to drop. Real-world trigger: merkleizing a batch from `Db::new_batch`.
     #[test]
-    fn trim_committed_already_base() {
-        let shared = Arc::new(Shared::<N>::new(make_bitmap(&[true; 64])));
-        let base = BitmapBatch::Base(Arc::clone(&shared));
-        let result = base.trim_committed();
-        // Still `Base`, pointing at the same shared terminal.
-        match result {
-            BitmapBatch::Base(s) => assert!(Arc::ptr_eq(&s, &shared)),
-            BitmapBatch::Layer(_) => panic!("expected Base"),
-        }
+    fn trim_committed_no_overlays() {
+        let committed = make_bitmap(&[true; 64]);
+        let result = make_view(&committed, &[]).trim_committed().unwrap();
+        assert!(result.overlays.is_empty());
     }
 
-    /// Every layer has been absorbed by prior applies. The loop breaks on the first iteration
-    /// and `kept` stays empty, so the result is a bare `Base`. This is the steady-state
-    /// "extend a just-applied batch" flow: after `apply_batch(A)`, `A`'s own layer has
-    /// `overlay.len == committed` and the next `new_batch` call should start from a clean
-    /// terminal.
+    /// Every overlay has been applied by prior applies, so all are dropped. This is the
+    /// steady-state "extend a just-applied batch" flow. After `apply_batch(A)`, `A`'s own overlay
+    /// has `len == committed.len()`, and the child's merkleize should start from the DB's bitmap
+    /// alone.
     #[test]
     fn trim_committed_all_committed() {
-        // `shared.len() == 64` and the single layer's `overlay.len == 32 (<= 64)`, so it is
-        // applied.
-        let shared = Arc::new(Shared::<N>::new(make_bitmap(&[true; 64])));
-        let chain = make_chain(&shared, &[32]);
-        let result = chain.trim_committed();
-        // Collapsed to a bare Base, pointing at the original shared.
-        match result {
-            BitmapBatch::Base(s) => assert!(Arc::ptr_eq(&s, &shared)),
-            BitmapBatch::Layer(_) => panic!("expected Base after full trim"),
-        }
+        // `committed.len() == 64` and the single overlay's `len == 64`, so it is applied.
+        let committed = make_bitmap(&[true; 64]);
+        let result = make_view(&committed, &[64]).trim_committed().unwrap();
+        assert!(result.overlays.is_empty());
     }
 
-    /// Every layer is still speculative. The loop walks all the way to `Base` without
-    /// breaking, and `kept` holds every overlay. The rebuilt chain is structurally equivalent
-    /// to the input (same overlay lens, same shared terminal). Real-world trigger: speculating
-    /// multiple batches deep (A, then B off A, then C off B) without `apply_batch` in between.
+    /// Every overlay is still speculative, so all are kept in order. Real-world trigger:
+    /// speculating multiple batches deep (A, then B off A, then C off B) without `apply_batch`
+    /// in between.
     #[test]
     fn trim_committed_none_committed() {
-        // `shared.len() == 32` and both overlays have `len > 32`, so neither is applied.
-        let shared = Arc::new(Shared::<N>::new(make_bitmap(&[true; 32])));
-        let chain = make_chain(&shared, &[64, 96]);
-        let result = chain.trim_committed();
-        // Structure must be preserved in bottom-to-top order.
-        assert_eq!(chain_overlays(&result), vec![64, 96]);
+        // `committed.len() == 32` and both overlays have `len > 32`, so neither is applied.
+        let committed = make_bitmap(&[true; 32]);
+        let result = make_view(&committed, &[64, 96]).trim_committed().unwrap();
+        assert_eq!(overlay_lens(&result), vec![64, 96]);
     }
 
-    /// Exactly one layer is unapplied (the newest) on top of an applied prefix. This is the
-    /// dominant pattern in chained growth. The loop collects the one unapplied overlay, and the
-    /// rebuild produces `Layer(Base, overlay_B)`. Also verifies the rebuilt layer carries the
-    /// cached `shared` reference correctly. Real-world trigger: apply parent A, keep B (built on
-    /// A) held, then call `B.new_batch()` to build C.
+    /// Exactly one overlay is unapplied (the newest) on top of an applied one. This is the
+    /// dominant pattern in chained growth. Real-world trigger: apply parent A, keep B (built on A)
+    /// held, then merkleize C built on B.
     #[test]
     fn trim_committed_exactly_one_uncommitted() {
-        // `shared.len() == 64`, so the first layer (`overlay.len == 64`) is applied and the second
+        // `committed.len() == 64`, so the first overlay (`len == 64`) is applied and the second
         // (`96`) is not.
-        let shared = Arc::new(Shared::<N>::new(make_bitmap(&[true; 64])));
-        let chain = make_chain(&shared, &[64, 96]);
-        let result = chain.trim_committed();
-
-        // The applied layer is gone, and only the unapplied overlay remains.
-        assert_eq!(chain_overlays(&result), vec![96]);
-
-        // And the rebuilt layer's `shared` field still points at the original terminal.
-        assert!(Arc::ptr_eq(result.shared(), &shared));
+        let committed = make_bitmap(&[true; 64]);
+        let result = make_view(&committed, &[64, 96]).trim_committed().unwrap();
+        assert_eq!(overlay_lens(&result), vec![96]);
     }
 
-    /// Two or more unapplied layers on top of an applied prefix. This exercises the loop's
-    /// iterated `kept.push` and the rebuild's iterated `Arc::new(BitmapBatchLayer)`, including
-    /// the cached `shared` wire-through on every reconstructed layer. Real-world trigger:
-    /// build A, then B off A, then C off B, apply only A, and call `C.new_batch()`.
+    /// Two or more unapplied overlays on top of an applied one. Real-world trigger: build A, then
+    /// B on A, then C on B, apply only A, and merkleize a child of C.
     #[test]
     fn trim_committed_multiple_uncommitted() {
-        // `shared.len() == 64`, so the first layer (64) is applied and the next two (96, 128)
+        // `committed.len() == 64`, so the first overlay (64) is applied and the next two (96, 128)
         // are not.
-        let shared = Arc::new(Shared::<N>::new(make_bitmap(&[true; 64])));
-        let chain = make_chain(&shared, &[64, 96, 128]);
-        let result = chain.trim_committed();
-
-        // The applied layer is gone, and the unapplied pair stays in order.
-        assert_eq!(chain_overlays(&result), vec![96, 128]);
-
-        // Every reconstructed layer must still cache the original shared terminal.
-        assert!(Arc::ptr_eq(result.shared(), &shared));
+        let committed = make_bitmap(&[true; 64]);
+        let result = make_view(&committed, &[64, 96, 128])
+            .trim_committed()
+            .unwrap();
+        assert_eq!(overlay_lens(&result), vec![96, 128]);
     }
 
-    type TestDb<F, const N: usize> =
-        fixed::Db<F, deterministic::Context, Digest, Digest, Sha256, OneCap, N, Sequential>;
+    /// The oldest kept overlay must have been built on the DB's bitmap. Viewing overlays built on
+    /// a 64-bit bitmap over a 32-bit one is what a bounded reopen at an ancestor state looks like,
+    /// and must be refused.
+    #[test]
+    fn trim_committed_rejects_earlier_committed_prefix() {
+        let committed = make_bitmap(&[true; 64]);
+        let overlays = make_view(&committed, &[96]).overlays;
+        let recovered = make_bitmap(&[true; 32]);
+        assert!(
+            BitmapView::over(overlays, &recovered)
+                .trim_committed()
+                .is_none()
+        );
+    }
 
-    type TestUpdate = update::Unordered<Digest, crate::qmdb::value::FixedEncoding<Digest>>;
+    type TestDb<F, const N: usize, S = Sequential> =
+        fixed::Db<F, deterministic::Context, Digest, Digest, Sha256, OneCap, N, S>;
+
+    type TestUpdate = update::Unordered<Digest, FixedEncoding<Digest>>;
 
     /// What a batch wrote: its pruned boundary, chunks, and grafted nodes.
     #[derive(Debug, PartialEq)]
@@ -2076,7 +2053,7 @@ mod tests {
     }
 
     impl<F: Graftable, const N: usize> Writes<F, N> {
-        fn of(batch: &MerkleizedBatch<F, Digest, TestUpdate, N, Sequential>) -> Self {
+        fn of(batch: &MerkleizedBatch<F, Sha256, TestUpdate, N, impl Strategy>) -> Self {
             let writes = Self {
                 pruned_chunks: batch.pruned_chunks(),
                 chunks: batch.chunks(),
@@ -2150,7 +2127,7 @@ mod tests {
     /// Check that a batch's witness binds its operations root to its canonical root, and that an
     /// ops-level proof of its operations and pinned nodes verifies under that operations root.
     fn check_frontier<F: Graftable, const N: usize>(
-        batch: &MerkleizedBatch<F, Digest, TestUpdate, N, Sequential>,
+        batch: &MerkleizedBatch<F, Sha256, TestUpdate, N, Sequential>,
         db: &TestDb<F, N>,
     ) {
         assert!(
@@ -2200,7 +2177,7 @@ mod tests {
             .merkleize_with(&db, &mut Hold)
             .await
             .unwrap();
-        let child = write_keys(parent.new_batch::<Sha256>(), 0..count, 1)
+        let child = write_keys(parent.new_batch(), 0..count, 1)
             .merkleize_with(&db, &mut Hold)
             .await
             .unwrap();
@@ -2218,7 +2195,7 @@ mod tests {
         // Writes cover only their own batch: an empty child of the written parent writes the one
         // chunk its commit lands in.
         let empty = parent
-            .new_batch::<Sha256>()
+            .new_batch()
             .merkleize_with(&db, &mut Hold)
             .await
             .unwrap();
@@ -2305,7 +2282,7 @@ mod tests {
 
             // An empty batch adds one commit, so it reaches `graftable_at` and grafts chunk 0.
             let transition = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .merkleize_with(&db, &mut Hold)
                 .await
                 .unwrap();
@@ -2323,6 +2300,74 @@ mod tests {
             mirror.apply(&writes);
             mirror.check(&db);
             db.destroy().await.unwrap();
+        });
+    }
+
+    /// Rewrite chunk 0 as chunk 1 becomes graftable without a bitmap write.
+    async fn mixed_graft(
+        ctx: deterministic::Context,
+        strategy: impl Strategy,
+    ) -> (
+        Writes<mmb::Family, 32>,
+        Digest,
+        KeyValueProof<mmb::Family, Digest, 32>,
+    ) {
+        let config = fixed_config_full("mixed", strategy, NZUsize!(2));
+        let db = TestDb::<mmb::Family, 32, _>::init(ctx, config, None)
+            .await
+            .unwrap();
+
+        // Stop one operation before the second chunk's root is born.
+        let height = grafting::height::<32>();
+        let chunk = 1 << height;
+        let root_at = |start| mmb::Family::subtree_root_position(mmb::Location::new(start), height);
+        let birth = mmb::Family::peak_birth_size(root_at(chunk), height);
+        let mut keys: Vec<_> = (0..birth - 3)
+            .map(|i| Sha256::hash(&[&i.to_be_bytes()]))
+            .collect();
+        keys.sort_unstable();
+        let value = Digest::from([1; 32]);
+        let seed = keys
+            .iter()
+            .fold(db.new_batch(), |batch, &key| batch.write(key, Some(value)));
+        let seed = seed.merkleize_with(&db, &mut Hold).await.unwrap();
+        assert_eq!(*seed.bounds().tip.size, birth - 1);
+        assert!(seed.ops_root_witness().pending_chunk_digest.is_some());
+        let db = db.apply_batch(seed).await.unwrap();
+
+        // Only chunk 0 and the partial tail change bits. Both complete chunks need leaves.
+        let batch = keys[..8].iter().fold(db.new_batch(), |batch, &key| {
+            batch.write(key, Some(Digest::from([2; 32])))
+        });
+        let batch = batch.merkleize_with(&db, &mut Hold).await.unwrap();
+        let writes = Writes::of(&batch);
+        assert_eq!(
+            writes.chunks.iter().map(|c| c.0).collect::<Vec<_>>(),
+            [0, 2]
+        );
+        for pos in [root_at(0), root_at(chunk)] {
+            assert!(writes.nodes.iter().any(|node| node.0 == pos));
+        }
+
+        // Prove an unchanged key from the newly grafted chunk against the applied root.
+        let root = batch.root();
+        let db = db.apply_batch(batch).await.unwrap();
+        assert_eq!(db.root(), root);
+        let key = keys[chunk as usize];
+        let (proof, found) = db.key_value_proof(&key).await.unwrap();
+        assert_eq!(found, value);
+        assert!(proof.verify::<Sha256, FixedEncoding<Digest>, _>(key, value, &root));
+        db.destroy().await.unwrap();
+        (writes, root, proof)
+    }
+
+    #[test_traced]
+    fn test_split_mmb_graft_matches_sequential() {
+        deterministic::Runner::default().start(|ctx| async move {
+            let serial = mixed_graft(ctx.child("serial"), Sequential).await;
+            let strategy = Explorer::parallel(&ctx.strategy(NZUsize!(2)));
+            let split = mixed_graft(ctx.child("split"), strategy).await;
+            assert_eq!(split, serial);
         });
     }
 
@@ -2352,7 +2397,7 @@ mod tests {
             // Save the writes of an unapplied parent and a child that rewrites the first 16 keys,
             // and seed a mirror, before anything is pruned.
             let parent = db.new_batch().merkleize(&db).await.unwrap();
-            let child = write_keys(parent.new_batch::<Sha256>(), 0..16, 4)
+            let child = write_keys(parent.new_batch(), 0..16, 4)
                 .merkleize_with(&db, &mut Hold)
                 .await
                 .unwrap();
@@ -2373,7 +2418,7 @@ mod tests {
             let base = db.to_batch();
             let saved_base = Writes::of(&base);
             assert!(saved_base.chunks.is_empty() && saved_base.nodes.is_empty());
-            let held = write_keys(parent.new_batch::<Sha256>(), 0..16, 4);
+            let held = write_keys(parent.new_batch(), 0..16, 4);
             let boundary = db.sync_boundary();
             db = db.prune(boundary).await.unwrap();
             assert!(db.bitmap().pruned_chunks() > 0);
@@ -2407,5 +2452,117 @@ mod tests {
             db.destroy().await.unwrap();
             assert_eq!(Writes::of(&child), saved);
         });
+    }
+
+    /// Merkleize a grandchild that writes `keys` while the last handle to its unapplied
+    /// grandparent is dropped. Its canonical root must be the one computed with the grandparent
+    /// alive, and the one a rebuild from storage computes after the chain is applied. `grafts` is
+    /// whether the grandchild writes grafted nodes of its own. `direct` applies the grandchild
+    /// without first applying its parent.
+    async fn dropped_grandparent<F: Graftable>(
+        ctx: deterministic::Context,
+        keys: Range<u64>,
+        grafts: bool,
+        direct: bool,
+    ) {
+        // Commit three grafted chunks (two grafted peaks) on both MMR and MMB, so the grandparent
+        // can overwrite a grafted peak the grandchild leaves untouched.
+        let partition = "dropped-grafted-ancestor";
+        let mut db = TestDb::<F, 32>::init(
+            ctx.child("storage"),
+            fixed_config::<OneCap>(partition),
+            None,
+        )
+        .await
+        .unwrap();
+        let seed = write_keys(db.new_batch(), 0..900, 0)
+            .merkleize_with(&db, &mut Hold)
+            .await
+            .unwrap();
+        db = db.apply_batch(seed).await.unwrap();
+        db = db.commit().await.unwrap();
+        assert_eq!(db.grafted_tree.peaks().count(), 2);
+
+        // The grandparent overwrites grafted nodes, and the parent adds one key.
+        let grandparent = write_keys(db.new_batch(), 0..8, 1)
+            .merkleize_with(&db, &mut Hold)
+            .await
+            .unwrap();
+        let grandparent_nodes = grandparent.grafted_nodes();
+        assert!(!grandparent_nodes.is_empty());
+        let parent = write_keys(grandparent.new_batch(), 1000..1001, 2)
+            .merkleize_with(&db, &mut Hold)
+            .await
+            .unwrap();
+        assert!(parent.grafted_nodes().is_empty());
+        let expected = write_keys(parent.new_batch(), keys.clone(), 3)
+            .merkleize_with(&db, &mut Hold)
+            .await
+            .unwrap()
+            .root();
+
+        // Drop the last grandparent handle while the child is merkleized.
+        let dropped = Arc::downgrade(&grandparent);
+        let mut policy = ReleaseAtLimits(Cell::new(vec![grandparent]));
+        let child = write_keys(parent.new_batch(), keys, 3)
+            .merkleize_with(&db, &mut policy)
+            .await
+            .unwrap();
+        assert!(dropped.upgrade().is_none());
+        let child_nodes = child.grafted_nodes();
+        assert_eq!(!child_nodes.is_empty(), grafts);
+
+        // The grandparent must overwrite a peak of the child's root that the child does not
+        // rewrite, or the child recomputes it instead of reading it from the grandparent's record.
+        let size = Position::try_from(child.bounds().tip.size).unwrap();
+        let peaks: Vec<_> = F::peaks(size).map(|(pos, _)| pos).collect();
+        assert!(
+            grandparent_nodes
+                .iter()
+                .any(|(pos, _)| peaks.contains(pos) && child_nodes.iter().all(|(p, _)| p != pos))
+        );
+        assert_eq!(child.root(), expected);
+        check_frontier(&child, &db);
+
+        // The root the database reports after applying the chain survives a reopen.
+        if direct {
+            drop(parent);
+        } else {
+            db = db.apply_batch(parent).await.unwrap();
+        }
+        db = db.apply_batch(child).await.unwrap();
+        assert_eq!(db.root(), expected);
+        db = db.commit().await.unwrap();
+        db = db.sync().await.unwrap();
+        drop(db);
+        let db =
+            TestDb::<F, 32>::init(ctx.child("reopen"), fixed_config::<OneCap>(partition), None)
+                .await
+                .unwrap();
+        assert_eq!(db.root(), expected);
+        db.destroy().await.unwrap();
+    }
+
+    /// A batch must keep the grafted nodes of an unapplied ancestor that is dropped while the
+    /// batch is merkleized, whether or not the batch hashes grafted leaves of its own.
+    fn merkleize_keeps_grafted_nodes_of_ancestor_dropped_meanwhile<F: Graftable>() {
+        // Adding a key touches no grafted chunk. Rewriting a committed key does.
+        for (keys, grafts) in [(1001..1002, false), (500..501, true)] {
+            for direct in [false, true] {
+                let keys = keys.clone();
+                deterministic::Runner::default()
+                    .start(|ctx| dropped_grandparent::<F>(ctx, keys, grafts, direct));
+            }
+        }
+    }
+
+    #[test_traced]
+    fn test_merkleize_keeps_grafted_nodes_of_ancestor_dropped_meanwhile_mmr() {
+        merkleize_keeps_grafted_nodes_of_ancestor_dropped_meanwhile::<mmr::Family>();
+    }
+
+    #[test_traced]
+    fn test_merkleize_keeps_grafted_nodes_of_ancestor_dropped_meanwhile_mmb() {
+        merkleize_keeps_grafted_nodes_of_ancestor_dropped_meanwhile::<mmb::Family>();
     }
 }

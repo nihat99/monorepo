@@ -22,11 +22,11 @@
 //! # Crash Recovery
 //!
 //! Values are appended to the glob before their index entries, so an unclean shutdown can leave
-//! an index entry without durable value bytes, value bytes without an index entry, or a value
-//! section without an index section. The index is the authority. Recovery durably shortens it
+//! an index entry without durable value bytes or value bytes without an index entry. Either
+//! section can be created first. The index is the authority. Recovery durably shortens it
 //! before releasing the value bytes it no longer references, so later appends cannot expose a
-//! dropped entry or its stale bytes. Each index section ends up paired with a value section that
-//! stops at its last retained entry, and value sections without an index section are removed.
+//! dropped entry or its stale bytes. An empty index needs no value section. Recovery trims
+//! values after the last retained entry and removes value sections without an index.
 //!
 //! The owner selects one of two recovery contracts at initialization.
 //!
@@ -44,27 +44,38 @@
 //!
 //! ## Marker-tracked recovery
 //!
-//! [Oversized::init_with_markers] persists a per-section committed item count. Entries below the
-//! marker are adopted once their index/value boundary is proven, entries above it are
-//! value-verified in order, and the first invalid value truncates the section's remainder. Markers
-//! trail proven syncs, publishing once a section is durable and idle (or on an empty flush).
+//! [Oversized::init_with_markers] persists a committed item count per section. Recovery proves
+//! the index and value boundary at that count, then checks each remaining value in order. The
+//! first invalid value truncates the rest of the section.
+//!
+//! Markers trail completed syncs. They normally advance once a section is durable and idle.
+//! An archive can defer a partly pruned section's marker until a sync with no new writes.
 
 use super::{
-    fixed::{Config as FixedConfig, Journal as FixedJournal, Recovery as FixedRecovery},
-    glob::{Config as GlobConfig, Glob, Recovery as GlobRecovery},
+    fixed::{
+        Config as FixedConfig, Journal as FixedJournal, Reader as FixedReader,
+        Recovery as FixedRecovery,
+    },
+    glob::{Config as GlobConfig, Glob, Reader, Recovery as GlobRecovery},
 };
 use crate::{
-    Context, SyncCompletion,
-    journal::{Error, durability::Barrier},
-    metadata::{Config as MetadataConfig, Metadata},
+    Context,
+    journal::{
+        Error,
+        durability::{Barrier, join_syncs},
+    },
+    metadata::{Config as MetadataConfig, Error as MetadataError, Metadata},
 };
 use commonware_codec::{Codec, CodecFixedShared, CodecShared};
-use commonware_runtime::{Handle, ReadOptions};
+use commonware_runtime::{Blob, Error as RError, Handle, ReadOptions, Removal, SyncCompletion};
 use commonware_utils::sequence::U64 as SectionKey;
-use futures::{FutureExt as _, future::try_join};
+use futures::{future::try_join, poll};
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
+    future::Future,
     num::NonZeroUsize,
+    pin::pin,
+    task::Poll,
 };
 use tracing::warn;
 
@@ -113,6 +124,23 @@ pub struct Config<C> {
     pub codec_config: C,
 }
 
+/// Only a new flush makes buffered writes readable. An interrupted flush can still
+/// return the earlier writes whose failure stopped it.
+#[derive(Default)]
+pub(crate) struct Submission {
+    pub(crate) flushed: bool,
+    pub(crate) writes: Vec<SyncCompletion>,
+}
+
+/// A data failure is already fatal. Success and shutdown both need to rule out a
+/// completed marker failure before the caller can proceed or stop cleanly.
+const fn check_marker_after(data: &Result<(), RError>) -> bool {
+    match data {
+        Ok(()) => true,
+        Err(err) => err.is_closed_or_aborted(),
+    }
+}
+
 /// Durable recovery state for a journal that validates every uncommitted value during replay.
 struct Tracking<E: Context> {
     /// Per-section committed item counts, including staged updates awaiting marker persistence.
@@ -123,7 +151,7 @@ struct Tracking<E: Context> {
 
     /// Joint index/value durability proofs whose item counts are not yet fully published as
     /// markers.
-    barriers: BTreeMap<u64, Barrier>,
+    barriers: BTreeMap<u64, Barrier<2>>,
 }
 
 impl<E: Context> Tracking<E> {
@@ -140,11 +168,20 @@ impl<E: Context> Tracking<E> {
         }
     }
 
+    /// Stage every `(section, floor)` marker, returning whether any changed.
+    fn stage_markers(&mut self, markers: impl IntoIterator<Item = (u64, u64)>) -> bool {
+        let mut dirty = false;
+        for (section, floor) in markers {
+            dirty |= self.stage_marker(section, floor);
+        }
+        dirty
+    }
+
     /// Return the section's barrier, seeding a replacement at its staged floor.
     ///
     /// A staged floor never exceeds durably synced data, so it is the newest boundary a
     /// replacement barrier may claim without observing a completed sync.
-    fn barrier(&mut self, section: u64) -> &mut Barrier {
+    fn barrier(&mut self, section: u64) -> &mut Barrier<2> {
         self.barriers.entry(section).or_insert_with(|| {
             let floor = self
                 .metadata
@@ -155,21 +192,35 @@ impl<E: Context> Tracking<E> {
         })
     }
 
+    /// Include only the receipts covered by this request.
+    fn writes(&self, sections: &BTreeSet<u64>) -> impl Iterator<Item = SyncCompletion> {
+        sections
+            .iter()
+            .filter_map(|section| self.barriers.get(section))
+            .flat_map(Barrier::writes)
+    }
+
     /// Observe an in-flight marker without blocking and discard proofs it published.
     ///
     /// Returns whether a marker generation is still in flight.
     fn observe_marker_sync(&mut self) -> Result<bool, Error> {
-        let Some(completion) = self.marker_sync_pending.as_mut() else {
+        let Some(completion) = &self.marker_sync_pending else {
             return Ok(false);
         };
-        let Some(result) = completion.now_or_never() else {
+        let Some(result) = completion.peek() else {
             return Ok(true);
         };
-        result.map_err(|err| Error::Metadata(crate::metadata::Error::Runtime(err)))?;
+        result.map_err(|err| Error::Metadata(MetadataError::Runtime(err)))?;
         self.marker_sync_pending = None;
+        self.retire_published();
+        Ok(false)
+    }
 
-        // Retire only barriers whose proof is fully published. A barrier still awaiting a
-        // sync outcome protects a boundary beyond its marker and must survive to observe it.
+    /// Discard barriers whose proof the persisted markers fully publish.
+    ///
+    /// A barrier still awaiting a sync outcome protects a boundary beyond its marker and must
+    /// survive to observe it.
+    fn retire_published(&mut self) {
         let metadata = &self.metadata;
         self.barriers.retain(|section, barrier| {
             let published = metadata
@@ -178,7 +229,6 @@ impl<E: Context> Tracking<E> {
                 .unwrap_or(0);
             barrier.boundary() > published || !barrier.settled()
         });
-        Ok(false)
     }
 }
 
@@ -214,6 +264,31 @@ impl Validation {
     }
 }
 
+/// An owned view of a fixed prefix of a section's index entries and the values they locate.
+///
+/// The view keeps both blobs open across prune and journal drop. Later appends fall outside its
+/// bounds.
+pub(crate) struct SectionReader<B: Blob, I, V: Codec> {
+    index: FixedReader<B, I>,
+    values: Reader<B, V>,
+}
+
+impl<B: Blob, I: Record, V: CodecShared> SectionReader<B, I, V> {
+    /// Check the index entry before reading its value.
+    pub(crate) async fn get(
+        &self,
+        position: u64,
+        matches: impl FnOnce(&I) -> bool,
+    ) -> Result<Option<V>, Error> {
+        let entry = self.index.get(position).await?;
+        if !matches(&entry) {
+            return Ok(None);
+        }
+        let (offset, size) = entry.value_location();
+        self.values.get(offset, size).await.map(Some)
+    }
+}
+
 /// Segmented journal for entries with oversized values.
 ///
 /// Combines a fixed-size index journal with glob storage for variable-length values.
@@ -236,6 +311,16 @@ struct Pending<E: Context, I: Record, V: Codec> {
     /// Unpublished values; bytes owned by a discarded index suffix are released only after its
     /// truncation is durable.
     values: GlobRecovery<E, V>,
+}
+
+/// Return each index section with its item count.
+fn section_lengths<E: Context, I: Record>(
+    index: &FixedJournal<E, I>,
+) -> Result<Vec<(u64, u64)>, Error> {
+    index
+        .sections()
+        .map(|section| Ok((section, index.section_len(section)?)))
+        .collect()
 }
 
 impl<E: Context, I: Record, V: CodecShared> std::fmt::Debug for Oversized<E, I, V> {
@@ -463,15 +548,10 @@ impl<E: Context, I: Record, V: CodecShared> Pending<E, I, V> {
         self,
         mut tracking: Tracking<E>,
     ) -> Result<Oversized<E, I, V>, Error> {
-        let mut dirty = false;
-        for section in self.index.sections() {
-            let items = self.index.section_len(section)?;
-            dirty |= tracking.stage_marker(section, items);
-        }
-        if dirty {
+        if tracking.stage_markers(section_lengths(&self.index)?) {
             let marker;
             (tracking.metadata, marker) = tracking.metadata.start_sync().await?;
-            tracking.marker_sync_pending = Some(marker.boxed().shared());
+            tracking.marker_sync_pending = Some(marker.share_sync());
         }
         Ok(Oversized {
             index: self.index,
@@ -571,23 +651,81 @@ impl<E: Context, I: Record, V: CodecShared> Oversized<E, I, V> {
         entry: I,
         value: &V,
     ) -> Result<(Self, u64, u64, u32), Error> {
-        // Write value first (glob). This will typically write to an in-memory
-        // buffer and return quickly (only blocks when the buffer is full).
-        let (offset, size);
-        (self.values, offset, size) = self.values.append(section, value).await?;
+        // Most appends fit in the open value buffer. Let append_index look up the index
+        // writer once in that case. Start a separate open only if the value append waits.
+        //
+        // values   open -> append --+
+        // index    open ------------+-> append record
+        let mut append = pin!(self.values.append(section, value));
+        let (values, offset, size) = match poll!(append.as_mut()) {
+            Poll::Ready(result) => result?,
+            Poll::Pending => try_join(append, self.index.open_section(section)).await?.0,
+        };
+        self.values = values;
 
-        // Update entry with actual location and write to index
-        let entry_with_location = entry.with_location(offset, size);
+        // Either file can open first. The record needs the value's location, so only an
+        // empty index can survive creation without a value file.
         let position;
-        (self.index, position) = self.index.append(section, &entry_with_location).await?;
+        (self, position) = self
+            .append_index(section, &[entry.with_location(offset, size)])
+            .await?;
+        Ok((self, position, offset, size))
+    }
+
+    /// Append multiple entry/value pairs to one section.
+    ///
+    /// Values are written before their located index entries. Returns the last index position and
+    /// the appended entries in input order, each carrying its value's location. All encoded value
+    /// frames are held in one temporary buffer, so callers should bound the total encoded input
+    /// size. Returns [Error::EmptyAppend] for no entries.
+    ///
+    /// A batch is not atomic across a crash. Its index entries are appended one at a time, so
+    /// recovery may keep any prefix of the batch, including none of it, and discard the values
+    /// past that prefix. A caller that needs all or nothing must compare the recovered section
+    /// length with the length it expects.
+    #[commonware_macros::stability(ALPHA)]
+    pub async fn append_many<'a>(
+        mut self,
+        section: u64,
+        entries: impl IntoIterator<Item = (I, &'a V)>,
+    ) -> Result<(Self, u64, Vec<I>), Error>
+    where
+        V: 'a,
+    {
+        // Awaited calls take owned collections: an iterator adapter borrowing a local, held
+        // across an await, makes callers' futures fail rustc's `Send` check.
+        let (entries, values): (Vec<I>, Vec<&V>) = entries.into_iter().unzip();
+        let locations;
+        (self.values, locations) = self.values.append_many(section, values).await?;
+        let located: Vec<I> = entries
+            .into_iter()
+            .zip(locations)
+            .map(|(entry, (offset, size))| entry.with_location(offset, size))
+            .collect();
+        let position;
+        (self, position) = self.append_index(section, &located).await?;
+        Ok((self, position, located))
+    }
+
+    /// Append index entries whose values are already written to `section`, returning the last
+    /// entry's position.
+    async fn append_index(mut self, section: u64, entries: &[I]) -> Result<(Self, u64), Error> {
+        let mut position = 0;
+        for entry in entries {
+            (self.index, position) = self.index.append(section, entry).await?;
+        }
 
         // Track this section so a later sync can prove and publish its new length. A fresh
         // barrier claims only the staged floor, never the unproven pre-append prefix.
         if let Some(tracking) = &mut self.tracking {
             tracking.barrier(section);
         }
+        Ok((self, position))
+    }
 
-        Ok((self, position, offset, size))
+    /// Return the index entry if it can be read without I/O.
+    pub(crate) fn try_get_sync(&self, section: u64, position: u64) -> Option<I> {
+        self.index.try_get_sync(section, position)
     }
 
     /// Get entry at position (index entry only, not value).
@@ -614,89 +752,250 @@ impl<E: Context, I: Record, V: CodecShared> Oversized<E, I, V> {
         self.values.get(section, offset, size).await
     }
 
+    /// Capture an owned reader of the values currently appended to `section`.
+    ///
+    /// Syncs the values but not the index, and publishes no tracked recovery marker. See
+    /// [Reader] for the reader's bounds and lifetime.
+    pub async fn value_snapshot(
+        mut self,
+        section: u64,
+    ) -> Result<(Self, Reader<E::Blob, V>), Error> {
+        let reader;
+        (self.values, reader) = self.values.snapshot(section).await?;
+        Ok((self, reader))
+    }
+
+    /// Start syncing `section`, as [Oversized::start_sync] does, and capture an owned reader of
+    /// its values appended so far.
+    ///
+    /// The reader is usable before the sync completes. If the returned handle fails, discard the
+    /// reader along with the journal. See [Reader] for the reader's bounds and lifetime.
+    ///
+    /// Returns [Error::AlreadyPrunedToSection] for a pruned section and
+    /// [Error::SectionOutOfRange] for a section without values.
+    pub async fn start_snapshot(
+        self,
+        section: u64,
+    ) -> Result<(Self, Handle<()>, Reader<E::Blob, V>), Error> {
+        let (journal, handle) = self.start_sync(section).await?;
+        let reader = match journal.values.capture(section) {
+            Ok(reader) => reader,
+            Err(err) => {
+                // A stopped writer or marker can prevent the flush. If capture cannot
+                // return the receipt, surface its error here.
+                if matches!(err, Error::SectionNotFlushed(_)) && journal.tracking.is_some() {
+                    journal.finish_sync(handle).await?;
+                }
+                return Err(err);
+            }
+        };
+        Ok((journal, handle, reader))
+    }
+
+    /// Capture an owned reader of the entries and values currently appended to `section`
+    /// without I/O.
+    ///
+    /// Returns [Error::SectionNotFlushed] if any values or complete index pages
+    /// are still buffered. The reader copies any partial index page.
+    /// See [SectionReader] for the captured bounds and lifetime.
+    pub(crate) fn capture(&self, section: u64) -> Result<SectionReader<E::Blob, I, V>, Error> {
+        Ok(SectionReader {
+            index: self.index.capture(section)?,
+            values: self.values.capture(section)?,
+        })
+    }
+
+    /// Capture an owned reader of the values currently appended to `section` without I/O, as
+    /// [Self::capture] does for the whole section.
+    pub(crate) fn capture_values(&self, section: u64) -> Result<Reader<E::Blob, V>, Error> {
+        self.values.capture(section)
+    }
+
+    /// Returns the sections that hold values.
+    pub(crate) fn value_sections(&self) -> impl Iterator<Item = u64> + '_ {
+        self.values.sections()
+    }
+
+    /// Surface a completed marker failure when a data error prevents submission.
+    /// If shutdown interrupted the marker, report the data error.
+    pub(crate) fn check_marker_on_data_error(&mut self) -> Result<(), Error> {
+        let tracking = self
+            .tracking
+            .as_mut()
+            .expect("journal must retain its tracking state");
+        match tracking.observe_marker_sync() {
+            Ok(_) => Ok(()),
+            Err(Error::Metadata(MetadataError::Runtime(err))) if err.is_closed_or_aborted() => {
+                Ok(())
+            }
+            Err(err) => Err(err),
+        }
+    }
+
     /// Start a joint data sync and publish only previously completed tracked boundaries.
     ///
-    /// The returned handle covers only the requested data syncs. Marker generations trail data
-    /// durability, and a marker failure surfaces as [Error::Metadata] when a later request
-    /// observes it.
+    /// `defer_marker` excludes one additional section from marker publication without
+    /// changing which data writes the caller must wait for.
     pub(crate) async fn start_sync_tracked(
         mut self,
         sections: &BTreeSet<u64>,
-        active: &BTreeSet<u64>,
-    ) -> Result<(Self, Handle<()>), Error> {
+        defer_marker: Option<u64>,
+    ) -> Result<(Self, Submission), Error> {
         let mut tracking = self
             .tracking
             .take()
-            .expect("tracked sync preserves its recovery state");
-        let marker_pending = tracking.observe_marker_sync()?;
-        let lengths = sections
-            .iter()
-            .map(|&section| Ok((section, self.index.section_len(section)?)))
-            .collect::<Result<Vec<_>, Error>>()?;
-        let ((index, index_handle), (values, values_handle)) = try_join(
-            self.index.start_sync(sections),
-            self.values.start_sync(sections),
-        )
-        .await?;
-        self.index = index;
-        self.values = values;
-        let completion: SyncCompletion =
-            async move { try_join(index_handle, values_handle).await.map(|_| ()) }
-                .boxed()
-                .shared();
+            .expect("journal must track recovery markers");
 
-        // Bind every selected target to the new joint completion. The recorded length becomes
-        // publishable only once this completion is observed to have succeeded.
-        for (section, length) in lengths {
-            tracking.barrier(section).record(length, completion.clone());
+        // A stopped marker rules out new work. Surface ready failures from the selected
+        // writers without waiting for any pending data.
+        let marker_pending = match tracking.observe_marker_sync() {
+            Err(Error::Metadata(MetadataError::Runtime(err))) if err.is_closed_or_aborted() => {
+                for write in tracking.writes(sections) {
+                    if let Some(Err(err)) = write.peek()
+                        && !err.is_closed_or_aborted()
+                    {
+                        return Err(Error::Runtime(err));
+                    }
+                }
+                self.tracking = Some(tracking);
+                return Ok((self, Submission::default()));
+            }
+            observed => observed?,
+        };
+
+        // A new append must wait for the preceding sync of the same writers. Observe
+        // them before consuming either journal so an interruption leaves both intact.
+        let mut lengths = Vec::with_capacity(sections.len());
+        let mut previous = Vec::new();
+        for &section in sections {
+            let length = self.index.section_len(section)?;
+            lengths.push((section, length));
+            if let Some(barrier) = tracking.barriers.get_mut(&section)
+                && barrier.pending_before(length)
+            {
+                previous.extend(barrier.writes());
+            }
+        }
+        if !previous.is_empty()
+            && let Err(err) = join_syncs(previous).await
+        {
+            let writes = tracking.writes(sections).collect();
+            self.tracking = Some(tracking);
+            self.check_marker_on_data_error()?;
+            if !err.is_closed_or_aborted() {
+                return Err(Error::Runtime(err));
+            }
+            return Ok((
+                self,
+                Submission {
+                    flushed: false,
+                    writes,
+                },
+            ));
         }
 
-        // Do not mutate Metadata while its prior generation is in flight. Completed barriers stay
-        // as debt and are published when their section is no longer active, or on an empty flush.
+        // Keep individual receipts until each consumer observes them. A bookkeeping
+        // poll of a stopped writer cannot settle an unfinished sibling's result.
+        //
+        // section 7    index 7 + value 7 -> marker 7
+        // section 8    index 8 + value 8 -> marker 8
+        // caller       all four writes   -> durability
+        let mut data = Submission::default();
+        if !sections.is_empty() {
+            let ((index, index_writes), (values, value_writes)) = try_join(
+                self.index.start_syncs(sections),
+                self.values.start_syncs(sections),
+            )
+            .await?;
+            self.index = index;
+            self.values = values;
+            let mut index = index_writes.into_iter().peekable();
+            let mut values = value_writes.into_iter().peekable();
+            data.flushed = true;
+            data.writes.reserve(index.len() + values.len());
+            for (section, length) in lengths {
+                let writes = [&mut index, &mut values].map(|receipts| {
+                    receipts
+                        .next_if(|(id, _)| *id == section)
+                        .map(|(_, handle)| handle.share_sync())
+                });
+                data.writes.extend(writes.iter().flatten().cloned());
+                tracking.barrier(section).record_writes(length, writes);
+            }
+            assert!(
+                index.len() == 0 && values.len() == 0,
+                "each write must match a requested section"
+            );
+        }
+
+        // Keep completed proofs until the previous metadata sync finishes. An empty
+        // flush can publish them all, including the partly pruned section's marker.
         if !marker_pending {
             let publish = tracking
                 .barriers
                 .iter_mut()
-                .filter(|(section, _)| !active.contains(section))
+                .filter(|(section, _)| {
+                    !sections.contains(section) && Some(**section) != defer_marker
+                })
                 .map(|(&section, barrier)| (section, barrier.boundary()))
                 .collect::<Vec<_>>();
-            let mut metadata_dirty = false;
-            for (section, floor) in publish {
-                metadata_dirty |= tracking.stage_marker(section, floor);
-            }
-            if metadata_dirty {
+            if tracking.stage_markers(publish) {
                 let handle;
                 (tracking.metadata, handle) = tracking.metadata.start_sync().await?;
-                tracking.marker_sync_pending = Some(handle.boxed().shared());
+                tracking.marker_sync_pending = Some(handle.share_sync());
             }
         }
 
         self.tracking = Some(tracking);
-        Ok((self, Handle::from_future(completion)))
+        Ok((self, data))
     }
 
-    /// Block until the selected data syncs are durable, surfacing any marker failure the
-    /// completed generation already exposed.
-    pub(crate) async fn sync_tracked(
-        self,
-        sections: &BTreeSet<u64>,
-        active: &BTreeSet<u64>,
-    ) -> Result<Self, Error> {
-        let (mut journal, handle) = self.start_sync_tracked(sections, active).await?;
-        handle.await?;
-        journal
+    /// A detached observer checks the marker current at submission. A later
+    /// request can advance the journal to a different generation.
+    pub(crate) fn sync_handle(
+        &self,
+        data: impl Future<Output = Result<(), RError>> + Send + 'static,
+    ) -> Handle<()> {
+        let marker = self
             .tracking
-            .as_mut()
-            .expect("tracking mode is preserved")
-            .observe_marker_sync()?;
-        Ok(journal)
+            .as_ref()
+            .expect("journal must track recovery markers")
+            .marker_sync_pending
+            .clone();
+        Handle::from_future(async move {
+            let result = data.await;
+            if check_marker_after(&result)
+                && let Some(status) = marker.as_ref().and_then(SyncCompletion::peek)
+            {
+                status?;
+            }
+            result
+        })
+    }
+
+    /// A blocking sync owns the journal and can retire a completed marker.
+    /// Neither path waits for a trailing marker.
+    pub(crate) async fn finish_sync(
+        mut self,
+        data: impl Future<Output = Result<(), RError>>,
+    ) -> Result<Self, Error> {
+        let result = data.await;
+        if check_marker_after(&result) {
+            self.tracking
+                .as_mut()
+                .expect("journal must retain its tracking state")
+                .observe_marker_sync()?;
+        }
+        result?;
+        Ok(self)
     }
 
     /// Sync both journals for the given `sections`.
     pub async fn sync(mut self, sections: impl crate::Sections) -> Result<Self, Error> {
         if self.tracking.is_some() {
             let sections = sections.sections().collect::<BTreeSet<_>>();
-            return self.sync_tracked(&sections, &sections).await;
+            let (journal, sync) = self.start_sync_tracked(&sections, None).await?;
+            return journal.finish_sync(join_syncs(sync.writes)).await;
         }
 
         let sections = sections.sections().collect::<Vec<_>>();
@@ -707,16 +1006,19 @@ impl<E: Context, I: Record, V: CodecShared> Oversized<E, I, V> {
 
     /// Start syncing both journals for the given `sections`.
     ///
-    /// The returned handle completes once both journals' syncs complete, failing with the first
-    /// error encountered. An error reported by the returned [Handle] is fatal to the journal:
-    /// the caller must stop using the returned journal.
+    /// The returned [Handle] succeeds only after both data syncs. If a worker stops, an already
+    /// available failure takes precedence over shutdown. A tracked journal also checks
+    /// for a failed recovery marker without waiting for a pending marker to finish.
+    /// Any handle error is fatal to the returned journal.
     pub async fn start_sync(
         mut self,
         sections: impl crate::Sections,
     ) -> Result<(Self, Handle<()>), Error> {
         if self.tracking.is_some() {
             let sections = sections.sections().collect::<BTreeSet<_>>();
-            return self.start_sync_tracked(&sections, &sections).await;
+            let (journal, sync) = self.start_sync_tracked(&sections, None).await?;
+            let handle = journal.sync_handle(join_syncs(sync.writes));
+            return Ok((journal, handle));
         }
 
         let sections = sections.sections().collect::<Vec<_>>();
@@ -729,9 +1031,7 @@ impl<E: Context, I: Record, V: CodecShared> Oversized<E, I, V> {
         self.values = values;
         Ok((
             self,
-            Handle::from_future(
-                async move { try_join(index_handle, values_handle).await.map(|_| ()) },
-            ),
+            Handle::from_future(join_syncs([index_handle, values_handle])),
         ))
     }
 
@@ -745,14 +1045,32 @@ impl<E: Context, I: Record, V: CodecShared> Oversized<E, I, V> {
         Ok(self)
     }
 
-    /// Prune both journals. Returns true if any sections were pruned.
-    ///
-    /// Prunes index first, then glob. This order ensures crash safety:
-    /// - If crash after index prune but before glob: orphan data in glob (acceptable)
-    /// - If crash before index prune: no change, retry works
-    pub async fn prune(mut self, min: u64) -> Result<(Self, bool), Error> {
-        // Remove and durably sync tracked floors before their section names can be deleted and
-        // later reused.
+    /// Make all accepted entries durable and persist their tracked recovery markers, so a reopen
+    /// trusts every entry without revalidating its value. A journal opened without tracked
+    /// recovery has no markers, so this only syncs every section.
+    #[commonware_macros::stability(ALPHA)]
+    pub async fn sync_markers(self) -> Result<Self, Error> {
+        let mut journal = self.sync_all().await?;
+        let Some(mut tracking) = journal.tracking.take() else {
+            return Ok(journal);
+        };
+
+        if let Some(marker) = tracking.marker_sync_pending.take() {
+            marker
+                .await
+                .map_err(|err| Error::Metadata(MetadataError::Runtime(err)))?;
+        }
+        if tracking.stage_markers(section_lengths(&journal.index)?) {
+            tracking.metadata = tracking.metadata.sync().await?;
+        }
+        tracking.retire_published();
+        journal.tracking = Some(tracking);
+        Ok(journal)
+    }
+
+    /// Durably clear markers before deleting either file. A stale marker would make
+    /// recovery reject a missing index or skip checks on a reused section.
+    async fn retire_markers(mut self, min: u64) -> Result<Self, Error> {
         if let Some(mut tracking) = self.tracking.take() {
             let mut removed = false;
             tracking.metadata.retain(|key, _| {
@@ -760,19 +1078,65 @@ impl<E: Context, I: Record, V: CodecShared> Oversized<E, I, V> {
                 removed |= !keep;
                 keep
             });
+            tracking.barriers = tracking.barriers.split_off(&min);
             if removed {
                 tracking.metadata = tracking.metadata.sync().await?;
                 tracking.marker_sync_pending = None;
+                tracking.retire_published();
             }
-            tracking.barriers = tracking.barriers.split_off(&min);
             self.tracking = Some(tracking);
         }
+        Ok(self)
+    }
 
+    /// Submit the archive's index and value removals as one ordered batch.
+    /// Return the latest batch, preserving `after` when no sections were released.
+    pub(crate) async fn start_prune(
+        self,
+        min: u64,
+        after: Option<Removal>,
+    ) -> Result<(Self, Option<Removal>), Error> {
+        let mut journal = self.retire_markers(min).await?;
+
+        // Remove all references first. A crash can leave orphan values for replay to discard.
+        //
+        // marker cleared -> remove indexes -> remove values
+        let mut batch = Vec::new();
+        journal.index = journal.index.release(min, &mut batch).await?;
+        journal.values = journal.values.release(min, &mut batch).await?;
+
+        // Crossing a gap in the archive must preserve any outstanding removal.
+        if batch.is_empty() {
+            return Ok((journal, after));
+        }
+        let removal = journal
+            .index
+            .storage()
+            .start_remove_many(batch, after)
+            .await;
+        Ok((journal, Some(removal)))
+    }
+
+    /// Remove sections below `min` from both journals and reject access to them until restart.
+    /// The floor never decreases, even if no sections exist. Returns true only on removal.
+    ///
+    /// Tracked journals retire durable validation markers before deleting their sections.
+    /// Removing each index before its values keeps the prune from stranding a reference
+    /// to deleted bytes. Recovery discards any orphaned values.
+    pub async fn prune(mut self, min: u64) -> Result<(Self, bool), Error> {
+        self = self.retire_markers(min).await?;
+
+        // Remove references before releasing the bytes they name.
         let index_pruned;
         (self.index, index_pruned) = self.index.prune(min).await?;
         let value_pruned;
         (self.values, value_pruned) = self.values.prune(min).await?;
         Ok((self, index_pruned || value_pruned))
+    }
+
+    /// Evict complete index pages before `position`. Values live in an uncached glob.
+    pub(crate) fn prune_prefix(&self, section: u64, position: u64) -> Result<(), Error> {
+        self.index.prune_prefix(section, position)
     }
 
     /// Get index size for checkpoint.
@@ -932,27 +1296,20 @@ impl<E: Context, I: Record, V: CodecShared> Recovery<E, I, V> {
         if self.in_progress || self.interrupted || self.validation.failed {
             return Err(Error::ReplayFailed);
         }
-        let mut journal = Pending {
-            index: self.index.finish().await?,
-            values: self.values,
-        };
 
-        // Apply each section's first invalid position to the index only after replay releases the
-        // index journal. Each truncation is durable before the alignment truncates the values past
-        // it, and the exact retained lengths are then published as the next marker generation.
-        let chunk_size = FixedJournal::<E, I>::CHUNK_SIZE as u64;
-        for (section, items) in self.validation.truncations {
-            let index_size = items.checked_mul(chunk_size).ok_or(Error::OffsetOverflow)?;
-            journal.index = journal
+        // Durably trim each index at its first invalid value before releasing value bytes.
+        // Stage the next markers only once both journals agree on the retained lengths.
+        Pending {
+            index: self
                 .index
-                .truncate_pending_section(section, index_size)
-                .await?;
+                .finish_with_truncations(self.validation.truncations)
+                .await?,
+            values: self.values,
         }
-        journal
-            .align_values_to_index()
-            .await?
-            .reconcile_markers(self.tracking)
-            .await
+        .align_values_to_index()
+        .await?
+        .reconcile_markers(self.tracking)
+        .await
     }
 }
 
@@ -960,20 +1317,29 @@ impl<E: Context, I: Record, V: CodecShared> Recovery<E, I, V> {
 mod tests {
     use super::*;
     use commonware_codec::{Buf, FixedSize, Read, ReadExt, Write};
-    use commonware_cryptography::Crc32;
+    use commonware_cryptography_crc::Crc32;
     use commonware_macros::test_traced;
     use commonware_runtime::{
-        Blob as _, BufMut, Clock as _, Error as RError, Runner, Storage as _, Supervisor as _,
-        WriteOptions,
-        buffer::paged::{CacheRef, corrupt_page},
-        deterministic,
+        BufMut, Clock as _, Error as RError, ReadOptions, Runner, Spawner as _, Storage as _,
+        Supervisor as _, WriteOptions,
+        buffer::paged::{CHECKSUM_SIZE, CacheRef, corrupt_page},
+        deterministic::{self, FaultConfig, PartialWriteMode, WriteConfig},
         mocks::{
             DeferredSync, DelayedSyncContext, MutationFaultContext, MutationFaults, PendingSyncs,
-            ReadGateContext, SyncFaultContext, drive_pending_syncs, next_pending_sync,
+            ReadGateContext, SyncFaultContext, WriteFaultContext, WriteFaults, drive_pending_syncs,
+            next_pending_sync, release_pending_syncs,
         },
     };
-    use commonware_utils::{NZU16, NZUsize, Widen, probability};
-    use std::time::Duration;
+    use commonware_utils::{NZU16, NZUsize, Probability, Widen, probability};
+    use rstest::rstest;
+    use std::{
+        future::Future,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
 
     /// Convert offset + size to byte end position (for truncation tests).
     fn byte_end(offset: u64, size: u32) -> u64 {
@@ -1259,6 +1625,750 @@ mod tests {
         });
     }
 
+    /// Open a tracked journal and drain its replay.
+    async fn init_tracked<E: Context>(
+        context: &E,
+        cfg: Config<()>,
+        metadata_partition: &str,
+    ) -> Oversized<E, TestEntry, TestValue> {
+        let mut replay = Oversized::init_with_markers(
+            context.child("oversized"),
+            cfg,
+            metadata_partition.into(),
+            ReadOptions::default(),
+        )
+        .await
+        .expect("failed to initialize tracked journal");
+        while let Some(entry) = replay.next().await {
+            entry.expect("tracked replay failed");
+        }
+        replay
+            .finish()
+            .await
+            .expect("failed to finish tracked replay")
+    }
+
+    #[test_traced]
+    fn prune_retires_the_markers_it_persists() {
+        deterministic::Runner::default().start(|context| async move {
+            // A single data sync leaves one proof per section.
+            let mut journal = init_tracked(&context, test_cfg(), "prune-markers").await;
+            for section in 0..4 {
+                (journal, _, _, _) = journal
+                    .append(section, TestEntry::new(section, 0, 0), &[1; 16])
+                    .await
+                    .unwrap();
+            }
+            journal = journal.sync_all().await.unwrap();
+
+            // Prune persists the staged floors before a clean start can observe the marker.
+            let (journal, _) = journal
+                .start_sync_tracked(&BTreeSet::new(), None)
+                .await
+                .unwrap();
+            assert!(
+                journal
+                    .tracking
+                    .as_ref()
+                    .unwrap()
+                    .marker_sync_pending
+                    .is_some()
+            );
+            let (journal, removed) = journal.prune(1).await.unwrap();
+            assert!(removed);
+            let tracking = journal.tracking.as_ref().unwrap();
+            assert!(tracking.marker_sync_pending.is_none());
+            assert!(tracking.barriers.is_empty());
+        });
+    }
+
+    #[test_traced]
+    fn test_sync_markers_reuses_completed_data_sync_and_waits_for_marker() {
+        deterministic::Runner::default().start(|context| async move {
+            let pending = PendingSyncs::default();
+            pending.unblock();
+            let delayed = DelayedSyncContext {
+                inner: context.child("delayed"),
+                pending: pending.clone(),
+            };
+            let cfg = test_cfg();
+            let metadata_partition = "close-metadata";
+            let mut journal = init_tracked(&delayed, cfg.clone(), metadata_partition).await;
+            (journal, _, _, _) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                .await
+                .expect("failed to append");
+
+            let starts = pending.starts();
+            journal = journal.sync_all().await.expect("failed to sync data");
+            assert_eq!(pending.starts() - starts, 2);
+
+            pending.arm();
+            let completed = Arc::new(AtomicUsize::new(0));
+            let completed_clone = completed.clone();
+            let task = context.child("sync_markers").spawn(|_| async move {
+                let result = journal.sync_markers().await.map(drop);
+                completed_clone.store(1, Ordering::Relaxed);
+                result
+            });
+            while pending.calls() == 0 && completed.load(Ordering::Relaxed) == 0 {
+                commonware_runtime::reschedule().await;
+            }
+            commonware_runtime::reschedule().await;
+
+            assert_eq!(
+                pending.calls(),
+                1,
+                "sync_markers must reuse the completed data cut and sync only its marker"
+            );
+            assert_eq!(
+                completed.load(Ordering::Relaxed),
+                0,
+                "sync_markers must wait for marker durability"
+            );
+            release_pending_syncs(&pending);
+            task.await
+                .expect("sync_markers task failed")
+                .expect("sync_markers failed");
+
+            let reopen = context.child("reopen");
+            let journal = init_tracked(&reopen, cfg, metadata_partition).await;
+            assert_eq!(
+                journal.size(1).expect("missing section"),
+                TestEntry::SIZE as u64
+            );
+            journal.destroy().await.expect("failed to destroy");
+        });
+    }
+
+    #[test_traced]
+    fn test_sync_markers_untracked_syncs_data() {
+        let (_, checkpoint) =
+            deterministic::Runner::default().start_and_recover(|context| async move {
+                let cfg = test_cfg();
+                let journal = Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(
+                    context,
+                    cfg,
+                    (0, 0),
+                )
+                .await
+                .expect("failed to init");
+                let (journal, _, _, _) = journal
+                    .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                    .await
+                    .expect("failed to append");
+                drop(
+                    journal
+                        .sync_markers()
+                        .await
+                        .expect("failed to sync markers"),
+                );
+            });
+        deterministic::Runner::from(checkpoint).start(|context| async move {
+            let cfg = test_cfg();
+            let journal = Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(
+                context,
+                cfg,
+                (1, TestEntry::SIZE as u64),
+            )
+            .await
+            .expect("failed to reopen");
+            let entry = journal.get(1, 0).await.expect("synced entry was lost");
+            assert_eq!(entry.id, 1);
+            let (offset, size) = entry.value_location();
+            assert_eq!(journal.get_value(1, offset, size).await.unwrap(), [1; 16]);
+        });
+    }
+
+    #[test_traced]
+    fn test_sync_markers_surfaces_pending_marker_failure() {
+        deterministic::Runner::default().start(|context| async move {
+            let cfg = test_cfg();
+            let metadata_partition = "close-error-metadata";
+            let seed = context.child("seed");
+            let mut journal = init_tracked(&seed, cfg.clone(), metadata_partition).await;
+            (journal, _, _, _) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                .await
+                .expect("failed to append");
+            journal = journal.sync_all().await.expect("failed to sync data");
+            drop(journal);
+
+            let faulty = SyncFaultContext {
+                inner: context.child("faulty"),
+                fail_partition: metadata_partition.into(),
+            };
+            let journal = init_tracked(&faulty, cfg, metadata_partition).await;
+            assert!(matches!(
+                journal.sync_markers().await,
+                Err(Error::Metadata(_))
+            ));
+        });
+    }
+
+    /// Syncing markers waits for the marker generation a reopen left in flight, then returns a
+    /// usable journal, or surfaces that generation's failure.
+    #[test_traced]
+    fn test_sync_markers_waits_for_startup_marker() {
+        for fail in [false, true] {
+            deterministic::Runner::default().start(|context| async move {
+                // Leave durable data whose marker was never published.
+                let cfg = test_cfg();
+                let metadata_partition = "startup-marker-metadata";
+                let seed = context.child("seed");
+                let mut journal = init_tracked(&seed, cfg.clone(), metadata_partition).await;
+                (journal, _, _, _) = journal
+                    .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                    .await
+                    .expect("failed to append");
+                drop(journal.sync_all().await.expect("failed to sync data"));
+
+                // Reopening starts that marker's write, which stays held. Later syncs proceed.
+                let pending = PendingSyncs::default();
+                let delayed = DelayedSyncContext {
+                    inner: context.child("delayed"),
+                    pending: pending.clone(),
+                };
+                let journal = init_tracked(&delayed, cfg.clone(), metadata_partition).await;
+                assert_eq!(pending.lock().len(), 1, "only the startup marker is held");
+                let marker = next_pending_sync(&pending);
+                pending.unblock();
+
+                let completed = Arc::new(AtomicUsize::new(0));
+                let completed_clone = completed.clone();
+                let task = context.child("sync_markers").spawn(|_| async move {
+                    let result = journal.sync_markers().await;
+                    completed_clone.store(1, Ordering::Relaxed);
+                    result
+                });
+                context.sleep(Duration::from_secs(1)).await;
+                assert_eq!(
+                    completed.load(Ordering::Relaxed),
+                    0,
+                    "sync_markers must wait for the startup marker"
+                );
+
+                let result = if fail {
+                    Err(RError::Io(
+                        std::io::Error::other("injected marker failure").into(),
+                    ))
+                } else {
+                    Ok(())
+                };
+                let _ = marker.release.send(result);
+                let result = task.await.expect("sync_markers task failed");
+                if fail {
+                    assert!(matches!(result, Err(Error::Metadata(_))));
+                    return;
+                }
+                let journal = result.expect("sync_markers failed");
+                assert_eq!(
+                    journal.size(1).expect("missing section"),
+                    TestEntry::SIZE as u64
+                );
+                journal.destroy().await.expect("failed to destroy");
+            });
+        }
+    }
+
+    #[test_traced]
+    fn test_sync_markers_marker_skips_value_revalidation() {
+        deterministic::Runner::default().start(|context| async move {
+            let cfg = test_cfg();
+            let metadata_partition = "close-skip-metadata";
+            let seed = context.child("seed");
+            let mut journal = init_tracked(&seed, cfg.clone(), metadata_partition).await;
+            let (first_offset, first_size, second_offset, second_size);
+            (journal, _, first_offset, first_size) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                .await
+                .expect("failed to append first entry");
+            (journal, _, second_offset, second_size) = journal
+                .append(1, TestEntry::new(2, 0, 0), &[2; 16])
+                .await
+                .expect("failed to append second entry");
+            drop(
+                journal
+                    .sync_markers()
+                    .await
+                    .expect("failed to sync markers"),
+            );
+
+            let (values, _) = context
+                .open(&cfg.value_partition, &1u64.to_be_bytes())
+                .await
+                .expect("failed to open values");
+            let byte = values
+                .read_at(first_offset, 1, ReadOptions::default())
+                .await
+                .expect("failed to read value")
+                .coalesce();
+            values
+                .write_at(
+                    first_offset,
+                    vec![byte.as_ref()[0] ^ 0xFF],
+                    WriteOptions::SYNC,
+                )
+                .await
+                .expect("failed to corrupt value");
+            drop(values);
+
+            let reopen = context.child("reopen");
+            let journal = init_tracked(&reopen, cfg, metadata_partition).await;
+            assert!(
+                matches!(
+                    journal.get_value(1, first_offset, first_size).await,
+                    Err(Error::ChecksumMismatch(_, _))
+                ),
+                "a value covered by the marker must not be validated on reopen"
+            );
+            assert_eq!(
+                journal
+                    .get_value(1, second_offset, second_size)
+                    .await
+                    .expect("failed to read covered value"),
+                [2; 16]
+            );
+            journal.destroy().await.expect("failed to destroy");
+        });
+    }
+
+    #[test_traced]
+    fn test_sync_markers_marker_rejects_lost_durable_value_without_repair() {
+        deterministic::Runner::default().start(|context| async move {
+            let cfg = test_cfg();
+            let metadata_partition = "close-corrupt-metadata";
+            let seed = context.child("seed");
+            let mut journal = init_tracked(&seed, cfg.clone(), metadata_partition).await;
+            (journal, _, _, _) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                .await
+                .expect("failed to append");
+            drop(
+                journal
+                    .sync_markers()
+                    .await
+                    .expect("failed to sync markers"),
+            );
+
+            let (index, index_size) = context
+                .open(&cfg.index_partition, &1u64.to_be_bytes())
+                .await
+                .expect("failed to open index");
+            drop(index);
+            let (values, _) = context
+                .open(&cfg.value_partition, &1u64.to_be_bytes())
+                .await
+                .expect("failed to open values");
+            values.resize(0).await.expect("failed to truncate values");
+            values.sync().await.expect("failed to sync truncation");
+            drop(values);
+
+            for child in ["first", "second"] {
+                let child = context.child(child);
+                let result = Oversized::<_, TestEntry, TestValue>::init_with_markers(
+                    child,
+                    cfg.clone(),
+                    metadata_partition.into(),
+                    ReadOptions::default(),
+                )
+                .await;
+                assert!(matches!(result, Err(Error::Corruption(_))));
+
+                let (_, retained) = context
+                    .open(&cfg.index_partition, &1u64.to_be_bytes())
+                    .await
+                    .expect("failed to reopen index");
+                assert_eq!(retained, index_size, "failed open must not trim the index");
+            }
+        });
+    }
+
+    /// Check that sections 1 and 2 hold consistent prefixes within the given entry counts,
+    /// returning their counts.
+    async fn assert_marker_prefixes(
+        journal: &Oversized<deterministic::Context, TestEntry, TestValue>,
+        minimum: u64,
+        maximum: u64,
+    ) -> [u64; 2] {
+        let mut counts = [0; 2];
+        for section in [1, 2] {
+            let count = journal.size(section).unwrap() / TestEntry::SIZE as u64;
+            assert!((minimum..=maximum).contains(&count));
+            for position in 0..count {
+                let entry = journal.get(section, position).await.unwrap();
+                assert_eq!(entry.id, position + 1);
+                let value = journal
+                    .get_value(section, entry.value_offset, entry.value_size)
+                    .await
+                    .unwrap();
+                assert_eq!(value, [entry.id as u8; 16]);
+            }
+            counts[section as usize - 1] = count;
+        }
+        counts
+    }
+
+    #[rstest]
+    #[case::data_sync(false)]
+    #[case::marker_sync(true)]
+    fn test_sync_markers_recovers_from_interrupted_sync(
+        #[case] data_durable: bool,
+        #[values(PartialWriteMode::Prefix, PartialWriteMode::Subset)] mode: PartialWriteMode,
+        #[values(probability!(0.0), probability!(0.5), probability!(1.0))] retention: Probability,
+        #[values(1, 2)] generations: u64,
+    ) {
+        for seed in 0..4 {
+            let runner = deterministic::Runner::new(
+                deterministic::Config::default()
+                    .with_seed(seed)
+                    .with_timeout(Some(Duration::from_secs(10))),
+            );
+            let (_, checkpoint) = runner.start_and_recover(|context| async move {
+                let pending = PendingSyncs::default();
+                pending.unblock();
+                let delayed = DelayedSyncContext {
+                    inner: context.child("delayed"),
+                    pending: pending.clone(),
+                };
+                let cfg = test_cfg();
+                // The next record rewrites the partial index page holding the durable prefix.
+                assert!(
+                    (generations + 1) * TestEntry::SIZE as u64
+                        <= u64::from(cfg.index_page_cache.page_size().get())
+                );
+                let mut journal = init_tracked(&delayed, cfg, "close-crash-metadata").await;
+                // Keep Metadata open across publications so sync_markers exercises both full
+                // rewrites and stable-key delta updates of its alternate copy.
+                for generation in 1..=generations {
+                    for section in [1, 2] {
+                        (journal, _, _, _) = journal
+                            .append(
+                                section,
+                                TestEntry::new(generation, 0, 0),
+                                &[generation as u8; 16],
+                            )
+                            .await
+                            .unwrap();
+                    }
+                    journal = journal.sync_all().await.unwrap();
+                    let (next, sync) = journal
+                        .start_sync_tracked(&BTreeSet::new(), None)
+                        .await
+                        .unwrap();
+                    journal = next.finish_sync(join_syncs(sync.writes)).await.unwrap();
+                    if let Some(marker) = &journal.tracking.as_ref().unwrap().marker_sync_pending {
+                        marker.clone().await.unwrap();
+                    }
+                }
+                context
+                    .storage()
+                    .set_config(FaultConfig::default().write(WriteConfig {
+                        failure_rate: probability!(0.0),
+                        retention_rate: retention,
+                        mode,
+                    }));
+                for section in [1, 2] {
+                    let id = generations + 1;
+                    (journal, _, _, _) = journal
+                        .append(section, TestEntry::new(id, 0, 0), &[id as u8; 16])
+                        .await
+                        .unwrap();
+                }
+                if data_durable {
+                    journal = journal.sync_all().await.unwrap();
+                }
+                pending.arm();
+                let _task = context
+                    .child("sync_markers")
+                    .spawn(|_| journal.sync_markers());
+                // Leave one sync blocked: either one of four data blobs or the marker copy.
+                let syncs = if data_durable { 1 } else { 4 };
+                while pending.calls() < syncs {
+                    commonware_runtime::reschedule().await;
+                }
+            });
+
+            let minimum = generations + u64::from(data_durable);
+            let maximum = generations + 1;
+            let (counts, checkpoint) =
+                deterministic::Runner::from(checkpoint).start_and_recover(|context| async move {
+                    context.storage().set_config(FaultConfig::default());
+                    let cfg = test_cfg();
+                    let journal = init_tracked(&context, cfg, "close-crash-metadata").await;
+                    assert_marker_prefixes(&journal, minimum, maximum).await
+                });
+            deterministic::Runner::from(checkpoint).start(|context| async move {
+                let cfg = test_cfg();
+                let journal = init_tracked(&context, cfg, "close-crash-metadata").await;
+                assert_eq!(
+                    assert_marker_prefixes(&journal, minimum, maximum).await,
+                    counts
+                );
+                drop(journal.sync_markers().await.unwrap());
+            });
+        }
+    }
+
+    /// A stopped marker must not hide a failure from a previous sync of a selected section.
+    #[rstest]
+    #[test_traced]
+    fn stopped_marker_checks_selected_writes(#[values(false, true)] blocking: bool) {
+        deterministic::Runner::timed(Duration::from_secs(5)).start(|context| async move {
+            // Section zero leaves a proof for the next request to publish.
+            let pending = PendingSyncs::default();
+            let delayed = DelayedSyncContext {
+                inner: context,
+                pending: pending.clone(),
+            };
+            let journal = open_tracked(delayed, test_cfg()).await.unwrap();
+            let (journal, ..) = journal
+                .append(0, TestEntry::new(0, 0, 0), &[1; 16])
+                .await
+                .unwrap();
+            let journal = drive_pending_syncs(&pending, journal.sync(0))
+                .await
+                .unwrap();
+
+            // Leave one data writer parked and fail the other before the marker stops.
+            let (journal, ..) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[2; 16])
+                .await
+                .unwrap();
+            let (journal, handle) = journal.start_sync(1).await.unwrap();
+            drop(handle);
+            let _parked = next_pending_sync(&pending);
+            next_pending_sync(&pending)
+                .release
+                .send(Err(RError::WriteFailed))
+                .unwrap();
+            next_pending_sync(&pending)
+                .release
+                .send(Err(RError::Aborted))
+                .unwrap();
+            let starts = pending.starts();
+
+            // Both public sync paths must report the data failure without starting more I/O.
+            let error = if blocking {
+                journal.sync(1).await.map(drop).unwrap_err()
+            } else {
+                match journal.start_sync(1).await {
+                    Ok((_journal, handle)) => Error::Runtime(handle.await.unwrap_err()),
+                    Err(err) => err,
+                }
+            };
+            assert!(
+                matches!(error, Error::Runtime(RError::WriteFailed)),
+                "{error:?}"
+            );
+            assert_eq!(pending.starts(), starts);
+        });
+    }
+
+    #[rstest]
+    #[case::closed(RError::Closed)]
+    #[case::aborted(RError::Aborted)]
+    #[test_traced]
+    fn start_snapshot_reports_ended_marker(#[case] ended: RError) {
+        deterministic::Runner::timed(Duration::from_secs(5)).start(|context| async move {
+            // Persist section zero and hold only its recovery marker.
+            let pending = PendingSyncs::default();
+            pending.unblock();
+            let delayed = DelayedSyncContext {
+                inner: context,
+                pending: pending.clone(),
+            };
+            let journal = open_tracked(delayed, test_cfg()).await.unwrap();
+            let (journal, ..) = journal
+                .append(0, TestEntry::new(0, 0, 0), &[1; 16])
+                .await
+                .unwrap();
+            let journal = journal.sync(0).await.unwrap();
+            pending.arm();
+            let (journal, handle) = journal.start_sync([]).await.unwrap();
+            drop(handle);
+            let marker = next_pending_sync(&pending);
+
+            // Shutdown prevents the flush needed to capture section one.
+            let (journal, ..) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[2; 16])
+                .await
+                .unwrap();
+            marker.release.send(Err(ended.clone())).unwrap();
+            let starts = pending.starts();
+            let error = journal.start_snapshot(1).await.map(drop).unwrap_err();
+            assert!(
+                matches!(&error, Error::Metadata(MetadataError::Runtime(err))
+                    if std::mem::discriminant(err) == std::mem::discriminant(&ended)),
+                "capture must report the marker interruption: {error:?}"
+            );
+            assert_eq!(pending.starts(), starts);
+        });
+    }
+
+    #[test_traced]
+    fn start_snapshot_reports_interrupted_writer() {
+        deterministic::Runner::timed(Duration::from_secs(5)).start(|context| async move {
+            // Buffer another value behind the first section sync.
+            let pending = PendingSyncs::default();
+            let delayed = DelayedSyncContext {
+                inner: context,
+                pending: pending.clone(),
+            };
+            let journal = open_tracked(delayed, test_cfg()).await.unwrap();
+            let (journal, ..) = journal
+                .append(0, TestEntry::new(1, 0, 0), &[1; 16])
+                .await
+                .unwrap();
+            let (journal, first) = journal.start_sync(0).await.unwrap();
+            drop(first);
+            let (journal, ..) = journal
+                .append(0, TestEntry::new(2, 0, 0), &[2; 16])
+                .await
+                .unwrap();
+
+            // The writer's error explains why there is no flushed view to return.
+            drop(next_pending_sync(&pending).release);
+            assert!(matches!(
+                journal.start_snapshot(0).await,
+                Err(Error::Runtime(RError::Closed))
+            ));
+        });
+    }
+
+    /// A snapshot reads its values before its sync completes and starts no sync beyond the joint
+    /// one.
+    #[test_traced]
+    fn test_start_snapshot_reads_before_the_sync_completes() {
+        deterministic::Runner::default().start(|context| async move {
+            let pending = PendingSyncs::default();
+            let delayed = DelayedSyncContext {
+                inner: context.child("delayed"),
+                pending: pending.clone(),
+            };
+            let cfg = test_cfg();
+            let journal =
+                Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(delayed, cfg, (0, 0))
+                    .await
+                    .expect("failed to init");
+            let (journal, _, offset, size) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                .await
+                .expect("failed to append");
+
+            let starts = pending.starts();
+            let (journal, handle, reader) = journal
+                .start_snapshot(1)
+                .await
+                .expect("failed to start snapshot");
+            assert_eq!(
+                pending.starts() - starts,
+                2,
+                "a snapshot must not start syncs beyond the joint cut"
+            );
+            assert_eq!(pending.completions(), 0);
+            assert_eq!(reader.get(offset, size).await.unwrap(), [1; 16]);
+
+            pending.unblock();
+            handle.await.expect("joint sync failed");
+            assert!(matches!(
+                journal.start_snapshot(2).await,
+                Err(Error::SectionOutOfRange(2))
+            ));
+        });
+    }
+
+    #[test_traced]
+    fn test_start_snapshot_keeps_value_sync_failure() {
+        deterministic::Runner::default().start(|context| async move {
+            let cfg = test_cfg();
+            let faulty = SyncFaultContext {
+                inner: context,
+                fail_partition: cfg.value_partition.clone(),
+            };
+            let journal =
+                Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(faulty, cfg, (0, 0))
+                    .await
+                    .expect("failed to init");
+            let (journal, _, _, _) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[1; 16])
+                .await
+                .expect("failed to append");
+
+            let (_journal, handle, _reader) = journal
+                .start_snapshot(1)
+                .await
+                .expect("failed to start snapshot");
+            assert!(
+                matches!(handle.await, Err(RError::Io(_))),
+                "value sync failure must reach caller"
+            );
+        });
+    }
+
+    #[test_traced]
+    fn test_value_snapshot() {
+        deterministic::Runner::default().start(|context| async move {
+            let cfg = test_cfg();
+            let journal =
+                Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(context, cfg, (0, 0))
+                    .await
+                    .unwrap();
+            let (journal, _, offset, size) = journal
+                .append(1, TestEntry::new(0, 0, 0), &[7; 16])
+                .await
+                .unwrap();
+            let (journal, reader) = journal.value_snapshot(1).await.unwrap();
+
+            // Later appends must stay outside the captured extent.
+            let (journal, _, next_offset, next_size) = journal
+                .append(1, TestEntry::new(1, 0, 0), &[9; 16])
+                .await
+                .unwrap();
+            let journal = journal.sync(1).await.unwrap();
+            assert_eq!(reader.get(offset, size).await.unwrap(), [7; 16]);
+            assert!(matches!(
+                reader.get(next_offset, next_size).await,
+                Err(Error::Runtime(RError::BlobInsufficientLength))
+            ));
+
+            // The reader must outlive the journal.
+            journal.destroy().await.unwrap();
+            assert_eq!(reader.get(offset, size).await.unwrap(), [7; 16]);
+        });
+    }
+
+    #[test_traced]
+    fn test_value_snapshot_leaves_index_unsynced() {
+        deterministic::Runner::default().start(|context| async move {
+            // Fail every index sync so any index sync would fail the snapshot.
+            let cfg = test_cfg();
+            let faulty = SyncFaultContext {
+                inner: context,
+                fail_partition: cfg.index_partition.clone(),
+            };
+            let journal =
+                Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(faulty, cfg, (0, 0))
+                    .await
+                    .unwrap();
+            let (journal, _, offset, size) = journal
+                .append(1, TestEntry::new(0, 0, 0), &[7; 16])
+                .await
+                .unwrap();
+
+            // The value snapshot must succeed without syncing the index.
+            let (journal, reader) = journal
+                .value_snapshot(1)
+                .await
+                .expect("value snapshot must not sync the index");
+            assert_eq!(reader.get(offset, size).await.unwrap(), [7; 16]);
+            assert!(matches!(
+                journal.sync(1).await,
+                Err(Error::Runtime(RError::Io(_)))
+            ));
+        });
+    }
+
     /// An appended entry and its value read back from a fresh journal.
     #[test_traced]
     fn test_oversized_append_and_get() {
@@ -1293,6 +2403,232 @@ mod tests {
             assert_eq!(retrieved_value, value);
 
             oversized.destroy().await.expect("Failed to destroy");
+        });
+    }
+
+    #[test_traced]
+    fn test_oversized_append_many_recovery() {
+        for compression in [None, Some(3)] {
+            deterministic::Runner::default().start(|context| async move {
+                let mut cfg = test_cfg();
+                cfg.compression = compression;
+                let entries = [
+                    (TestEntry::new(1, 0, 0), [1; 16]),
+                    (TestEntry::new(2, 0, 0), [2; 16]),
+                    (TestEntry::new(3, 0, 0), [3; 16]),
+                ];
+                // A singleton batch must behave like a single append.
+                let oversized = open_tracked(context.child("first"), cfg.clone())
+                    .await
+                    .unwrap();
+                let (oversized, first, first_located) = oversized
+                    .append_many(5, [(TestEntry::new(0, 0, 0), &[0; 16])])
+                    .await
+                    .unwrap();
+                assert_eq!(first, 0);
+                assert_eq!(first_located.len(), 1);
+                assert_eq!(first_located[0].id, 0);
+                let (offset, size) = first_located[0].value_location();
+                assert_eq!(oversized.get_value(5, offset, size).await.unwrap(), [0; 16]);
+                // A larger batch must place adjacent values behind matching index entries.
+                let (oversized, last, located) = oversized
+                    .append_many(
+                        5,
+                        entries.iter().map(|(entry, value)| (entry.clone(), value)),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(last, 3);
+                assert_eq!(located.len(), entries.len());
+                for (entry, (expected, _)) in located.iter().zip(&entries) {
+                    assert_eq!(entry.id, expected.id);
+                }
+                let locations: Vec<_> = located.iter().map(Record::value_location).collect();
+                for pair in locations.windows(2) {
+                    assert_eq!(pair[0].0 + u64::from(pair[0].1), pair[1].0);
+                }
+                for (position, ((expected, value), &(offset, size))) in
+                    entries.iter().zip(&locations).enumerate()
+                {
+                    let actual = oversized.get(5, position as u64 + 1).await.unwrap();
+                    assert_eq!(actual.id, expected.id);
+                    assert_eq!(actual.value_location(), (offset, size));
+                    assert_eq!(oversized.get_value(5, offset, size).await.unwrap(), *value);
+                }
+                drop(oversized.sync(5).await.unwrap());
+
+                // Reopening must recover every synced entry and value.
+                let oversized = open_tracked(context.child("second"), cfg).await.unwrap();
+                for (position, ((expected, value), &(offset, size))) in
+                    entries.iter().zip(&locations).enumerate()
+                {
+                    let actual = oversized.get(5, position as u64 + 1).await.unwrap();
+                    assert_eq!(actual.id, expected.id);
+                    assert_eq!(actual.value_location(), (offset, size));
+                    assert_eq!(oversized.get_value(5, offset, size).await.unwrap(), *value);
+                }
+                oversized.destroy().await.unwrap();
+            });
+        }
+    }
+
+    #[test_traced]
+    fn test_oversized_append_many_recovers_index_prefix() {
+        /// Number of entries in the interrupted batch.
+        const ENTRIES: u64 = 4;
+
+        let physical_page = TestEntry::SIZE as u64 + 12;
+        for compression in [None, Some(3)] {
+            for kept in 0..=ENTRIES {
+                deterministic::Runner::default().start(|context| async move {
+                    // Make a whole batch durable with one index entry per physical page.
+                    let mut cfg = entry_cfg();
+                    cfg.compression = compression;
+                    let oversized = Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(
+                        context.child("first"),
+                        cfg.clone(),
+                        (0, 0),
+                    )
+                    .await
+                    .unwrap();
+                    let values = (1..=ENTRIES).map(|id| [id as u8; 16]).collect::<Vec<_>>();
+                    let (oversized, _, located) = oversized
+                        .append_many(
+                            1,
+                            (1..=ENTRIES)
+                                .zip(&values)
+                                .map(|(id, value)| (TestEntry::new(id, 0, 0), value)),
+                        )
+                        .await
+                        .unwrap();
+                    let locations: Vec<_> = located.iter().map(Record::value_location).collect();
+                    drop(oversized.sync(1).await.unwrap());
+
+                    // Simulate a crash that kept every value but only a prefix of the index.
+                    let (index, _) = context
+                        .open(&cfg.index_partition, &1u64.to_be_bytes())
+                        .await
+                        .unwrap();
+                    index.resize(kept * physical_page).await.unwrap();
+                    index.sync().await.unwrap();
+                    drop(index);
+
+                    // Restoring the durable index prefix must keep its values.
+                    let oversized = Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(
+                        context.child("second"),
+                        cfg,
+                        (1, kept * TestEntry::SIZE as u64),
+                    )
+                    .await
+                    .unwrap();
+                    for position in 0..kept {
+                        let entry = oversized.get(1, position).await.unwrap();
+                        assert_eq!(entry.id, position + 1);
+                        assert_eq!(entry.value_location(), locations[position as usize]);
+                        let (offset, size) = entry.value_location();
+                        assert_eq!(
+                            oversized.get_value(1, offset, size).await.unwrap(),
+                            values[position as usize]
+                        );
+                    }
+
+                    // Values past the prefix must be removed, so the next append starts at the
+                    // end of the last kept value.
+                    let end = kept.checked_sub(1).map_or(0, |last| {
+                        let (offset, size) = locations[last as usize];
+                        byte_end(offset, size)
+                    });
+                    let id = kept + 1;
+                    let (oversized, position, offset, _) = oversized
+                        .append(1, TestEntry::new(id, 0, 0), &[id as u8; 16])
+                        .await
+                        .unwrap();
+                    assert_eq!(position, kept);
+                    assert_eq!(offset, end, "recovery must remove orphan values");
+                    oversized.destroy().await.unwrap();
+                });
+            }
+        }
+    }
+
+    /// Holds a borrowed batch across `append_many` the way callers do. The `Send` bound on the
+    /// returned future must hold for any context, so compiling proves the future stays `Send`.
+    #[allow(clippy::manual_async_fn)]
+    fn append_borrowed<E: Context>(
+        journal: Oversized<E, TestEntry, TestValue>,
+        batch: Vec<(TestEntry, TestValue)>,
+    ) -> impl Future<Output = Oversized<E, TestEntry, TestValue>> + Send {
+        async move {
+            let (journal, _, located) = journal
+                .append_many(0, batch.iter().map(|(entry, value)| (entry.clone(), value)))
+                .await
+                .unwrap();
+            assert_eq!(located.len(), batch.len());
+            journal
+        }
+    }
+
+    #[test_traced]
+    fn test_oversized_append_many_future_is_send() {
+        deterministic::Runner::default().start(|context| async move {
+            let oversized = Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(
+                context.child("send"),
+                test_cfg(),
+                (0, 0),
+            )
+            .await
+            .unwrap();
+            let batch = vec![
+                (TestEntry::new(0, 0, 0), [0; 16]),
+                (TestEntry::new(1, 0, 0), [1; 16]),
+            ];
+            let oversized = append_borrowed(oversized, batch).await;
+            oversized.destroy().await.unwrap();
+        });
+    }
+
+    #[test_traced]
+    fn test_oversized_append_many_rejects_empty() {
+        deterministic::Runner::default().start(|context| async move {
+            let oversized = Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(
+                context.child("empty"),
+                test_cfg(),
+                (0, 0),
+            )
+            .await
+            .unwrap();
+            assert!(matches!(
+                oversized.append_many(0, std::iter::empty()).await,
+                Err(Error::EmptyAppend)
+            ));
+        });
+    }
+
+    #[test_traced]
+    fn test_oversized_append_many_index_failure_is_fatal() {
+        deterministic::Runner::default().start(|context| async move {
+            let faults = WriteFaults::default();
+            let faulty = WriteFaultContext {
+                inner: context,
+                faults: faults.clone(),
+            };
+            let mut cfg = test_cfg();
+            cfg.index_write_buffer = NZUsize!(1);
+            cfg.value_write_buffer = NZUsize!(4096);
+            let oversized = Oversized::init_with_checkpoint(faulty, cfg, (0, 0))
+                .await
+                .unwrap();
+            let values = (0..10).map(|id| [id as u8; 16]).collect::<Vec<_>>();
+            let entries = values
+                .iter()
+                .zip(0..)
+                .map(|(value, id)| (TestEntry::new(id, 0, 0), value));
+
+            faults.arm();
+            assert!(matches!(
+                oversized.append_many(0, entries).await,
+                Err(Error::Runtime(_))
+            ));
         });
     }
 
@@ -2070,16 +3406,18 @@ mod tests {
         });
     }
 
-    /// Restore truncates to the checkpoint and removes later sections without validating the state
-    /// it discards.
+    /// Restore drops the uncommitted tail and later sections, even if only one file opened.
+    #[rstest]
+    #[case::index_first(true)]
+    #[case::values_first(false)]
     #[test_traced]
-    fn test_oversized_restore_discards_beyond_checkpoint() {
+    fn test_oversized_restore_discards_beyond_checkpoint(#[case] index_first: bool) {
         let executor = deterministic::Runner::default();
-        let (_, checkpoint) = executor.start_and_recover(|context| async move {
-            // One committed entry, then torn state beyond the checkpoint: entries in
-            // section 1 and 2 whose index becomes durable ahead of their values.
+        let (_, checkpoint) = executor.start_and_recover(move |context| async move {
+            // The checkpoint covers the first entry in section 1.
+            let cfg = test_cfg();
             let mut oversized: Oversized<_, TestEntry, TestValue> =
-                Oversized::init_with_checkpoint(context.child("first"), test_cfg(), (0, 0))
+                Oversized::init_with_checkpoint(context.child("first"), cfg.clone(), (0, 0))
                     .await
                     .expect("Failed to init");
             (oversized, _, _, _) = oversized
@@ -2087,6 +3425,8 @@ mod tests {
                 .await
                 .expect("Failed to append");
             oversized = oversized.sync(1).await.expect("Failed to sync");
+
+            // Persist later index entries in sections 1 and 2 ahead of their values.
             (oversized, _, _, _) = oversized
                 .append(1, TestEntry::new(2, 0, 0), &[2; 16])
                 .await
@@ -2100,17 +3440,34 @@ mod tests {
                 .sync(&[1, 2])
                 .await
                 .expect("Failed to sync index");
+
+            // Crash after the first durable open in section 3.
+            let partition = if index_first {
+                cfg.index_partition
+            } else {
+                cfg.value_partition
+            };
+            drop(context.open(&partition, &3u64.to_be_bytes()).await.unwrap());
         });
 
         // Restore truncates to the checkpoint without validating the discarded state.
         deterministic::Runner::from(checkpoint).start(|context| async move {
+            let cfg = test_cfg();
             let chunk = FixedJournal::<deterministic::Context, TestEntry>::CHUNK_SIZE as u64;
             let oversized: Oversized<_, TestEntry, TestValue> =
-                Oversized::init_with_checkpoint(context.child("second"), test_cfg(), (1, chunk))
+                Oversized::init_with_checkpoint(context.child("second"), cfg.clone(), (1, chunk))
                     .await
                     .expect("reinitialization must succeed");
             assert_eq!(oversized.size(1).expect("size"), chunk);
             assert_eq!(oversized.newest_section(), Some(1));
+
+            // Neither journal may keep files beyond the checkpoint.
+            for partition in [cfg.index_partition, cfg.value_partition] {
+                assert_eq!(
+                    context.scan(&partition).await.unwrap(),
+                    [1u64.to_be_bytes()]
+                );
+            }
             assert_adopted_entries_consistent(&oversized).await;
             oversized.destroy().await.expect("Failed to destroy");
         });
@@ -5263,12 +6620,14 @@ mod tests {
                     (journal, _) = journal.prune(1).await.unwrap();
 
                     // Fail removals at random until one destroy stops with one marker copy left.
-                    *context.storage_fault_config().write() = deterministic::FaultConfig {
+                    context.storage().set_config(deterministic::FaultConfig {
                         remove_rate: Some(probability!(0.5)),
                         ..Default::default()
-                    };
+                    });
                     let failed = journal.destroy().await.is_err();
-                    *context.storage_fault_config().write() = deterministic::FaultConfig::default();
+                    context
+                        .storage()
+                        .set_config(deterministic::FaultConfig::default());
                     failed
                         && context
                             .scan(MARKERS)
@@ -5301,8 +6660,11 @@ mod tests {
 
     /// A tracked prune interrupted at any step reopens to every entry at or above the prune floor,
     /// with each section below it retained whole or removed.
+    #[rstest::rstest]
+    #[case::in_call_order(false)]
+    #[case::reordered(true)]
     #[test_traced]
-    fn test_oversized_interrupted_prune_reopens_to_consistent_prefix() {
+    fn test_oversized_interrupted_prune_reopens_to_consistent_prefix(#[case] reorder: bool) {
         const MARKERS: &str = "prune-markers";
         const SECTIONS: u64 = 3;
         const ENTRIES: u64 = 2;
@@ -5316,6 +6678,11 @@ mod tests {
             let (pruned, checkpoint) = deterministic::Runner::default().start_and_recover({
                 let faults = faults.clone();
                 |context| async move {
+                    context.storage().set_reorder_rate(if reorder {
+                        probability!(0.75)
+                    } else {
+                        probability!(0.0)
+                    });
                     let context = MutationFaultContext {
                         inner: context,
                         faults: faults.clone(),
@@ -5420,8 +6787,11 @@ mod tests {
     /// the oldest retained index section. The index is pruned before the values, so an
     /// interruption can leave value sections with no index section, which the restore removes,
     /// and never an index section whose values are gone.
+    #[rstest::rstest]
+    #[case::in_call_order(false)]
+    #[case::reordered(true)]
     #[test_traced]
-    fn test_init_with_checkpoint_after_interrupted_prune() {
+    fn test_init_with_checkpoint_after_interrupted_prune(#[case] reorder: bool) {
         const SECTIONS: u64 = 4;
         const FLOOR: u64 = 3;
 
@@ -5434,6 +6804,11 @@ mod tests {
             let (pruned, checkpoint) = deterministic::Runner::default().start_and_recover({
                 let faults = faults.clone();
                 |context| async move {
+                    context.storage().set_reorder_rate(if reorder {
+                        probability!(0.75)
+                    } else {
+                        probability!(0.0)
+                    });
                     let context = MutationFaultContext {
                         inner: context,
                         faults: faults.clone(),
@@ -5571,6 +6946,57 @@ mod tests {
             .await;
             assert!(matches!(result, Err(Error::Corruption(_))));
             assert_eq!(context.scan(&cfg.value_partition).await.unwrap().len(), 3);
+        });
+    }
+
+    /// A short physical page in the checkpoint section is corruption and is left untouched.
+    #[test_traced]
+    fn test_init_with_checkpoint_rejects_short_index_page() {
+        check_short_index_page(deterministic::Runner::default());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test_traced]
+    fn test_init_with_checkpoint_rejects_short_index_page_tokio() {
+        let cfg = commonware_runtime::tokio::Config::default();
+        let directory = cfg.storage_directory().clone();
+        check_short_index_page(commonware_runtime::tokio::Runner::new(cfg));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    fn check_short_index_page<R: Runner>(runner: R)
+    where
+        R::Context: Context,
+    {
+        runner.start(|context| async move {
+            let cfg = entry_cfg();
+            let section = 1u64;
+            let checkpoint = (section, ENTRY_SIZE);
+            let journal: Oversized<_, TestEntry, TestValue> =
+                Oversized::init_with_checkpoint(context.child("seed"), cfg.clone(), (0, 0))
+                    .await
+                    .unwrap();
+            let (journal, _, _, _) = journal
+                .append(section, TestEntry::new(section, 0, 0), &[42; 16])
+                .await
+                .unwrap();
+            drop(journal.sync_all().await.unwrap());
+
+            tear_index_tail(&context, &cfg, section).await;
+
+            let err = Oversized::<_, TestEntry, TestValue>::init_with_checkpoint(
+                context.child("restore"),
+                cfg.clone(),
+                checkpoint,
+            )
+            .await
+            .expect_err("restore accepted a short index page");
+            let (_, len) = context
+                .open(&cfg.index_partition, &section.to_be_bytes())
+                .await
+                .unwrap();
+            assert_eq!(len, ENTRY_SIZE + CHECKSUM_SIZE - 1);
+            assert!(matches!(err, Error::Corruption(_)), "{err:?}");
         });
     }
 

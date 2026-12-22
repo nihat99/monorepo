@@ -23,8 +23,8 @@ open claims.terms environment.model
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
   {nodes : N}
 
-variable (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
-  (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+variable (law : Lawful H A nodes) {AE : merkle.proof.LeafBytes E}
+  (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
 
 /-- What `child` returns for a subtree at `p`: the proof's digest if no element is selected,
 otherwise the rebuilt digest, which must also be the proof's if the sibling is selected. -/
@@ -77,20 +77,21 @@ include law ae in
 /-- `rebuild_multi` and `child` compute `rebuildMN` and `childMN`. -/
 theorem multi_specs (n : Nat) :
     (∀ (p : Std.U64) (height : Std.U32) (first : Std.U64) (inputs : multi.Multi E D)
-        (lo hi : Std.Usize), WfInputs inputs → height.val = n →
-      multi.rebuild_multi H AE A nodes p height first inputs lo hi ⦃ o =>
-        o = rebuildMN law ae inputs p n first.val lo.val hi.val ⦄) ∧
+        (lo hi : Std.Usize) (scratch : bytes.bytes_mut.BytesMut), WfInputs inputs → height.val = n →
+      multi.rebuild_multi H AE A nodes p height first inputs lo hi scratch ⦃ o =>
+        o.1 = rebuildMN law ae inputs p n first.val lo.val hi.val ⦄) ∧
     (∀ (p : Std.U64) (height : Std.U32) (first : Std.U64) (inputs : multi.Multi E D)
-        (lo hi : Std.Usize) (sib : Bool), WfInputs inputs → height.val = n →
-      multi.child H AE A nodes p height first inputs lo hi sib ⦃ o =>
-        o = childMN law ae inputs p n first.val lo.val hi.val sib ⦄) := by
+        (lo hi : Std.Usize) (sib : Bool) (scratch : bytes.bytes_mut.BytesMut),
+        WfInputs inputs → height.val = n →
+      multi.child H AE A nodes p height first inputs lo hi sib scratch ⦃ o =>
+        o.1 = childMN law ae inputs p n first.val lo.val hi.val sib ⦄) := by
   induction n using Nat.strong_induction_on with
   | _ n ih =>
   have hr : ∀ (p : Std.U64) (height : Std.U32) (first : Std.U64) (inputs : multi.Multi E D)
-      (lo hi : Std.Usize), WfInputs inputs → height.val = n →
-      multi.rebuild_multi H AE A nodes p height first inputs lo hi ⦃ o =>
-        o = rebuildMN law ae inputs p n first.val lo.val hi.val ⦄ := by
-    intro p height first inputs lo hi wf hn
+      (lo hi : Std.Usize) (scratch : bytes.bytes_mut.BytesMut), WfInputs inputs → height.val = n →
+      multi.rebuild_multi H AE A nodes p height first inputs lo hi scratch ⦃ o =>
+        o.1 = rebuildMN law ae inputs p n first.val lo.val hi.val ⦄ := by
+    intro p height first inputs lo hi scratch wf hn
     subst hn
     have sL := wf.locs
     have sP := wf.pos
@@ -120,7 +121,7 @@ theorem multi_specs (n : Nat) :
         (by rw [s_post]; rfl) bound
     step*
     have hlt : i1.val < height.val := by scalar_tac
-    step with (ih i1.val hlt).2 left i1 first inputs lo mid (decide (mid < hi)) wf rfl
+    step with (ih i1.val hlt).2 left i1 first inputs lo mid (decide (mid < hi)) scratch wf rfl
     have hh : height.val - 1 = i1.val := by scalar_tac
     have hc : childrenN law p height.val = (left, right) := by rw [childrenN_eq, left_post]
     have hm : splitN inputs.locations.val lo.val hi.val (first.val + 2 ^ (height.val - 1)) =
@@ -156,13 +157,13 @@ theorem multi_specs (n : Nat) :
     | none => simp
     | some l =>
       simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch_some, Std.bind_ok, bind_tc_ok]
-      step with (ih i1.val hlt).2 right i1 bound inputs mid hi (decide (lo < mid)) wf rfl
+      step with (ih i1.val hlt).2 right i1 bound inputs mid hi (decide (lo < mid)) scratch1 wf rfl
       rw [← o1_post]
       cases o1 with
       | none => simp
       | some r => step*
   refine ⟨hr, ?_⟩
-  intro p height first inputs lo hi sib wf hn
+  intro p height first inputs lo hi sib scratch wf hn
   have sL := wf.locs
   have sP := wf.pos
   unfold multi.child
@@ -170,7 +171,7 @@ theorem multi_specs (n : Nat) :
   · step*
     simp only [childMN, pickN, decide_eq_true (show hi.val ≤ lo.val by scalar_tac), if_true]
     assumption
-  · step with hr p height first inputs lo hi wf hn
+  · step with hr p height first inputs lo hi scratch wf hn
     have he : decide (hi.val ≤ lo.val) = false := by simp; scalar_tac
     simp only [childMN, pickN, he, Bool.false_eq_true, if_false, ← o_post]
     cases o with
@@ -188,17 +189,19 @@ theorem multi_specs (n : Nat) :
 
 include law ae in
 @[step] theorem rebuild_multi.spec (p : Std.U64) (height : Std.U32) (first : Std.U64)
-    (inputs : multi.Multi E D) (lo hi : Std.Usize) (wf : WfInputs inputs) :
-    multi.rebuild_multi H AE A nodes p height first inputs lo hi ⦃ o =>
-      o = rebuildMN law ae inputs p height.val first.val lo.val hi.val ⦄ :=
-  (multi_specs law ae height.val).1 p height first inputs lo hi wf rfl
+    (inputs : multi.Multi E D) (lo hi : Std.Usize) (scratch : bytes.bytes_mut.BytesMut)
+    (wf : WfInputs inputs) :
+    multi.rebuild_multi H AE A nodes p height first inputs lo hi scratch ⦃ o =>
+      o.1 = rebuildMN law ae inputs p height.val first.val lo.val hi.val ⦄ :=
+  (multi_specs law ae height.val).1 p height first inputs lo hi scratch wf rfl
 
 include law ae in
 @[step] theorem child.spec (p : Std.U64) (height : Std.U32) (first : Std.U64)
-    (inputs : multi.Multi E D) (lo hi : Std.Usize) (sib : Bool) (wf : WfInputs inputs) :
-    multi.child H AE A nodes p height first inputs lo hi sib ⦃ o =>
-      o = childMN law ae inputs p height.val first.val lo.val hi.val sib ⦄ :=
-  (multi_specs law ae height.val).2 p height first inputs lo hi sib wf rfl
+    (inputs : multi.Multi E D) (lo hi : Std.Usize) (sib : Bool) (scratch : bytes.bytes_mut.BytesMut)
+    (wf : WfInputs inputs) :
+    multi.child H AE A nodes p height first inputs lo hi sib scratch ⦃ o =>
+      o.1 = childMN law ae inputs p height.val first.val lo.val hi.val sib ⦄ :=
+  (multi_specs law ae height.val).2 p height first inputs lo hi sib scratch wf rfl
 
 /-- `multi_peaks` as a pure function: the digests of `peaks[k..]`, the selected elements from
 `lo` on going to the peaks that hold them. -/
@@ -272,13 +275,14 @@ theorem multiPeaksN_succ (inputs : multi.Multi E D) (peaks : List element.Peak) 
 include law ae in
 /-- `multi_peaks` over valid peaks computes `multiPeaksN` and appends its digests. -/
 @[step] theorem multi_peaks.spec (peaks : Slice element.Peak) (k : Std.Usize)
-    (inputs : multi.Multi E D) (lo : Std.Usize) (list : alloc.vec.Vec D) (x n : Nat)
+    (inputs : multi.Multi E D) (lo : Std.Usize) (list : alloc.vec.Vec D)
+    (scratch : bytes.bytes_mut.BytesMut) (x n : Nat)
     (valid : ValidFrom (peaks.val.drop k.val) x n) (small : peaks.length ≤ 64)
     (room : list.length + (peaks.length - k.val) ≤ 64)
     (hlo : lo.val ≤ inputs.locations.length) (wf : WfInputs inputs) :
-    multi.multi_peaks H AE A nodes peaks k inputs lo list ⦃ r =>
+    multi.multi_peaks H AE A nodes peaks k inputs lo list scratch ⦃ r =>
       match multiPeaksN law ae inputs peaks.val k.val lo.val with
-      | some ds => r.1 = true ∧ r.2.val = list.val ++ ds
+      | some ds => r.1 = true ∧ r.2.1.val = list.val ++ ds
       | none => r.1 = false ⦄ := by
   unfold multi.multi_peaks
   step*

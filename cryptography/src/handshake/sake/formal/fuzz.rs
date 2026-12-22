@@ -18,7 +18,7 @@ use super::{
         inputs,
     },
     environment::{
-        harness::public_context,
+        harness::{names, public_context},
         rules::{self, Context, Rejection, Syn, Window},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
@@ -444,6 +444,8 @@ pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
         version: version(handshake.early),
         local: local as u8,
         remote: remote as u8,
+        local_name: Vec::new(),
+        peer_name: Vec::new(),
     };
     let dialer = || {
         peer(
@@ -459,19 +461,22 @@ pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
         handshake.listener_now,
         &handshake.listener_window,
     );
-    let (_, syn) = protocol::dial_start(Zeros, public_context(&dialer()));
+    let d = dialer();
+    let (_, syn) = protocol::dial_start(Zeros, public_context(&d), names(&d));
     let syn_fields = inputs::SynFields {
         time_ms: syn.time_ms,
-        epk: syn.epk.clone(),
+        epk: syn.ek.clone(),
         sig: syn.sig,
     };
     let mut out = Vec::new();
-    if let Ok((_, syn_ack)) = protocol::listen_start(Zeros, public_context(&listener), syn) {
+    if let Ok((_, syn_ack)) =
+        protocol::listen_start(Zeros, public_context(&listener), names(&listener), syn)
+    {
         out.push(Claim::Dial(inputs::Dial {
             dialer: dialer(),
             msg: inputs::SynAckFields {
                 time_ms: syn_ack.time_ms,
-                epk: syn_ack.epk,
+                epk: syn_ack.ct,
                 sig: syn_ack.sig,
                 confirmation: syn_ack.confirmation,
             },
@@ -547,7 +552,7 @@ pub fn run_production(s: &Scenario) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
     let (state, syn) = dial_start(
         &mut rng,
-        Ctx::new(
+        Ctx::<_, _, super::super::X25519, crate::Blake3>::new(
             &[s.dialer_namespace],
             s.dialer_now,
             s.dialer_window.0..s.dialer_window.1,
@@ -555,10 +560,11 @@ pub fn run_production(s: &Scenario) -> Vec<Outcome> {
             key(s.dialer_expects).public_key(),
             version(s.dialer_v1),
         ),
+        protocol::Names::new(&[], &[]),
     );
     let (listen_state, syn_ack) = match listen_start(
         &mut rng,
-        Ctx::new(
+        Ctx::<_, _, super::super::X25519, crate::Blake3>::new(
             &[s.listener_namespace],
             s.listener_now,
             s.listener_window.0..s.listener_window.1,
@@ -566,6 +572,7 @@ pub fn run_production(s: &Scenario) -> Vec<Outcome> {
             key(s.listener_expects).public_key(),
             version(s.listener_v1),
         ),
+        protocol::Names::new(&[], &[]),
         syn,
     ) {
         Ok(answer) => answer,

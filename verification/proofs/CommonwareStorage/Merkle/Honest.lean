@@ -22,8 +22,8 @@ open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
-  {nodes : N} (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
-  (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+  {nodes : N} (law : Lawful H A nodes) {AE : merkle.proof.LeafBytes E}
+  (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
 
 /-- The bytes of the element at index `i` of `els`, or the empty slice past its end. -/
 noncomputable def elemOf (els : List E) (i : Nat) : Slice Std.U8 :=

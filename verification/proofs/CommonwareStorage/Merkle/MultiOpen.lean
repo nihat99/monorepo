@@ -25,8 +25,8 @@ open environment.extract
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
   {nodes : N}
 
-variable (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
-  (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+variable (law : Lawful H A nodes) {AE : merkle.proof.LeafBytes E}
+  (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
 
 /-- A node that `rebuildMN` rebuilds from its two children, split at `mid`. -/
 theorem rebuildMN_node (inputs : multi.Multi E D) (p : Std.U64) (n f lo hi mid : Nat)

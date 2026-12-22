@@ -48,8 +48,8 @@ end Complete
 
 section One
 
-variable (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
-  (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+variable (law : Lawful H A nodes) {AE : merkle.proof.LeafBytes E}
+  (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
 
 omit law in
 /-- A rebuild of an opening never moves the cursor back. -/
@@ -308,8 +308,8 @@ end One
 
 /-! ## One-element range proofs -/
 
-variable (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
-  (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+variable (law : Lawful H A nodes) {AE : merkle.proof.LeafBytes E}
+  (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
 
 include law ae in
 /-- A range proof of one element that `range_root` accepts gives the same root under

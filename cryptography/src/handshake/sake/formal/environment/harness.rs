@@ -13,7 +13,7 @@ use super::{
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
     super::{
-        super::{Error, exchange::EphemeralPublicKey, protocol},
+        super::{EphemeralPublicKey, Error, protocol},
         claims::inputs::{Peer, SynAckFields, SynFields},
     },
     model::public::{Key, Participant, Sig},
@@ -134,12 +134,18 @@ pub(crate) fn public_context(peer: &Peer) -> protocol::Context<Participant, Key>
     )
 }
 
+/// The names of `peer` for production's public steps.
+#[cfg(any(test, feature = "fuzz", lawful))]
+pub(crate) fn names(peer: &Peer) -> protocol::Names<'_> {
+    protocol::Names::new(&peer.local_name, &peer.peer_name)
+}
+
 /// The `Syn` with `fields`.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn syn(fields: &SynFields) -> protocol::Syn<Sig> {
     protocol::Syn {
         time_ms: fields.time_ms,
-        epk: fields.epk.clone(),
+        ek: fields.epk.clone(),
         sig: fields.sig,
     }
 }
@@ -149,7 +155,7 @@ pub(crate) fn syn(fields: &SynFields) -> protocol::Syn<Sig> {
 pub(crate) fn syn_ack(fields: &SynAckFields) -> protocol::SynAck<Sig> {
     protocol::SynAck {
         time_ms: fields.time_ms,
-        epk: fields.epk.clone(),
+        ct: fields.epk.clone(),
         sig: fields.sig,
         confirmation: fields.confirmation,
     }
@@ -214,9 +220,9 @@ pub(crate) fn same_transcript(a: &Transcript, b: &Transcript) -> bool {
 /// Whether two ephemeral public keys have the same encoding.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn same_epk(a: &EphemeralPublicKey, b: &EphemeralPublicKey) -> bool {
-    let mut ta = Transcript::new(b"", transcript::Version::V1);
+    let mut ta: Transcript = Transcript::new(b"", transcript::Version::V1);
     ta.commit(a.encode());
-    let mut tb = Transcript::new(b"", transcript::Version::V1);
+    let mut tb: Transcript = Transcript::new(b"", transcript::Version::V1);
     tb.commit(b.encode());
     same_summary(&ta.summarize(), &tb.summarize())
 }

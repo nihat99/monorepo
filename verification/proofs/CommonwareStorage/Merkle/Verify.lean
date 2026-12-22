@@ -39,9 +39,9 @@ which hold it and give different elements there. -/
           input.location.val - input.b.start.1.val < (alloc.vec.Vec.deref input.b.elements).length),
         i.val = input.location.val - input.a.start.1.val ∧
         j.val = input.location.val - input.b.start.1.val ∧
-        elemF ae ((alloc.vec.Vec.deref input.a.elements).val[input.location.val -
+        elemF (leafBytes_blanket ae) ((alloc.vec.Vec.deref input.a.elements).val[input.location.val -
             input.a.start.1.val]'ina.2) ≠
-          elemF ae ((alloc.vec.Vec.deref input.b.elements).val[input.location.val -
+          elemF (leafBytes_blanket ae) ((alloc.vec.Vec.deref input.b.elements).val[input.location.val -
             input.b.start.1.val]'inb.2) ⦄ := by
   have hca : (UScalar.cast .U64 input.a.elements.len).val = input.a.elements.length := by
     simp [alloc.vec.Vec.len]
@@ -53,6 +53,8 @@ which hold it and give different elements there. -/
   have cast_b : ∀ x : Std.U64, x.val < input.b.elements.length →
       (UScalar.cast .Usize x).val = x.val := fun x h =>
     cast_usize_val (alloc.vec.Vec.deref input.b.elements) x (by simpa [alloc.vec.Vec.deref])
+  have h_as_ref : ∀ e, AE.as_ref e ⦃ s => s = elemF (leafBytes_blanket ae) e ⦄ := fun e => by
+    rw [Classical.choose_spec (ae e), elemF_blanket ae]; simp
   unfold merkle_preconditions
   step*
   have hi := cast_a i4 (by scalar_tac)
@@ -74,10 +76,10 @@ theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
     claims.verify_range_binding FI HI AE hasher input ⦃ r => r = true ⦄ := by
   have law := surface.lawful ret hasher
   obtain ⟨root, location, ⟨proofA, startA, eaV⟩, ⟨proofB, startB, ebV⟩⟩ := input
-  obtain ⟨xa, hxa, hxap⟩ := spec_exists (range_root_listed law ae proofA.leaves.1
+  obtain ⟨xa, hxa, hxap⟩ := spec_exists (range_root_listed law (leafBytes_blanket ae) proofA.leaves.1
     proofA.inactive_peaks startA.1 (UScalar.cast .U64 (alloc.vec.Vec.deref eaV).len)
     (alloc.vec.Vec.deref eaV) proofA.digests.deref)
-  obtain ⟨xb, hxb, hxbp⟩ := spec_exists (range_root_listed law ae proofB.leaves.1
+  obtain ⟨xb, hxb, hxbp⟩ := spec_exists (range_root_listed law (leafBytes_blanket ae) proofB.leaves.1
     proofB.inactive_peaks startB.1 (UScalar.cast .U64 (alloc.vec.Vec.deref ebV).len)
     (alloc.vec.Vec.deref ebV) proofB.digests.deref)
   obtain ⟨ra, ua⟩ := xa
@@ -98,6 +100,8 @@ theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
   generalize alloc.vec.Vec.deref ebV = eb at *
   have hca := cast_len_u64 ea
   have hcb := cast_len_u64 eb
+  have h_as_ref : ∀ e, AE.as_ref e ⦃ s => s = elemF (leafBytes_blanket ae) e ⦄ := fun e => by
+    rw [Classical.choose_spec (ae e), elemF_blanket ae]; simp
   step*
   step with surface.verify_range_inclusion.spec ret ae proofA hasher startA ea root
     (by scalar_tac)
@@ -114,12 +118,12 @@ theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
       obtain ⟨La, ua, fa, hla', hfa, rfl⟩ := hla ra' rfl
       obtain ⟨Lb, ub, fb, hlb', hfb, rfl⟩ := hlb rb' rfl
       step*
-      have ea_eq : a = elemF ae (ea.val[location.val - startA.1.val]'ina.2) := by
+      have ea_eq : a = elemF (leafBytes_blanket ae) (ea.val[location.val - startA.1.val]'ina.2) := by
         rw [a_post, t_post]; congr 1; simp [hi]
-      have eb_eq : b = elemF ae (eb.val[location.val - startB.1.val]'inb.2) := by
+      have eb_eq : b = elemF (leafBytes_blanket ae) (eb.val[location.val - startB.1.val]'inb.2) := by
         rw [b_post, t1_post]; congr 1; simp [hj]
       rw [ea_eq, eb_eq]
-      step with extract_range.spec law ae location proofA.leaves.1 proofB.leaves.1 startA.1
+      step with extract_range.spec law (leafBytes_blanket ae) location proofA.leaves.1 proofB.leaves.1 startA.1
         startB.1 proofA.inactive_peaks proofB.inactive_peaks ea eb proofA.digests.deref
         proofB.digests.deref La Lb ua ub fa fb hla' hlb' hfa hfb (b3_post.mp ‹_›) ina inb differ
       rw [← ea_eq, ← eb_eq] at *
@@ -130,7 +134,8 @@ theorem verify_range_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
 /-- A root that `multi_root` returns is the one its model computes. -/
 theorem multi_root_some {N : Type _} {H : element.Nodes N D}
     {AD : core.convert.AsRef D (Slice Std.U8)} {nodes : N} (law : Lawful H AD nodes)
-    {AE : core.convert.AsRef E (Slice Std.U8)} (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+    {AE : merkle.proof.LeafBytes E}
+    (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
     {leaves : Std.U64} {inactive : Std.Usize} {inputs : multi.Multi E D} {r : D}
     (h : multi.multi_root H AE AD nodes leaves inactive inputs = ok (some r)) :
     (multiListN law ae leaves inputs).bind (fun l =>
@@ -179,8 +184,13 @@ theorem verify_multi_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
       simp only [Std.bind_ok, uncurry]
       rw [hinB]
       simp only [Std.bind_ok, uncurry]
-      have hsA := multi_root_some law ae' hrootA
-      have hsB := multi_root_some law ae' hrootB
+      have hsA := multi_root_some law (leafBytes_blanket ae') hrootA
+      have hsB := multi_root_some law (leafBytes_blanket ae') hrootB
+      have h_as_ref : ∀ e, AE.as_ref e ⦃ s => s = elemF (leafBytes_blanket ae) e ⦄ := fun e => by
+        rw [Classical.choose_spec (ae e), elemF_blanket ae]; simp
+      have h_as_ref' : ∀ s, (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s ⦃ s' => s' = s ⦄ :=
+        fun s => by simp [Shared0T.Insts.CoreConvertAsRef.as_ref, Slice.Insts.CoreConvertAsRefSlice.as_ref]
+      have hae' := leafBytes_blanket ae'
       step*
       rw [‹o4 = some ra›] at o4_post
       rw [‹o5 = some rb›] at o5_post
@@ -204,23 +214,23 @@ theorem verify_multi_binding_true {AE : core.convert.AsRef E (Slice Std.U8)}
         simp only [hv, List.getElem_map]
         rw [← l1_post]
         simpa using ‹¬(l1.1 != location) = true›
-      have hE : ∀ s, elemF ae' s = s := fun s => by
+      have hE : ∀ s, elemF (leafBytes_blanket ae') s = s := fun s => by
+        rw [elemF_blanket ae']
         have h1 : (Shared0T.Insts.CoreConvertAsRef
             (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref s = ok s := rfl
-        have h2 := elem.spec ae' s
-        rw [h1, Std.WP.spec_ok] at h2
-        exact h2.symm
+        have h2 := Classical.choose_spec (ae' s)
+        exact Eq.mp ok.injEq (h2.symm.trans h1)
       have hea : ka.val < XA.deref.val.length := by simp [deref_val, hXA]; exact hka1
       have heb : kb.val < XB.deref.val.length := by simp [deref_val, hXB]; exact hkb1
-      have ea_eq : a = elemF ae' (XA.deref.val[ka.val]'hea) := by
+      have ea_eq : a = elemF (leafBytes_blanket ae') (XA.deref.val[ka.val]'hea) := by
         rw [hE, a_post]; simp [deref_val]
-      have eb_eq : b4 = elemF ae' (XB.deref.val[kb.val]'heb) := by
+      have eb_eq : b4 = elemF (leafBytes_blanket ae') (XB.deref.val[kb.val]'heb) := by
         rw [hE, b4_post]; simp [deref_val]
-      have differ : elemF ae' (XA.deref.val[ka.val]'hea) ≠
-          elemF ae' (XB.deref.val[kb.val]'heb) := by
+      have differ : elemF (leafBytes_blanket ae') (XA.deref.val[ka.val]'hea) ≠
+          elemF (leafBytes_blanket ae') (XB.deref.val[kb.val]'heb) := by
         rw [← ea_eq, ← eb_eq]; exact fun h => ‹¬b5 = true› (b5_post.mpr h)
       rw [ea_eq, eb_eq]
-      step with extract_multi.spec law ae' location proofA.leaves.1 proofB.leaves.1
+      step with extract_multi.spec law (leafBytes_blanket ae') location proofA.leaves.1 proofB.leaves.1
         proofA.inactive_peaks proofB.inactive_peaks _ _ LA' LB' fa fb hLA' hLB' hfa hfb
         (b6_post.mp ‹_›) ka.val kb.val hka hkb (fun h1 h2 => differ) hea heb
       obtain ⟨c, hc, coll⟩ := o6_post hea heb

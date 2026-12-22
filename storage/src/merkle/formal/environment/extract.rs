@@ -23,6 +23,7 @@ pub(crate) mod single;
 
 use super::super::{
     super::proof::{
+        LeafBytes,
         element::{Nodes, Peak, bag_back, fold_from},
         multi::{Multi, child, multi_list},
         range::{Inputs, Listed, range_layout, range_list, rebuild, rebuild_peaks},
@@ -31,6 +32,7 @@ use super::super::{
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
+use bytes::BytesMut;
 use single::{root_digest, root_folded};
 
 /// Whether two node inputs `(la, ra)` and `(lb, rb)` differ while their digests `da` and `db`
@@ -232,7 +234,7 @@ where
 /// `reconstruct` reads them. Returns the index of the first unread sibling, or `None` if the
 /// proof is rejected.
 #[allow(clippy::too_many_arguments)]
-fn open_range<N: Nodes, E: AsRef<[u8]>>(
+fn open_range<N: Nodes, E: LeafBytes>(
     nodes: &N,
     position: u64,
     height: u32,
@@ -254,6 +256,7 @@ fn open_range<N: Nodes, E: AsRef<[u8]>>(
         return None;
     }
     let mut unused = Vec::new();
+    let mut scratch = BytesMut::new();
     if location < first || location - first < half {
         let cursor = match open_range(
             nodes,
@@ -277,6 +280,7 @@ fn open_range<N: Nodes, E: AsRef<[u8]>>(
             cursor,
             false,
             &mut unused,
+            &mut scratch,
         ) {
             Ok((digest, cursor)) => {
                 out.push(digest);
@@ -294,6 +298,7 @@ fn open_range<N: Nodes, E: AsRef<[u8]>>(
             cursor,
             false,
             &mut unused,
+            &mut scratch,
         ) {
             Ok((digest, cursor)) => {
                 out.push(digest);
@@ -373,7 +378,7 @@ fn push_without<D: Copy>(list: &[D], mut i: usize, end: usize, at: usize, out: &
 /// They are the range proof's peak list, cut as the layout of the one location folds it, without
 /// the peak that holds `location`, and then the opening of that peak. Returns `None` if the
 /// range proof is rejected or does not hold `location`.
-fn single_of_range<N: Nodes, E: AsRef<[u8]>>(
+fn single_of_range<N: Nodes, E: LeafBytes>(
     nodes: &N,
     location: u64,
     leaves: u64,
@@ -428,6 +433,7 @@ fn single_of_range<N: Nodes, E: AsRef<[u8]>>(
         siblings: &digests[listed.head..],
     };
     let mut rebuilt = Vec::new();
+    let mut scratch = BytesMut::new();
     let cursor = match rebuild_peaks(
         nodes,
         &peaks,
@@ -438,6 +444,7 @@ fn single_of_range<N: Nodes, E: AsRef<[u8]>>(
         false,
         &mut unused,
         &mut rebuilt,
+        &mut scratch,
     ) {
         Ok(cursor) => cursor,
         Err(_) => return None,
@@ -463,7 +470,7 @@ fn single_of_range<N: Nodes, E: AsRef<[u8]>>(
 /// holds a single-element proof of `location`, where the proofs give the elements `a` and `b`,
 /// and [`extract_root`] searches the two.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn extract_range<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn extract_range<N: Nodes, E: LeafBytes>(
     nodes: &N,
     location: u64,
     a: &[u8],
@@ -498,7 +505,7 @@ where
 /// and appends to `out` the digests that `child` gives the subtrees off the path, in the order
 /// `reconstruct` reads them. Returns whether the proof gives them all.
 #[allow(clippy::too_many_arguments)]
-fn open_multi<N: Nodes, E: AsRef<[u8]>>(
+fn open_multi<N: Nodes, E: LeafBytes>(
     nodes: &N,
     position: u64,
     height: u32,
@@ -539,6 +546,7 @@ where
         ) {
             return false;
         }
+        let mut scratch = BytesMut::new();
         match child(
             nodes,
             right,
@@ -548,6 +556,7 @@ where
             mid,
             hi,
             lo < mid,
+            &mut scratch,
         ) {
             Some(digest) => {
                 out.push(digest);
@@ -556,7 +565,18 @@ where
             None => false,
         }
     } else {
-        match child(nodes, left, height - 1, first, inputs, lo, mid, mid < hi) {
+        let mut scratch = BytesMut::new();
+        match child(
+            nodes,
+            left,
+            height - 1,
+            first,
+            inputs,
+            lo,
+            mid,
+            mid < hi,
+            &mut scratch,
+        ) {
             Some(digest) => out.push(digest),
             None => return false,
         }
@@ -579,7 +599,7 @@ where
 /// `inactive` inactive peaks, from the multi-proof `inputs`. They are the multi-proof's peak
 /// list, cut as the layout of the one location folds it, without the peak that holds `location`,
 /// and then the opening of that peak. Returns `None` if the multi-proof is rejected.
-fn single_of_multi<N: Nodes, E: AsRef<[u8]>>(
+fn single_of_multi<N: Nodes, E: LeafBytes>(
     nodes: &N,
     location: u64,
     leaves: u64,
@@ -645,7 +665,7 @@ where
 /// inputs: each holds a single-element proof of `location`, where the proofs give the elements
 /// `ea` and `eb`, and [`extract_root`] searches the two.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn extract_multi<N: Nodes, E: AsRef<[u8]>>(
+pub(crate) fn extract_multi<N: Nodes, E: LeafBytes>(
     nodes: &N,
     location: u64,
     ea: &[u8],

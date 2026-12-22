@@ -108,15 +108,41 @@ decreasing_by all_goals scalar_decr_tac
 
 /-! ## Rebuilding a subtree -/
 
-variable (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
-  (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+variable (law : Lawful H A nodes) {AE : merkle.proof.LeafBytes E}
+  (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
 
-/-- The bytes of an element, as `as_ref` returns them. -/
+/-- The bytes of an element, as `as_bytes` returns them (independent of `scratch`). -/
 noncomputable def elemF (e : E) : Slice Std.U8 := Classical.choose (ae e)
 
 omit law in
-@[step] theorem elem.spec (e : E) : AE.as_ref e ⦃ s => s = elemF ae e ⦄ := by
-  rw [Classical.choose_spec (ae e)]; simp [elemF]
+@[step] theorem bytesMut_new.spec :
+    bytes.bytes_mut.BytesMut.new ⦃ b => b = { data := alloc.vec.Vec.new Std.U8 } ⦄ := by
+  unfold bytes.bytes_mut.BytesMut.new
+  simp
+
+@[step] theorem elem.spec (e : E) (scratch : bytes.bytes_mut.BytesMut) :
+    AE.as_bytes e scratch ⦃ r => r.1 = elemF ae e ⦄ := by
+  obtain ⟨scratch', h⟩ := Classical.choose_spec (ae e) scratch
+  rw [h]; simp [elemF]
+
+/-- Any `AsRef<[u8]>` satisfies the `LeafBytes` contract via `LeafBytes.Blanket`. -/
+theorem leafBytes_blanket {E : Type _} {AE : core.convert.AsRef E (Slice Std.U8)}
+    (ae : ∀ e, ∃ s, AE.as_ref e = ok s) :
+    ∀ e, ∃ s, ∀ scratch, ∃ scratch',
+      (merkle.proof.LeafBytes.Blanket AE).as_bytes e scratch = ok (s, scratch') := by
+  intro e
+  obtain ⟨s, hs⟩ := ae e
+  exact ⟨s, fun scratch =>
+    ⟨scratch, by simp [merkle.proof.LeafBytes.Blanket, merkle.proof.LeafBytes.Blanket.as_bytes, hs]⟩⟩
+
+theorem elemF_blanket {E : Type _} {AE : core.convert.AsRef E (Slice Std.U8)}
+    (ae : ∀ e, ∃ s, AE.as_ref e = ok s) (e : E) :
+    elemF (leafBytes_blanket ae) e = Classical.choose (ae e) := by
+  have h1 := elem.spec (leafBytes_blanket ae) e { data := alloc.vec.Vec.new Std.U8 }
+  have h2 := Classical.choose_spec (ae e)
+  dsimp only [merkle.proof.LeafBytes.Blanket, merkle.proof.LeafBytes.Blanket.as_bytes] at h1
+  rw [h2, Std.bind_ok, Std.WP.spec_ok] at h1
+  exact h1.symm
 
 /-- `rebuild` as a pure function, without collection: the digest of the subtree at `p` with
 `2 ^ n` leaves from location `f`, for the range `[s, e)` with elements `els` indexed by location
@@ -187,9 +213,10 @@ set_option maxHeartbeats 4000000 in
 include law ae in
 /-- `rebuild` computes `rebuildN` and, without collection, leaves `collected` alone. -/
 @[step] theorem rebuild.spec (p : Std.U64) (height : Std.U32) (first : Std.U64)
-    (inputs : range.Inputs E D) (cursor : Std.Usize) (collected : alloc.vec.Vec (Std.U64 × D)) :
-    range.rebuild H AE nodes p height first inputs cursor false collected ⦃ r =>
-      r.2 = collected ∧ okOf r.1 = rebuildN law ae inputs.start.val inputs.end.val
+    (inputs : range.Inputs E D) (cursor : Std.Usize) (collected : alloc.vec.Vec (Std.U64 × D))
+    (scratch : bytes.bytes_mut.BytesMut) :
+    range.rebuild H AE nodes p height first inputs cursor false collected scratch ⦃ r =>
+      r.2.1 = collected ∧ okOf r.1 = rebuildN law ae inputs.start.val inputs.end.val
         inputs.elements.val inputs.siblings.val p height.val first.val cursor.val ⦄ := by
   unfold range.rebuild
   split
@@ -310,13 +337,14 @@ include law ae in
 /-- `rebuild_peaks` computes `rebuildPeaksN` and appends its digests to `list`. -/
 @[step] theorem rebuild_peaks.spec (peaks : Slice element.Peak) (k last : Std.Usize)
     (inputs : range.Inputs E D) (cursor : Std.Usize) (collected : alloc.vec.Vec (Std.U64 × D))
-    (list : alloc.vec.Vec D) (room : list.length + (peaks.length - k.val) < Usize.max) :
-    range.rebuild_peaks H AE nodes peaks k last inputs cursor false collected list ⦃ r =>
+    (list : alloc.vec.Vec D) (scratch : bytes.bytes_mut.BytesMut)
+    (room : list.length + (peaks.length - k.val) < Usize.max) :
+    range.rebuild_peaks H AE nodes peaks k last inputs cursor false collected list scratch ⦃ r =>
       r.2.1 = collected ∧
       match r.1 with
       | .Ok c => ∃ ds, rebuildPeaksN law ae inputs.start.val inputs.end.val inputs.elements.val
           inputs.siblings.val peaks.val k.val last.val cursor.val = some (ds, c.val) ∧
-          r.2.2.val = list.val ++ ds
+          r.2.2.1.val = list.val ++ ds
       | .Err _ => rebuildPeaksN law ae inputs.start.val inputs.end.val inputs.elements.val
           inputs.siblings.val peaks.val k.val last.val cursor.val = none ⦄ := by
   unfold range.rebuild_peaks

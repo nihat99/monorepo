@@ -11,7 +11,7 @@ use super::{
         inputs,
     },
     environment::{
-        harness::{public_context, syn as harness_syn},
+        harness::{names, public_context, syn as harness_syn},
         rules::{self, Context, Syn, Terms, Window},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
@@ -570,7 +570,15 @@ fn production_and_model_reject_reencoded_key() {
         let mut rng = test_rng();
         let (_, syn) = dial_start(
             &mut rng,
-            Ctx::new(&[1], 10, 0..100, key(1), key(2).public_key(), version(v1)),
+            Ctx::<_, _, super::super::X25519, crate::Blake3>::new(
+                &[1],
+                10,
+                0..100,
+                key(1),
+                key(2).public_key(),
+                version(v1),
+            ),
+            protocol::Names::new(&[], &[]),
         );
         let mut bytes = syn.encode().to_vec();
         // The key follows the 8 bytes of the timestamp; its last byte holds the top bit.
@@ -579,7 +587,15 @@ fn production_and_model_reject_reencoded_key() {
             .unwrap_or_else(|_| panic!("a re-encoded key decodes"));
         let production_error = listen_start(
             &mut rng,
-            Ctx::new(&[1], 10, 0..100, key(2), key(1).public_key(), version(v1)),
+            Ctx::<_, _, super::super::X25519, crate::Blake3>::new(
+                &[1],
+                10,
+                0..100,
+                key(2),
+                key(1).public_key(),
+                version(v1),
+            ),
+            protocol::Names::new(&[], &[]),
             reencoded,
         )
         .err()
@@ -872,6 +888,7 @@ fn public_claims_hold_on_honest_and_rejected_messages() {
                             protocol::listen_start(
                                 Zeros,
                                 public_context(&forged.listener),
+                                names(&forged.listener),
                                 harness_syn(&forged.msg)
                             )
                             .is_err()
@@ -919,5 +936,7 @@ fn copy_peer(peer: &inputs::Peer) -> inputs::Peer {
         version: peer.version,
         local: peer.local,
         remote: peer.remote,
+        local_name: peer.local_name.clone(),
+        peer_name: peer.peer_name.clone(),
     }
 }

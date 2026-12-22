@@ -37,6 +37,8 @@ Rules
 7. A formal module with claims allows dead code under cfg(lawful)
    (#![cfg_attr(lawful, allow(dead_code))]): cargo lawful compiles it for the claims alone,
    without the tests and the fuzzer that call the rest, and the workspace denies warnings.
+8. Every function listed under `-abstract-externals` in `lawful.toml` is documented in a row
+   of the `## What is not proved` table of a `verification/*/README.md`.
 
 Usage
 -----
@@ -204,6 +206,56 @@ def gates(checker: Checker, path: Path):
                                f"{' '.join(cfg.split())}")
 
 
+def abstract_externals(lawful_toml: Path) -> list[tuple[str, str]]:
+    """Return (package, pattern) for every -abstract-externals entry in lawful.toml."""
+    if not lawful_toml.is_file():
+        return []
+    text = "\n".join(line.split("#", 1)[0] for line in lawful_toml.read_text().splitlines())
+    pkg_re = re.compile(r"^\[package\.([^\]]+)\]\s*$", re.M)
+    ext_re = re.compile(r'"-abstract-externals"\s*,\s*"([^"]+)"')
+    sections = list(pkg_re.finditer(text))
+    found: list[tuple[str, str]] = []
+    for i, match in enumerate(sections):
+        pkg = match.group(1).strip()
+        start = match.end()
+        end = sections[i + 1].start() if i + 1 < len(sections) else len(text)
+        body = text[start:end]
+        for ext in ext_re.finditer(body):
+            found.append((pkg, ext.group(1)))
+    return found
+
+
+def documented_gaps(root: Path) -> str:
+    """Concatenate all table rows under '## What is not proved' in verification/*/README.md."""
+    verification = root / "verification"
+    if not verification.is_dir():
+        return ""
+    rows: list[str] = []
+    for readme in sorted(verification.glob("*/README.md")):
+        in_section = False
+        for line in readme.read_text().splitlines():
+            if line.startswith("## "):
+                in_section = line.strip() == "## What is not proved"
+                continue
+            if in_section and line.lstrip().startswith("|"):
+                rows.append(line)
+    return "\n".join(rows)
+
+
+def check_abstract_externals(checker: Checker, root: Path):
+    """Rule 8: every -abstract-externals pattern in lawful.toml is documented under
+    '## What is not proved' in a verification/*/README.md."""
+    lawful_toml = root / "lawful.toml"
+    gaps = documented_gaps(root)
+    for pkg, pattern in abstract_externals(lawful_toml):
+        if pattern not in gaps:
+            checker.report(
+                lawful_toml,
+                f"-abstract-externals '{pattern}' (in package {pkg}) is not documented in any "
+                f"verification/*/README.md 'What is not proved' table",
+            )
+
+
 def main() -> int:
     start = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     root = Path(git(start, "rev-parse", "--show-toplevel").strip())
@@ -231,6 +283,7 @@ def main() -> int:
     for path in files:
         if "formal" not in path.relative_to(root).parts[:-1] and path.name != "formal.rs":
             gates(checker, path)
+    check_abstract_externals(checker, root)
 
     for problem in checker.problems:
         print(problem, file=sys.stderr)

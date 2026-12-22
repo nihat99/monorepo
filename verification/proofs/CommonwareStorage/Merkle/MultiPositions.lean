@@ -205,19 +205,19 @@ theorem collect_multi_siblings.reads (hasher : H) {A : core.convert.AsRef D (Sli
       (∀ j (hj : j < L.length), lo ≤ j → j < hi →
         t.leaf_start.1.val ≤ (L[j]'hj).val ∧ (L[j]'hj).val < t.leaf_start.1.val + 2 ^ n) →
       out.length + n * (hi - lo) ≤ Std.Usize.max →
-      merkle.proof.Subtree.collect_multi_siblings FI t locs out ⦃ out' =>
+      merkle.proof.Subtree.collect_multi_siblings_by FI (locIdFn FI) t locs () out ⦃ out' =>
         out'.val.map (fun x => x.1) = out.val.map (fun x => x.1) ++
           (readsMN law el L t.pos.1 n t.leaf_start.1.val lo hi).map Prod.fst ⦄ := by
   intro n
   induction n with
   | zero =>
     intro t locs out lo hi hh _ _ _ _ _ _ _
-    rw [merkle.proof.Subtree.collect_multi_siblings]
+    rw [merkle.proof.Subtree.collect_multi_siblings_by]
     have : t.height = 0#u32 := by apply UScalar.eq_of_val_eq; simpa using hh
     simp [this, readsMN]
   | succ n ih =>
     intro t locs out lo hi hh h64 hs hlocs hlh hhi hin hout
-    rw [merkle.proof.Subtree.collect_multi_siblings]
+    rw [merkle.proof.Subtree.collect_multi_siblings_by]
     have : ¬ t.height = 0#u32 := fun e => by rw [e] at hh; simp at hh
     simp only [this, ite_false]
     obtain ⟨⟨lp, rp⟩, hc⟩ := ret.children t.pos t.height
@@ -244,13 +244,16 @@ theorem collect_multi_siblings.reads (hasher : H) {A : core.convert.AsRef D (Sli
     have P := splitN_part L sL lo hi (t.leaf_start.1.val + 2 ^ n) (by omega) hhi
     generalize hm : splitN L lo hi (t.leaf_start.1.val + 2 ^ n) = m at bd P
     step with core.slice.Slice.partition_point.spec
-      (merkle.proof.Subtree.collect_multi_siblings.closure.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool
-        FI) locs right.leaf_start (fun x => decide (x.1.val < right.leaf_start.1.val))
+      (merkle.proof.Subtree.collect_multi_siblings_by.closure.Insts.CoreOpsFunctionFnMutTupleShared2TBool
+        FI (locIdFn FI)) locs ((), right.leaf_start) (fun x => decide (x.1.val < right.leaf_start.1.val))
       (by
         intro x _
-        simp only [merkle.proof.Subtree.collect_multi_siblings.closure.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool,
-          merkle.proof.Subtree.collect_multi_siblings.closure.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool.call_mut,
-          location_lt_eq, Std.bind_ok])
+        simp only [merkle.proof.Subtree.collect_multi_siblings_by.closure.Insts.CoreOpsFunctionFnMutTupleShared2TBool,
+          merkle.proof.Subtree.collect_multi_siblings_by.closure.Insts.CoreOpsFunctionFnMutTupleShared2TBool.call_mut,
+          locIdFn,
+          merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+          merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call,
+          location_lt_eq, Std.bind_ok]; rfl)
       (by
         intro i j hi' hj hij hp
         simp only [decide_eq_true_eq] at hp ⊢
@@ -403,18 +406,18 @@ theorem multi_proof_positions_loop.reads (hasher : H) {A : core.convert.AsRef D 
       (∀ j (hj : j < L.length), lo ≤ j →
         leaf_start.1.val ≤ (L[j]'hj).val ∧ (L[j]'hj).val < leaves) →
       positions.length + 63 * (L.length - lo) + peaks.length ≤ Std.Usize.max →
-      merkle.proof.multi_proof_positions_loop0_loop0 FI it locations positions remaining
+      merkle.proof.multi_proof_positions_by_loop0_loop0 FI (locIdFn FI) it locations () positions remaining
         leaf_start ⦃ r => r.val.map (fun x => x.1) = positions.val.map (fun x => x.1) ++
           (peakReadsN law el L peaks lo).map Prod.fst ⦄ := by
   induction tr with
   | done ho =>
     intro positions remaining leaf_start lo _ _ _ _ _
-    rw [merkle.proof.multi_proof_positions_loop0_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0_loop0]
     simp [ho, peakReadsN]
   | @step it it' p h pk rest ho hpos hh tr ih =>
     intro positions remaining leaf_start lo hv hrem hlo hin hroom
     simp only [List.length_cons] at hroom
-    rw [merkle.proof.multi_proof_positions_loop0_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0_loop0]
     simp only [ho, Std.bind_ok]
     simp only [ValidFrom] at hv
     obtain ⟨hst, hh64, hfit, hv'⟩ := hv
@@ -436,13 +439,16 @@ theorem multi_proof_positions_loop.reads (hasher : H) {A : core.convert.AsRef D 
     have P := splitN_part L sL lo L.length (leaf_start.1.val + 2 ^ h.val) hlo (le_refl _)
     generalize hm : splitN L lo L.length (leaf_start.1.val + 2 ^ h.val) = m at bd P
     step with core.slice.Slice.partition_point.spec
-      (merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool
-        FI) remaining ls1 (fun x => decide (x.1.val < ls1.1.val))
+      (merkle.proof.multi_proof_positions_by.closure_1.Insts.CoreOpsFunctionFnMutTupleShared2TBool
+        FI (locIdFn FI)) remaining ((), ls1) (fun x => decide (x.1.val < ls1.1.val))
       (by
         intro x _
-        simp only [merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool,
-          merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool.call_mut,
-          location_lt_eq, Std.bind_ok])
+        simp only [merkle.proof.multi_proof_positions_by.closure_1.Insts.CoreOpsFunctionFnMutTupleShared2TBool,
+          merkle.proof.multi_proof_positions_by.closure_1.Insts.CoreOpsFunctionFnMutTupleShared2TBool.call_mut,
+          locIdFn,
+          merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+          merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call,
+          location_lt_eq, Std.bind_ok]; rfl)
       (by
         intro i j hi' hj hij hp
         simp only [decide_eq_true_eq] at hp ⊢
@@ -580,13 +586,16 @@ theorem location_eq_eq (a b : merkle.location.Location F) :
   obtain ⟨a, _⟩ := a; obtain ⟨b, _⟩ := b
   simp [merkle.location.Location.Insts.CoreCmpPartialEqLocation.eq]
 
-/-- The bounds check of `multi_proof_positions` accepts a location below a valid leaf count. -/
-theorem check_bounds_ok (c : merkle.proof.multi_proof_positions.closure F PT NT PHT)
+omit ret in
+/-- The bounds check of `multi_proof_positions_by` accepts a location below a valid leaf count. -/
+theorem check_bounds_ok
+    (c : merkle.proof.multi_proof_positions_by.closure F (merkle.location.Location F)
+      (merkle.proof.multi_proof_positions.closure F PT NT PHT) PT NT PHT)
     (l : merkle.location.Location F) (mx : merkle.location.Location F)
     (hm : FI.MAX_LEAVES = ok mx) (h1 : l.1.val + 1 ≤ c.1.val) (h2 : c.1.val ≤ mx.1.val) :
-    merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
-      FI c l = ok (.Ok ()) := by
-  unfold merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
+    merkle.proof.multi_proof_positions_by.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
+      FI (locIdFn FI) c l = ok (.Ok ()) := by
+  unfold merkle.proof.multi_proof_positions_by.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
     merkle.location.Location.checked_add
   obtain ⟨i, u⟩ := l
   simp only [hm, location_as_u64_eq, Std.bind_ok, lift]
@@ -619,7 +628,7 @@ theorem positions_tail.reads (hasher : H) {A : core.convert.AsRef D (Slice Std.U
     (hmax : 63 * L.length + 64 ≤ Std.Usize.max)
     (leaf_start : merkle.location.Location F) (hls : leaf_start.1 = 0#u64) :
     (do
-      let positions ← merkle.proof.multi_proof_positions_loop0_loop0 FI it locations
+      let positions ← merkle.proof.multi_proof_positions_by_loop0_loop0 FI (locIdFn FI) it locations ()
         (alloc.vec.Vec.new (merkle.position.Position F)) locations leaf_start
       let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut positions)
       let s1 ← core.slice.Slice.sort_unstable (merkle.position.Position.Insts.CoreCmpOrd FI) s
@@ -662,7 +671,7 @@ theorem multi_proof_positions_loop0.reads (hasher : H) {A : core.convert.AsRef D
       (∀ (h : iter.i < iter.slice.val.length),
         previous.1.val < (iter.slice.val[iter.i]'h).1.val) →
       (∀ x ∈ iter.slice.val, x.1.val < leaves.1.val) →
-      merkle.proof.multi_proof_positions_loop0 FI iter leaves locations size previous ⦃ r =>
+      merkle.proof.multi_proof_positions_by_loop0 FI (locIdFn FI) iter leaves locations () size previous ⦃ r =>
         ∃ ps, r = .Ok ps ∧
           (ps.val.map (fun x => x.1)).Perm
             ((peakReadsN law el (locations.val.map (fun x => x.1)) l 0).map Prod.fst) ∧
@@ -675,7 +684,7 @@ theorem multi_proof_positions_loop0.reads (hasher : H) {A : core.convert.AsRef D
     intro iter previous hn _ _ _
     have hnone : (iter.slice.val)[iter.i]? = none := by
       rw [List.getElem?_eq_none]; simp only [Slice.length] at hn; omega
-    rw [merkle.proof.multi_proof_positions_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0]
     step with core.slice.iter.IteratorSliceIter.next.spec iter as ⟨ o, iter1, ho, _, _ ⟩
     rw [ho, hnone]
     simp only
@@ -692,17 +701,20 @@ theorem multi_proof_positions_loop0.reads (hasher : H) {A : core.convert.AsRef D
   | succ n ih =>
     intro iter previous hn hasc' hprev hin'
     have hlt : iter.i < iter.slice.val.length := by simp only [Slice.length] at hn; omega
-    rw [merkle.proof.multi_proof_positions_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0]
     step with core.slice.iter.IteratorSliceIter.next.spec iter as ⟨ o, iter1, ho, hs1, hi1 ⟩
     rw [ho, List.getElem?_eq_getElem hlt]
-    simp only
+    simp only [locIdFn,
+      merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+      merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call,
+      Std.bind_ok]
     have hp := hprev hlt
     have hmem := hin' _ (List.getElem_mem hlt)
     rw [location_eq_eq, location_lt_eq]
     simp only [Std.bind_ok, show ¬ ((iter.slice.val[iter.i]'hlt).1 = previous.1) from
       fun e => by rw [e] at hp; omega, decide_false, Bool.false_eq_true, ite_false,
       show ¬ ((iter.slice.val[iter.i]'hlt).1.val < previous.1.val) by omega]
-    rw [check_bounds_ok ret _ _ mx hm (by omega) hlm]
+    rw [check_bounds_ok _ _ mx hm (by omega) hlm]
     simp only [Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
     have hi1' : iter1.i = iter.i + 1 := by rw [hi1]; simp [Slice.length, hlt]
     apply ih iter1 _ (by rw [hs1, hi1']; simp only [Slice.length] at hn ⊢; omega)
@@ -736,7 +748,7 @@ theorem multi_proof_positions.reads (hasher : H) {A : core.convert.AsRef D (Slic
   have hmax : 63 * locations.length + 64 ≤ Std.Usize.max := by omega
   obtain ⟨mx, size, hm, hlm, hsz, htf⟩ := peaks_some_size ret _ leaves.1 l hp
   obtain ⟨v, u⟩ := leaves
-  unfold merkle.proof.multi_proof_positions
+  unfold merkle.proof.multi_proof_positions merkle.proof.multi_proof_positions_by
   step with core.slice.Slice.split_first.spec locations as ⟨ o, ho1, ho2 ⟩
   cases o with
   | none =>
@@ -748,9 +760,13 @@ theorem multi_proof_positions.reads (hasher : H) {A : core.convert.AsRef D (Slic
     have hf := hin first (by rw [hl]; simp)
     have hu : ((v, u) : merkle.location.Location F) = (v, ()) := rfl
     rw [hu] at hlm hf ⊢
-    have hcb := check_bounds_ok ret (v, ()) first mx hm (by simpa using hf) hlm
-    step with (show merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
-      FI (v, ()) first ⦃ r => r = .Ok () ⦄ by rw [hcb]; simp) as ⟨ r, hr ⟩
+    simp only [locIdFn,
+      merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+      merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call,
+      Std.bind_ok]
+    have hcb := check_bounds_ok (v, ()) first mx hm (by simpa using hf) hlm
+    step with (show merkle.proof.multi_proof_positions_by.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
+      FI (locIdFn FI) (v, ()) first ⦃ r => r = .Ok () ⦄ by rw [hcb]; simp) as ⟨ r, hr ⟩
     subst hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, htf]
     simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,

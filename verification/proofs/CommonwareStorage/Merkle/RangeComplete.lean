@@ -52,7 +52,8 @@ theorem verify_true {AE : core.convert.AsRef E (Slice Std.U8)} {T4 II : Type _}
     (hle : proof.leaves.1.val ≤ m.1.val)
     (hin : start.1.val + els.length ≤ proof.leaves.1.val)
     (nodes : alloc.vec.Vec (Std.U64 × D))
-    (hr : merkle.proof.range.range_root (NI FI HI) AE { hasher, family := () } proof.leaves.1
+    (hr : merkle.proof.range.range_root (NI FI HI) (merkle.proof.LeafBytes.Blanket AE)
+      { hasher, family := () } proof.leaves.1
       proof.inactive_peaks start.1 (UScalar.cast .U64 els.len) els proof.digests.deref false
       (alloc.vec.Vec.new (Std.U64 × D)) = ok (.Ok r, nodes))
     (heq : HI.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.SpanInst.corecmpOrdInst.eqInst.partialEqInst.eq
@@ -65,7 +66,7 @@ theorem verify_true {AE : core.convert.AsRef E (Slice Std.U8)} {T4 II : Type _}
   have hne' : ¬els.len = 0#usize := fun h => hne (by
     have := congrArg UScalar.val h; simpa using this)
   simp only at hle hin hr
-  unfold merkle.proof.Proof.verify_range_inclusion merkle.proof.Proof.reconstruct_root
+  unfold merkle.proof.Proof.verify_range_inclusion merkle.proof.Proof.verify_range_inclusion_leaves
     merkle.proof.Proof.reconstruct_root_inner
   simp only [hit, hlen, hne', ite_false, Std.bind_ok, merkle.location.Location.is_valid_index,
     merkle.location.Location.checked_add, merkle.location.Location.as_u64, hm,
@@ -196,7 +197,7 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
   have hmax : elements.length ≤ Std.Usize.max / 4 := by scalar_tac
   have hpos : 0 < leaves.val := by scalar_tac
   have hsl : start.val < leaves.val := by scalar_tac
-  step with range_root_full law ae leaves inactive elements s
+  step with range_root_full law (leafBytes_blanket ae) leaves inactive elements s
     (alloc.vec.Vec.new (Std.U64 × D)) hleaves hpos (by simp [s_post])
     (by simp [alloc.vec.Vec.new]; scalar_tac) as ⟨ r, honest_nodes, hr ⟩
   cases r with
@@ -232,13 +233,13 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
       ⟨by rw [List.map_fst_zip (le_of_eq hlenS), deref_val],
         by rw [List.map_snd_zip (le_of_eq hlenS.symm), deref_val], hasc⟩
     have hsrt : Sorted sorted_positions.deref.val := sorted_of_asc _ hasc
-    have hent : ∀ e ∈ peakEntriesN law (elemOf ae elements.val) peaks.val,
+    have hent : ∀ e ∈ peakEntriesN law (elemOf (leafBytes_blanket ae) elements.val) peaks.val,
         e ∈ sorted_positions.val.zip sorted_digests.val := by
       intro e he
       apply sorted_positions_post2
       simp only [List.drop_zero, deref_val, hcol]
       exact List.mem_append_right _ (peakEntriesN_below law _ _ e he)
-    have hcall : ∀ (p : Std.U64) (d : D), (p, d) ∈ peakEntriesN law (elemOf ae elements.val) peaks.val →
+    have hcall : ∀ (p : Std.U64) (d : D), (p, d) ∈ peakEntriesN law (elemOf (leafBytes_blanket ae) elements.val) peaks.val →
         (claims.range_completeness.closure.Insts.CoreOpsFunctionFnTuplePositionOption FI HI AE).call
           (sorted_positions, sorted_digests) (p, ()) = ok (some d) := by
       intro p d hm
@@ -253,7 +254,7 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
       obtain ⟨f, hf, -⟩ := hroot
       have := foldPeaksN_le law _ _ _ hf
       simpa [alloc.vec.Vec.length] using this
-    step with prover.range_plan_build.spec law ret _ _ (elemOf ae elements.val) leaves start «end»
+    step with prover.range_plan_build.spec law ret _ _ (elemOf (leafBytes_blanket ae) elements.val) leaves start «end»
       peaks hvalid hsmall (by scalar_tac) plan inactive hI hpb hpo hpa hps
       (fun pk hpk => hcall _ _ (entries_mem law _ peaks.val pk hpk _
         (by simpa [peakDigestN] using entriesN_mem_root law _ pk.position pk.height.val pk.start.val)))
@@ -275,7 +276,7 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
     have hrlen : range.length = count.val := by
       simp only [Slice.length, hrv, List.length_take, List.length_drop]; scalar_tac
     have hrelem : ∀ i (h : i < range.val.length),
-        elemF ae range.val[i] = elemOf ae elements.val (start.val + i) := by
+        elemF (leafBytes_blanket ae) range.val[i] = elemOf (leafBytes_blanket ae) elements.val (start.val + i) := by
       intro i h
       have hi : start.val + i < elements.val.length := by
         simp only [Slice.length] at hrlen; simp only [hrv, List.length_take, List.length_drop] at h; scalar_tac
@@ -286,11 +287,11 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
     obtain ⟨size, it, htf, -, -⟩ := prover.peaks_some_run (hasher := hasher) ret leaves peaks hop
     have hlm : leaves.val ≤ m.1.val := try_from_le (leaves, ()) size m hm htf
     -- `range_root` rebuilds the honest root from the proof.
-    have hpd' : proof.digests.deref.val = proofDigests law (elemOf ae elements.val) start.val
+    have hpd' : proof.digests.deref.val = proofDigests law (elemOf (leafBytes_blanket ae) elements.val) start.val
         (start.val + (UScalar.cast .U64 range.len).val) inactive.val peaks.val := by
       rw [deref_val, hpd, cast_len_u64, hrlen, hcount]
-    obtain ⟨x, hx, hxp⟩ := spec_exists (range_root_honest law ae leaves inactive start
-      (UScalar.cast .U64 range.len) range proof.digests.deref (elemOf ae elements.val) peaks hpk hsmall hvalid
+    obtain ⟨x, hx, hxp⟩ := spec_exists (range_root_honest law (leafBytes_blanket ae) leaves inactive start
+      (UScalar.cast .U64 range.len) range proof.digests.deref (elemOf (leafBytes_blanket ae) elements.val) peaks hpk hsmall hvalid
       (by rw [cast_len_u64]; scalar_tac) (by rw [cast_len_u64]; scalar_tac) hI
       (by rw [cast_len_u64]) hrelem hpd' honest hroot)
     obtain ⟨xr, xn⟩ := x
@@ -323,17 +324,19 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
     by_cases hc1 : count = 1#u64
     · simp only [hc1, bne_self_eq_false, Bool.false_eq_true, ite_false]
       have hs1 : start.val < elements.length := by scalar_tac
+      have h_as_ref : ∀ e, AE.as_ref e ⦃ s => s = elemF (leafBytes_blanket ae) e ⦄ := fun e => by
+        rw [Classical.choose_spec (ae e), elemF_blanket ae]; simp
       step*
       unfold merkle.proof.Proof.verify_element_inclusion
       -- The element as a one-element range.
       have ae' : ∀ x, ∃ y, (Shared0T.Insts.CoreConvertAsRef
           (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref x = ok y := fun x => ⟨x, rfl⟩
-      have hE : ∀ x, elemF ae' x = x := fun x => by
+      have hE : ∀ x, elemF (leafBytes_blanket ae') x = x := fun x => by
+        rw [elemF_blanket ae']
         have h1 : (Shared0T.Insts.CoreConvertAsRef
             (Slice.Insts.CoreConvertAsRefSlice Std.U8)).as_ref x = ok x := rfl
-        have h2 := elem.spec ae' x
-        rw [h1, Std.WP.spec_ok] at h2
-        exact h2.symm
+        have h2 := Classical.choose_spec (ae' x)
+        exact Eq.mp ok.injEq (h2.symm.trans h1)
       obtain ⟨items1, hitems1, hitv1⟩ := spec_exists
         (core.iter.traits.iterator.Iterator.collect.default.take_array_into_iter.spec
           (T := Slice Std.U8) (N := 1#usize)
@@ -349,11 +352,11 @@ theorem range_completeness_true {AE : core.convert.AsRef E (Slice Std.U8)}
         apply UScalar.eq_of_val_eq; rw [Slice.len_val, hil1]; rfl
       have hcnt : (UScalar.cast .U64 items1.deref.len).val = 1 := by
         rw [cast_len_u64, hil1]
-      have hpd1 : proof.digests.deref.val = proofDigests law (elemOf ae elements.val) start.val
+      have hpd1 : proof.digests.deref.val = proofDigests law (elemOf (leafBytes_blanket ae) elements.val) start.val
           (start.val + (UScalar.cast .U64 items1.deref.len).val) inactive.val peaks.val := by
         rw [deref_val, hpd, hcnt, hcount, hc1]; rfl
-      obtain ⟨y, hy, hyp⟩ := spec_exists (range_root_honest law ae' leaves inactive start
-        (UScalar.cast .U64 items1.deref.len) items1.deref proof.digests.deref (elemOf ae elements.val) peaks hpk
+      obtain ⟨y, hy, hyp⟩ := spec_exists (range_root_honest law (leafBytes_blanket ae') leaves inactive start
+        (UScalar.cast .U64 items1.deref.len) items1.deref proof.digests.deref (elemOf (leafBytes_blanket ae) elements.val) peaks hpk
         hsmall hvalid (by rw [hcnt]; omega) (by rw [hcnt]; omega) hI
         (by rw [hcnt]; exact hil1)
         (by

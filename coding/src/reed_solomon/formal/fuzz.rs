@@ -290,7 +290,11 @@ pub(crate) fn decode_with_production(
             .unwrap()
         })
         .collect::<Vec<CheckedChunk<Sha256>>>();
-    production_decode::<Sha256, _>(total, min, &Sha256Digest(root), checked.iter(), &Sequential)
+    let config = crate::Config {
+        minimum_shards: min.try_into().unwrap(),
+        extra_shards: (total - min).try_into().unwrap(),
+    };
+    production_decode::<Sha256, _>(&config, &Sha256Digest(root), checked.iter(), &Sequential)
         .ok()
 }
 

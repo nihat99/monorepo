@@ -25,6 +25,11 @@ variable {N D E : Type _}
 
 /-- `selects` checks that, from index `k` on, each entry of `chosen` is at a location inside
 `elements`, above the location of the entry before it, and holds the element there. -/
+private theorem as_ref_elemF_selects {AE : core.convert.AsRef E (Slice Std.U8)}
+    (ae : ∀ e, ∃ s, AE.as_ref e = ok s) (e : E) :
+    AE.as_ref e ⦃ s => s = elemF (leafBytes_blanket ae) e ⦄ := by
+  rw [Classical.choose_spec (ae e), elemF_blanket ae]; simp
+
 @[step] theorem selects.spec {F PT NT PHT : Type _} {FI : merkle.Family F PT NT PHT}
     {AE : core.convert.AsRef E (Slice Std.U8)}
     (ae : ∀ e, ∃ s, AE.as_ref e = ok s) (chosen : Slice (merkle.location.Location F × E))
@@ -34,9 +39,13 @@ variable {N D E : Type _}
         (chosen.val[j]).1.1.val < elements.length ∧
         (∀ h : 0 < j, (chosen.val[j - 1]'(by simp only [Slice.length] at hj; omega)).1.1.val <
           (chosen.val[j]).1.1.val) ∧
-        elemF ae (chosen.val[j]).2 = elemOf ae elements.val (chosen.val[j]).1.1.val) ⦄ := by
+        elemF (leafBytes_blanket ae) (chosen.val[j]).2 =
+          elemOf (leafBytes_blanket ae) elements.val (chosen.val[j]).1.1.val) ⦄ := by
+  have h_as_ref : ∀ e, AE.as_ref e ⦃ s => s = elemF (leafBytes_blanket ae) e ⦄ :=
+    as_ref_elemF_selects ae
   unfold formal.claims.terms.selects
   step*
+  · simp; intro j hj hkj; scalar_tac
   all_goals
     have hk : k.val < chosen.val.length := by scalar_tac
     have hck : chosen.val[k.val] = (l, t) := l_post.symm
@@ -71,8 +80,8 @@ variable {N D E : Type _}
       rw [i4_post, ← e, ← l1_post]
     have hlt : location.val < elements.val.length := by scalar_tac
     have hi5 : i5.val = location.val := by rw [i5_post]; exact cast_usize_val elements location hlt
-    have hat : elemF ae (chosen.val[k.val]).2 =
-        elemOf ae elements.val (chosen.val[k.val]).1.1.val := by
+    have hat : elemF (leafBytes_blanket ae) (chosen.val[k.val]).2 =
+        elemOf (leafBytes_blanket ae) elements.val (chosen.val[k.val]).1.1.val := by
       rw [hck]
       simp only
       rw [← location_post]
@@ -111,8 +120,8 @@ variable {N D E : Type _}
   · -- the first entry checks out, and so do the rest
     have hlt : location.val < elements.val.length := by scalar_tac
     have hi5 : i5.val = location.val := by rw [i5_post]; exact cast_usize_val elements location hlt
-    have hat : elemF ae (chosen.val[k.val]).2 =
-        elemOf ae elements.val (chosen.val[k.val]).1.1.val := by
+    have hat : elemF (leafBytes_blanket ae) (chosen.val[k.val]).2 =
+        elemOf (leafBytes_blanket ae) elements.val (chosen.val[k.val]).1.1.val := by
       rw [hck]
       simp only
       rw [← location_post]

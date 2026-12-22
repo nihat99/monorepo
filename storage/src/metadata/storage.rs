@@ -1,13 +1,13 @@
 use super::{Config, Error};
-use crate::{Context, SyncCompletion};
+use crate::Context;
 use commonware_codec::{Codec, Copying, FixedSize, ReadExt};
-use commonware_cryptography::{Crc32, crc32};
+use commonware_cryptography_crc::{self as crc32, Crc32};
 use commonware_runtime::{
-    BLOB_PAGE_SIZE, Blob, BufMut, Error as RError, Handle, IoBufMut, ReadOptions, WriteOptions,
+    BLOB_PAGE_SIZE, Blob, BufMut, Error as RError, Handle, IoBufMut, ReadOptions, SyncCompletion,
+    WriteOptions,
     telemetry::metrics::{Counter, Gauge, GaugeExt, MetricsExt as _},
 };
 use commonware_utils::{Span, Widen, futures::try_join_all};
-use futures::FutureExt as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tracing::{debug, warn};
 
@@ -101,7 +101,7 @@ impl<E: Context, K: Span, V: Codec> Inner<E, K, V> {
         let (left_blob, left_len) = context.open(&cfg.partition, BLOB_NAMES[0]).await?;
         let (right_blob, right_len) = context.open(&cfg.partition, BLOB_NAMES[1]).await?;
 
-        // Find latest blob (check which includes a hash of the other). Syncs alternate copies
+        // Find latest blob (the one with the higher version). Syncs alternate copies
         // and drain the previous sync first, so at most one copy is ever mid-write: both copies
         // failing validation is corruption, and adopting a fresh store would mask it.
         let left = Self::load(&cfg.codec_config, 0, left_blob, left_len).await?;
@@ -586,8 +586,8 @@ impl<E: Context, K: Span, V: Codec> Inner<E, K, V> {
         let Some(sync) = sync else {
             return Handle::ready(Ok(()));
         };
-        let completion: SyncCompletion = sync.boxed().shared();
-        let handle = Handle::from_future(completion.clone());
+        let completion = sync.share_sync();
+        let handle = completion.handle();
         self.state.pending = Some(completion);
         handle
     }

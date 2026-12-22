@@ -19,7 +19,7 @@ use super::{
     super::{Error, protocol},
     environment::{
         harness::{
-            public_context, rejected_alike, rejects_syn, rules_syn, rules_syn_ack, same_epk,
+            names, public_context, rejected_alike, rejects_syn, rules_syn, rules_syn_ack, same_epk,
             same_rejection, same_summary, same_transcript, syn, syn_ack,
         },
         model::public::{Key, Refuses, Scheme, Zeros, participant},
@@ -899,14 +899,23 @@ where
 /// forces with `Syn`s it cannot sign. A listener that drew first, as `dial_start` does, reaches
 /// the panicking generator on every such `Syn` and breaks the claim.
 /// Depends 34% on trusted code (statement 2%, assumptions 25%, plumbing 7%) of 432 lines.
-/// Depends 34% on trusted code (statement 2%, assumptions 25%, plumbing 7%) of 432 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
-    let first = protocol::listen_start(Zeros, public_context(&input.listener), syn(&input.msg));
+    let first = protocol::listen_start(
+        Zeros,
+        public_context(&input.listener),
+        names(&input.listener),
+        syn(&input.msg),
+    );
     if !rejects_syn(&first) {
         return true;
     }
-    let second = protocol::listen_start(Refuses, public_context(&input.listener), syn(&input.msg));
+    let second = protocol::listen_start(
+        Refuses,
+        public_context(&input.listener),
+        names(&input.listener),
+        syn(&input.msg),
+    );
     rejected_alike(&first, &second)
 }
 
@@ -917,11 +926,10 @@ pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
 /// that answers a `Syn` of another identity or from outside its range. A step that skipped the
 /// range or verified against a key other than the expected dialer's would break it.
 /// Depends 30% on trusted code (statement 4%, assumptions 22%, plumbing 4%) of 408 lines.
-/// Depends 30% on trusted code (statement 4%, assumptions 22%, plumbing 4%) of 408 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
-    match protocol::listen_start(Zeros, public_context(listener), syn(&input.msg)) {
+    match protocol::listen_start(Zeros, public_context(listener), names(listener), syn(&input.msg)) {
         Ok(_) => {
             within(listener.start, listener.end, input.msg.time_ms)
                 && signs_as(&input.msg.sig, listener.remote)
@@ -939,11 +947,10 @@ pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
 /// the claims about runs, it does not say which transcript the signature covers: the signatures
 /// here name only their signer, and the transcript is opaque.
 /// Depends 28% on trusted code (statement 4%, assumptions 20%, plumbing 4%) of 449 lines.
-/// Depends 28% on trusted code (statement 4%, assumptions 20%, plumbing 4%) of 449 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
     let dialer = &input.dialer;
-    let (state, _) = protocol::dial_start(Zeros, public_context(dialer));
+    let (state, _) = protocol::dial_start(Zeros, public_context(dialer), names(dialer));
     match protocol::dial_end(state, syn_ack(&input.msg)) {
         Ok(_) => {
             within(dialer.start, dialer.end, input.msg.time_ms)
@@ -959,8 +966,10 @@ pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
 /// production's BLAKE3 transcript and X25519 key exchange.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
-    let (state, msg) = protocol::dial_start(Zeros, public_context(peer));
-    let ctx = public_context(peer);
+    let (state, msg) = protocol::dial_start(Zeros, public_context(peer), names(peer));
+    let mut ctx = public_context(peer);
+    ctx.version
+        .commit_names(&mut ctx.transcript, &peer.local_name, &peer.peer_name);
     let window = Window {
         start: ctx.ok_timestamps.start,
         end: ctx.ok_timestamps.end,
@@ -974,13 +983,13 @@ pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
         peer: &ctx.peer_identity,
     };
     let (r_secret, r_transcript, r_msg) = dial_start(&Scheme, &Scheme, rctx, Zeros);
-    same_epk(&state.esk.public(), &r_secret.public())
+    same_epk(&state.dk.public(), &r_secret.public())
         && same_transcript(&state.transcript, &r_transcript)
         && participant(&state.peer_identity.0) == peer.remote
         && state.ok_timestamps.start == peer.start
         && state.ok_timestamps.end == peer.end
         && msg.time_ms == r_msg.time_ms
-        && same_epk(&msg.epk, &r_msg.epk)
+        && same_epk(&msg.ek, &r_msg.epk)
         && participant(&msg.sig.0) == participant(&r_msg.sig.0)
 }
 
@@ -991,8 +1000,15 @@ pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
-    let prod = protocol::listen_start(Zeros, public_context(listener), syn(&input.msg));
-    let ctx = public_context(listener);
+    let prod = protocol::listen_start(
+        Zeros,
+        public_context(listener),
+        names(listener),
+        syn(&input.msg),
+    );
+    let mut ctx = public_context(listener);
+    ctx.version
+        .commit_names(&mut ctx.transcript, &listener.peer_name, &listener.local_name);
     let window = Window {
         start: ctx.ok_timestamps.start,
         end: ctx.ok_timestamps.end,
@@ -1017,7 +1033,7 @@ pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
         (Ok((state, msg)), Ok((r_transcript, r_msg))) => {
             same_transcript(&state.transcript, &r_transcript)
                 && msg.time_ms == r_msg.time_ms
-                && same_epk(&msg.epk, &r_msg.epk)
+                && same_epk(&msg.ct, &r_msg.epk)
                 && participant(&msg.sig.0) == participant(&r_msg.sig.0)
                 && same_summary(&msg.confirmation, &r_msg.confirmation)
         }
@@ -1035,10 +1051,12 @@ pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
     let dialer = &input.dialer;
-    let (state, _) = protocol::dial_start(Zeros, public_context(dialer));
+    let (state, _) = protocol::dial_start(Zeros, public_context(dialer), names(dialer));
     let prod = protocol::dial_end(state, syn_ack(&input.msg));
 
-    let ctx = public_context(dialer);
+    let mut ctx = public_context(dialer);
+    ctx.version
+        .commit_names(&mut ctx.transcript, &dialer.local_name, &dialer.peer_name);
     let window = Window {
         start: ctx.ok_timestamps.start,
         end: ctx.ok_timestamps.end,

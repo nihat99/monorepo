@@ -1,13 +1,14 @@
 # QMDB floor walk, index chains and exclusion proofs, proved in Lean
 
 The claims run production's floor walk `Walk` in
-[`storage/src/qmdb/floor/walk.rs`](../../storage/src/qmdb/floor/walk.rs), which `any`'s batches
-and `store` drive to advance a batch's inactivity floor; the chain cursor `Cursor` and iterator
-`Values` in [`storage/src/index/chain.rs`](../../storage/src/index/chain.rs), which walk the
-locations that share one translated key; and an ordered database's exclusion check `excludes` in
-[`storage/src/qmdb/current/ordered/exclusion.rs`](../../storage/src/qmdb/current/ordered/exclusion.rs)
+[`storage/src/qmdb/floor.rs`](../../storage/src/qmdb/floor.rs), which `any`'s batches
+and `store` drive to advance a batch's inactivity floor; the chain cursor `ChainCursor` and iterator
+`Values` in [`storage/src/index/storage.rs`](../../storage/src/index/storage.rs), which walk the
+locations that share one translated key; and an ordered database's public exclusion verifier
+`ExclusionProof::verify` in
+[`storage/src/qmdb/current/ordered/proof.rs`](../../storage/src/qmdb/current/ordered/proof.rs)
 with its successor search `next_index` in
-[`storage/src/qmdb/current/ordered/successor.rs`](../../storage/src/qmdb/current/ordered/successor.rs).
+[`storage/src/qmdb/any/ordered/mod.rs`](../../storage/src/qmdb/any/ordered/mod.rs).
 [`verification/README.md`](../README.md) describes the method.
 
 ## What an auditor reads
@@ -15,14 +16,13 @@ with its successor search `next_index` in
 cargo lawful extracts the files under proof and the formal modules from `commonware-storage`
 itself, with the options of [`lawful.toml`](../../lawful.toml):
 
-- [`floor/walk.rs`](../../storage/src/qmdb/floor/walk.rs) holds the walk's arithmetic over `u64`
-  locations; the callers in `floor.rs` convert to and from `Location`.
-- [`index/chain.rs`](../../storage/src/index/chain.rs) is written against the traits
-  `IndexEntry`, `OverflowMap` and `Tally`; the hash and tree maps and the metrics implement them
-  in `index/storage.rs`.
-- [`current/ordered/exclusion.rs`](../../storage/src/qmdb/current/ordered/exclusion.rs) and
-  [`current/ordered/successor.rs`](../../storage/src/qmdb/current/ordered/successor.rs) hold
-  `excludes` and `next_index`.
+- [`floor.rs`](../../storage/src/qmdb/floor.rs) holds `Walk` and its arithmetic over `Location`.
+- [`index/storage.rs`](../../storage/src/index/storage.rs) holds `ChainCursor` and `Values`
+  against the traits `IndexEntry`, `OverflowMap` and `Tally`, which the hash and tree maps and
+  metrics implement.
+- [`current/ordered/proof.rs`](../../storage/src/qmdb/current/ordered/proof.rs) and
+  [`any/ordered/mod.rs`](../../storage/src/qmdb/any/ordered/mod.rs) hold `ExclusionProof::verify`
+  and `next_index`.
 
 Three formal modules state the claims, each with the files below. None has an adversary
 (`claims/attacker.rs`), a model (`environment/model.rs`) or a search (`environment/extract.rs`): the
@@ -123,7 +123,7 @@ verified exclusion proof implies absence.
 | That `Unordered::get_mut` and `get_mut_or_insert` of the public index types build the cursor the claims drive, and that dropping it calls `Cursor::finish` | Aeneas rejects their cursor type, whose entry `OccupiedEntry` holds a mutable borrow of the map, as a type argument ("this call instantiates a type parameter with a type which contains a mutable borrow"), so `chain_visits`, `update_replaces` and `insert_appends` build the cursor with `Cursor::new` on the harness's maps and call `finish` themselves. |
 | Which value production's index callers update: that `any::Db::get_with_loc`, `index_build::find_update_op` and `index_build::update_at_cursor` step to the location whose key matches, and that the snapshot holds one location per active key | The callers choose by reading each location's key from the log, asynchronously. |
 | Chains too long to exist in memory | `terms::too_long` excludes them, so the claims' lists stay representable. |
-| That `ExclusionProof::verify`, the public entry point of exclusion proofs, accepts only when `excludes` accepts the update a key-value proof opens: `exclusion_sound` and `exclusion_complete` call `excludes`, not `verify` | Charon cannot extract `verify`: the operation proof it opens holds `Graftable::PendingChunk<D>`, a generic associated type, which Charon's lifting of associated types rejects ("GATs cannot work with the `--lift-associated-types` option"); with `OperationProof::verify` opaque it still overflows its stack. `verify` calls `excludes` first and rejects when it fails; that is read, not proved. |
+| That `OperationProof::verify` (`commonware_storage::qmdb::current::proof::operation::_::verify`) authenticates an active operation against `root` (and binds its operation and activity bit via `RangeProof::verify`) | `OperationProof::verify` is abstracted via `-abstract-externals` in `lawful.toml` because `RangeProof` carries `Graftable::PendingChunk<D>` (a GAT) and builds a grafted hasher over the bitmap chunk, ops root, and partial/pending chunk digests. The exclusion claims prove `ExclusionProof::verify`'s cyclic-span logic for every `OperationProof::verify` that returns, but do not yet prove `RangeProof::verify` binding. |
 | That link repair calls `next_index` on exactly the active keys, and so keeps the updates linked | The async batch code is not extracted; `linked` is a hypothesis of the exclusion claims. The ordered fuzz target checks it. |
 
 ## Running it

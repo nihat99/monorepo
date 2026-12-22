@@ -30,8 +30,12 @@ fn the_model_commits_like_production() {
             let data = payload(len, 7);
             let model = table(&[codeword(total, min, &data)], usize::from(min));
             let (root, chunks) = rules::encode(&model, total, min, &data[..]).ok().unwrap();
+            let config = crate::Config {
+                minimum_shards: min.try_into().unwrap(),
+                extra_shards: (total - min).try_into().unwrap(),
+            };
             let (expected, shards) =
-                super::super::encode::<Sha256, _>(total, min, &data[..], &Sequential).unwrap();
+                super::super::encode::<Sha256, _>(&config, &data[..], &Sequential).unwrap();
             assert_eq!(root, expected.0);
             for (chunk, shard) in chunks.iter().zip(shards) {
                 assert_eq!(

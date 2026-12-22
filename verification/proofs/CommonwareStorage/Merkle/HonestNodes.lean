@@ -22,8 +22,8 @@ open commonware_storage.merkle.proof
 open claims.terms environment.model
 
 variable {N D E : Type _} {H : element.Nodes N D} {A : core.convert.AsRef D (Slice Std.U8)}
-  {nodes : N} (law : Lawful H A nodes) {AE : core.convert.AsRef E (Slice Std.U8)}
-  (ae : ∀ e, ∃ s, AE.as_ref e = ok s)
+  {nodes : N} (law : Lawful H A nodes) {AE : merkle.proof.LeafBytes E}
+  (ae : ∀ e, ∃ s, ∀ scratch, ∃ scratch', AE.as_bytes e scratch = ok (s, scratch'))
 
 /-- What `rebuild` collects for the honest subtree at `p` with `2 ^ n` leaves, the first at index
 `f`: every node below its root, children before parents. -/
@@ -66,12 +66,13 @@ include law ae in
 subtree whose leaves are among the elements, reads no sibling and appends the nodes below it. -/
 theorem rebuild_collect (pos : Std.U64) (height : Std.U32) (first : Std.U64)
     (all : range.Inputs E D) (cursor : Std.Usize) (collected : alloc.vec.Vec (Std.U64 × D))
+    (scratch : bytes.bytes_mut.BytesMut)
     (full : Full all) (bound : height.val < 64)
     (inside : first.val + 2 ^ height.val ≤ all.elements.length)
     (room : collected.length + 2 ^ (height.val + 1) ≤ Usize.max) :
-    range.rebuild H AE nodes pos height first all cursor true collected ⦃ r =>
+    range.rebuild H AE nodes pos height first all cursor true collected scratch ⦃ r =>
       r.1 = .Ok (treeN law (elemOf ae all.elements.val) pos height.val first.val, cursor) ∧
-      r.2.val =
+      r.2.1.val =
         collected.val ++ belowN law (elemOf ae all.elements.val) pos height.val first.val ⦄ := by
   unfold range.rebuild
   simp only [outside_eq first all.start all.end height bound, bind_tc_ok, Bind.bind, bind_ok,
@@ -161,15 +162,16 @@ include law ae in
 the peaks from `k` on to `list` and their nodes to `collected`, and reads no sibling. -/
 @[local step] theorem rebuild_peaks_collect (peaks : Slice element.Peak) (k last : Std.Usize)
     (all : range.Inputs E D) (cursor : Std.Usize) (collected : alloc.vec.Vec (Std.U64 × D))
-    (list : alloc.vec.Vec D) (x n : Nat) (full : Full all) (hlast : last.val = peaks.length)
+    (list : alloc.vec.Vec D) (scratch : bytes.bytes_mut.BytesMut)
+    (x n : Nat) (full : Full all) (hlast : last.val = peaks.length)
     (valid : ValidFrom (peaks.val.drop k.val) x n) (inside : n ≤ all.elements.length)
     (room : collected.length + 2 * (n - x) ≤ Usize.max)
     (roomL : list.length + (peaks.length - k.val) < Usize.max) :
-    range.rebuild_peaks H AE nodes peaks k last all cursor true collected list ⦃ r =>
+    range.rebuild_peaks H AE nodes peaks k last all cursor true collected list scratch ⦃ r =>
       r.1 = .Ok cursor ∧
       r.2.1.val =
         collected.val ++ peakBelowN law (elemOf ae all.elements.val) (peaks.val.drop k.val) ∧
-      r.2.2.val =
+      r.2.2.1.val =
         list.val ++ (peaks.val.drop k.val).map (peakDigestN law (elemOf ae all.elements.val)) ⦄ := by
   unfold range.rebuild_peaks
   split
@@ -194,8 +196,8 @@ the peaks from `k` on to `list` and their nodes to `collected`, and reads no sib
       all.elements.length := by omega
   have hroomC : collected.length + 2 ^ (peaks.val[k.val].height.val + 1) ≤ Usize.max := by omega
   step with rebuild_collect law ae peaks.val[k.val].position peaks.val[k.val].height
-    peaks.val[k.val].start all cursor collected full hh64 hins hroomC
-    as ⟨ r, collected1, r1, r2 ⟩
+    peaks.val[k.val].start all cursor collected scratch full hh64 hins hroomC
+    as ⟨ r, collected1, scratch1, r1, r2 ⟩
   subst r1
   simp only [ite_true]
   have hl1 : collected1.val.length =

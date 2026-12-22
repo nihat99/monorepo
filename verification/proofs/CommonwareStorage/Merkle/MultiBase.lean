@@ -117,12 +117,15 @@ variable (law : Lawful H A nodes)
 
 omit law in
 /-- The bytes that `as_ref` gives for a digest are its view. -/
+@[step] theorem view_as_ref.spec (law : Lawful H A nodes) (d : D) :
+    A.as_ref d ⦃ s => s = viewF law d ⦄ := by
+  rw [view_eq law d]; simp
+
 theorem elemF_view (law : Lawful H A nodes) (ae : ∀ e, ∃ s, A.as_ref e = ok s) (d : D) :
-    elemF ae d = viewF law d := by
-  have h1 : A.as_ref d = ok (elemF ae d) := Classical.choose_spec (ae d)
-  rw [view_eq law d] at h1
-  simp only [Std.Result.ok.injEq] at h1
-  exact h1.symm
+    elemF (leafBytes_blanket ae) d = viewF law d := by
+  rw [elemF_blanket ae]
+  have h := (Classical.choose_spec (ae d)).symm.trans (view_eq law d)
+  simpa using h
 
 /-- `witness` as a pure function. -/
 def witnessN (inputs : multi.Multi E D) (p : Nat) : Option D :=

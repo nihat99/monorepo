@@ -31,7 +31,7 @@ local notation "NX" FI:max =>
     (merkle.Family.coreitertraitsiteratorIteratorSelf_peaks_tyPairPositionU32Inst FI)
 
 set_option allowUnsafeReducibility true in
-attribute [local reducible] merkle.location.Location merkle.position.Position
+attribute [local reducible] merkle.location.Location merkle.position.Position alloc.vec.into_iter.IntoIter
 
 variable {F H D E PT NT PHT : Type _}
 
@@ -328,7 +328,8 @@ theorem verify_range_inclusion.spec (ret : Returns FI HI) {AE : core.convert.AsR
       (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter E)
       (core.slice.iter.Iter.Insts.CoreIterTraitsExact_sizeExactSizeIteratorSharedT E)
       proof hasher start elements root ⦃ b => b = true → ∃ r,
-        merkle.proof.range.range_root (NI FI HI) AE { hasher, family := () } proof.leaves.1
+        merkle.proof.range.range_root (NI FI HI) (merkle.proof.LeafBytes.Blanket AE)
+          { hasher, family := () } proof.leaves.1
           proof.inactive_peaks start.1 (UScalar.cast .U64 elements.len) elements
           proof.digests.deref false (alloc.vec.Vec.new (Std.U64 × D)) =
           ok (.Ok r, alloc.vec.Vec.new (Std.U64 × D)) ∧
@@ -338,11 +339,11 @@ theorem verify_range_inclusion.spec (ret : Returns FI HI) {AE : core.convert.AsR
   obtain ⟨⟨n, _⟩, ip, ds⟩ := proof
   obtain ⟨s, _⟩ := start
   obtain ⟨⟨m, _⟩, hm⟩ := ret.max_leaves
-  obtain ⟨x, hx, hxp⟩ := spec_exists (range_root_listed law ae n ip s
+  obtain ⟨x, hx, hxp⟩ := spec_exists (range_root_listed law (leafBytes_blanket ae) n ip s
     (UScalar.cast .U64 elements.len) elements ds.deref)
   have hne : ¬elements.len = 0#usize := fun h => ne (by
     have := congrArg UScalar.val h; simpa using this)
-  unfold merkle.proof.Proof.verify_range_inclusion merkle.proof.Proof.reconstruct_root
+  unfold merkle.proof.Proof.verify_range_inclusion merkle.proof.Proof.verify_range_inclusion_leaves
     merkle.proof.Proof.reconstruct_root_inner
   simp only [merkle.location.Location.is_valid_index, merkle.location.Location.checked_add,
     merkle.location.Location.as_u64, merkle.location.Location.new, merkle.proof.FamilyNodes.new,
@@ -433,40 +434,47 @@ subtrees of height `h` that split its leaves. -/
   obtain ⟨lp, rp⟩ := c
   step*
 
-/-- `collect_multi_siblings` returns and pushes at most `height` positions per location, on a
+/-- The identity location extractor closure passed by `multi_proof_positions`. -/
+abbrev locIdFn (FI : merkle.Family F PT NT PHT) :=
+  merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation FI
+
+/-- `collect_multi_siblings_by` returns and pushes at most `height` positions per location, on a
 subtree of height below 64 whose leaves end by `u64::MAX`. -/
 @[step] theorem collect_multi_siblings.spec :
     ∀ (h : Nat) (t : merkle.proof.Subtree F) (locs : Slice (merkle.location.Location F))
       (out : alloc.vec.Vec (merkle.position.Position F)),
       t.height.val = h → h < 64 → t.leaf_start.1.val + 2 ^ h ≤ Std.U64.max →
       out.length + h * locs.length ≤ Std.Usize.max →
-      merkle.proof.Subtree.collect_multi_siblings FI t locs out
+      merkle.proof.Subtree.collect_multi_siblings_by FI (locIdFn FI) t locs () out
         ⦃ out' => out'.length ≤ out.length + h * locs.length ⦄ := by
   intro h
   induction h with
   | zero =>
     intro t locs out hh _ _ _
-    rw [merkle.proof.Subtree.collect_multi_siblings]
+    rw [merkle.proof.Subtree.collect_multi_siblings_by]
     have : t.height = 0#u32 := by apply UScalar.eq_of_val_eq; simpa using hh
     simp [this]
   | succ h ih =>
     intro t locs out hh h64 hs hout
-    rw [merkle.proof.Subtree.collect_multi_siblings]
+    rw [merkle.proof.Subtree.collect_multi_siblings_by]
     have : ¬ t.height = 0#u32 := fun e => by rw [e] at hh; simp at hh
     simp only [this, ite_false]
     step with subtree_children.spec ret t h hh h64 hs
     step with core.slice.Slice.partition_point.spec_le_length
-      (merkle.proof.Subtree.collect_multi_siblings.closure.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool
-        FI) _ _ (by
-      intro p x _
-      simp only [merkle.proof.Subtree.collect_multi_siblings.closure.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool,
-        merkle.proof.Subtree.collect_multi_siblings.closure.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool.call_mut,
-        location_lt_eq]
+      (merkle.proof.Subtree.collect_multi_siblings_by.closure.Insts.CoreOpsFunctionFnMutTupleShared2TBool
+        FI (locIdFn FI)) locs ((), right.leaf_start) (by
+      intro ⟨_, p⟩ x _
+      simp only [merkle.proof.Subtree.collect_multi_siblings_by.closure.Insts.CoreOpsFunctionFnMutTupleShared2TBool,
+        merkle.proof.Subtree.collect_multi_siblings_by.closure.Insts.CoreOpsFunctionFnMutTupleShared2TBool.call_mut,
+        locIdFn,
+        merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+        merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call,
+        Std.bind_ok, location_lt_eq]
       simp)
     step*
-    have hn : locs.length = left_locations.length + right_locations.length := by omega
-    have e1 : (h + 1) * locs.length = h * left_locations.length + h * right_locations.length +
-        left_locations.length + right_locations.length := by rw [hn]; ring
+    have hn : locs.length = left_items.length + right_items.length := by omega
+    have e1 : (h + 1) * locs.length = h * left_items.length + h * right_items.length +
+        left_items.length + right_items.length := by rw [hn]; ring
     have hl2 : left.leaf_start.1.val + 2 ^ h ≤ Std.U64.max := by
       rw [left_post]
       have := Nat.pow_succ 2 h
@@ -479,27 +487,27 @@ subtree of height below 64 whose leaves end by `u64::MAX`. -/
     have hb := b_post
     simp only [eq_iff_iff] at hb
     split
-    · have hl0 : left_locations.length = 0 := hb.mp ‹_›
+    · have hl0 : left_items.length = 0 := hb.mp ‹_›
       step*
       have hb1 := b1_post
       simp only [eq_iff_iff] at hb1
       split
       · simp
-      · have hr0 : right_locations.length ≠ 0 := fun e => ‹¬b1 = true› (hb1.mpr e)
+      · have hr0 : right_items.length ≠ 0 := fun e => ‹¬b1 = true› (hb1.mpr e)
         simp only [hl0, Nat.mul_zero] at e1
         step*
         · rw [x_post]; simp only [List.length_append, List.length_singleton]; omega
         · rw [x_post] at out2_post; simp only [List.length_append, List.length_singleton] at out2_post; omega
-    · have hl0 : left_locations.length ≠ 0 := fun e => ‹¬b = true› (hb.mpr e)
+    · have hl0 : left_items.length ≠ 0 := fun e => ‹¬b = true› (hb.mpr e)
       step*
       have hb1 := b1_post
       simp only [eq_iff_iff] at hb1
       split
-      · have hr0 : right_locations.length = 0 := hb1.mp ‹_›
+      · have hr0 : right_items.length = 0 := hb1.mp ‹_›
         simp only [hr0, Nat.mul_zero] at e1
         step*
         rw [out'_post]; simp only [List.length_append, List.length_singleton]; omega
-      · have hr0 : right_locations.length ≠ 0 := fun e => ‹¬b1 = true› (hb1.mpr e)
+      · have hr0 : right_items.length ≠ 0 := fun e => ‹¬b1 = true› (hb1.mpr e)
         step*
         · rw [x_post]; simp only [List.length_append, List.length_singleton]; omega
         · rw [x_post] at out2_post; simp only [List.length_append, List.length_singleton] at out2_post; omega
@@ -522,25 +530,28 @@ theorem multi_proof_positions_loop.spec {it : PT} {k s : Nat} (tr : Trace FI it 
       leaf_start.1.val = s → remaining.length ≤ locations.length → k ≤ 64 →
       positions.length + 63 * remaining.length + (64 - k) ≤ 63 * locations.length + 64 →
       63 * locations.length + 64 ≤ Std.Usize.max →
-      merkle.proof.multi_proof_positions_loop0_loop0 FI it locations positions remaining leaf_start
+      merkle.proof.multi_proof_positions_by_loop0_loop0 FI (locIdFn FI) it locations () positions remaining leaf_start
         ⦃ _ => True ⦄ := by
   induction tr with
   | done ho =>
     intro locations positions remaining leaf_start _ _ _ _ _
-    rw [merkle.proof.multi_proof_positions_loop0_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0_loop0]
     simp [ho]
   | @step it it' k s p h ho hk hh hb tr ih =>
     intro locations positions remaining leaf_start hls hrem hk64 hinv hmax
-    rw [merkle.proof.multi_proof_positions_loop0_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0_loop0]
     simp only [ho, Std.bind_ok]
     step with subtree_leaf_end.spec { pos := p, height := h, leaf_start } hh (by simp only; omega) as ⟨ls1, hls1⟩
     step with core.slice.Slice.partition_point.spec_le_length
-      (merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool
-        FI) _ _ (by
-      intro p x _
-      simp only [merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool,
-        merkle.proof.multi_proof_positions.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1LocationBool.call_mut,
-        location_lt_eq]
+      (merkle.proof.multi_proof_positions_by.closure_1.Insts.CoreOpsFunctionFnMutTupleShared2TBool
+        FI (locIdFn FI)) remaining ((), ls1) (by
+      intro ⟨_, p⟩ x _
+      simp only [merkle.proof.multi_proof_positions_by.closure_1.Insts.CoreOpsFunctionFnMutTupleShared2TBool,
+        merkle.proof.multi_proof_positions_by.closure_1.Insts.CoreOpsFunctionFnMutTupleShared2TBool.call_mut,
+        locIdFn,
+        merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+        merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call,
+        Std.bind_ok, location_lt_eq]
       simp)
     step*
     have hls1' : ls1.1.val = s + 2 ^ h.val := by rw [hls1, hls]
@@ -576,13 +587,15 @@ theorem position_lt_eq (a b : merkle.position.Position F) :
     merkle.position.Position.Insts.CoreCmpOrd.cmp, core.cmp.PartialOrd.lt_body]
   exact compare_lt_iff_lt
 
-/-- The bounds check of `multi_proof_positions` returns. -/
-@[step] theorem check_bounds.spec (c : merkle.proof.multi_proof_positions.closure F PT NT PHT)
+/-- The bounds check of `multi_proof_positions_by` returns. -/
+@[step] theorem check_bounds.spec
+    (c : merkle.proof.multi_proof_positions_by.closure F (merkle.location.Location F)
+      (merkle.proof.multi_proof_positions.closure F PT NT PHT) PT NT PHT)
     (l : merkle.location.Location F) :
-    merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
-      FI c l ⦃ _ => True ⦄ := by
+    merkle.proof.multi_proof_positions_by.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
+      FI (locIdFn FI) c l ⦃ _ => True ⦄ := by
   obtain ⟨mx, hm⟩ := ret.max_leaves
-  unfold merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
+  unfold merkle.proof.multi_proof_positions_by.closure.Insts.CoreOpsFunctionFnTupleLocationResultTupleError.call
     merkle.location.Location.checked_add
   obtain ⟨i, u⟩ := l
   simp only [hm, location_as_u64_eq, Std.bind_ok, lift]
@@ -609,7 +622,7 @@ theorem positions_tail.spec (locations : Slice (merkle.location.Location F))
     (leaf_start : merkle.location.Location F) (hls : leaf_start.1 = 0#u64) (it : PT)
     (tr : Trace FI it 0 0) (hmax : 63 * locations.length + 64 ≤ Std.Usize.max) :
     (do
-      let positions ← merkle.proof.multi_proof_positions_loop0_loop0 FI it locations
+      let positions ← merkle.proof.multi_proof_positions_by_loop0_loop0 FI (locIdFn FI) it locations ()
         (alloc.vec.Vec.new (merkle.position.Position F)) locations leaf_start
       let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut positions)
       let s1 ← core.slice.Slice.sort_unstable (merkle.position.Position.Insts.CoreCmpOrd FI) s
@@ -628,7 +641,7 @@ theorem multi_proof_positions_loop0.spec (leaves : merkle.location.Location F)
     (hmax : 63 * locations.length + 64 ≤ Std.Usize.max) :
     ∀ (n : Nat) (iter : core.slice.iter.Iter (merkle.location.Location F))
       (previous : merkle.location.Location F), iter.slice.length - iter.i = n →
-      merkle.proof.multi_proof_positions_loop0 FI iter leaves locations size previous
+      merkle.proof.multi_proof_positions_by_loop0 FI (locIdFn FI) iter leaves locations () size previous
         ⦃ _ => True ⦄ := by
   intro n
   induction n with
@@ -636,14 +649,17 @@ theorem multi_proof_positions_loop0.spec (leaves : merkle.location.Location F)
     intro iter previous hn
     have hnone : (iter.slice.val)[iter.i]? = none := by
       rw [List.getElem?_eq_none]; simp only [Slice.length] at hn; omega
-    rw [merkle.proof.multi_proof_positions_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0]
     step as ⟨o, iter1, ho, _, _⟩
     rw [ho, hnone]
     step*
     exact positions_tail.spec ret locations leaf_start leaf_start_post iter2 (tr _ iter2_post) hmax
   | succ n ih =>
     intro iter previous hn
-    rw [merkle.proof.multi_proof_positions_loop0]
+    rw [merkle.proof.multi_proof_positions_by_loop0]
+    simp only [locIdFn,
+      merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+      merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call]
     step*
     all_goals first
       | exact positions_tail.spec ret locations leaf_start leaf_start_post iter2 (tr _ iter2_post)
@@ -691,9 +707,13 @@ when `63 * n + 64` positions fit in memory. -/
     merkle.proof.multi_proof_positions FI leaves locations ⦃ _ => True ⦄ := by
   have hmax : 63 * locations.length + 64 ≤ Std.Usize.max := by omega
   obtain ⟨v, u⟩ := leaves
-  unfold merkle.proof.multi_proof_positions
+  unfold merkle.proof.multi_proof_positions merkle.proof.multi_proof_positions_by
   step*
   obtain ⟨first, rest⟩ := p
+  simp only [locIdFn,
+    merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation,
+    merkle.proof.multi_proof_positions.closure.Insts.CoreOpsFunctionFnTupleShared0LocationLocation.call,
+    Std.bind_ok]
   step*
   have hval : FI.location_to_position (v, u) = ok val := by
     have h2 := cf1_post
@@ -716,54 +736,57 @@ when `63 * n + 64` positions fit in memory. -/
       proof.leaves.1 = ok (some l))
     (hn : els.length < Std.Usize.max / 64) :
     merkle.proof.Proof.multi_inputs FI DI AE proof els ⦃ o => ∀ L X Q, o = some (L, X, Q) →
-      L.val = els.val.map (fun x => x.1.1) ∧ X.val = els.val.map (fun x => elemF ae x.2) ⦄ := by
-  unfold merkle.proof.Proof.multi_inputs
+      L.val = els.val.map (fun x => x.1.1) ∧ X.val = els.val.map (fun x => elemF (leafBytes_blanket ae) x.2) ⦄ := by
+  unfold merkle.proof.Proof.multi_inputs merkle.proof.Proof.multi_positions
   step as ⟨i, hi, hi0⟩
   step as ⟨m, hm⟩
   step as ⟨locations, hlen, hlocs⟩
   have hlv : locations.val = els.val.map Prod.fst := by
     rw [hlocs Prod.fst (by
       intro ⟨a, e⟩ _
-      simp [merkle.proof.Proof.multi_inputs.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationELocation.call_mut]),
+      simp [merkle.proof.Proof.multi_positions.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationELocation.call_mut]),
       hm, hi, hi0, List.drop_zero]
   have hdl : locations.deref.length = els.length := by
     simp [Slice.length, deref_val, hlv]
   step with multi_proof_positions.spec ret nodes proof.leaves locations.deref l hp (by rw [hdl]; exact hn)
   split
   · split
-    · simp
-    · step as ⟨i3, h3, h30⟩
-      step as ⟨m1, hm1⟩
-      step as ⟨loc1, hl1, hloc1⟩
-      any_goals (intro ⟨a, u⟩ _; exact ⟨a, by
-        simp [merkle.proof.Proof.multi_inputs.closure_1.Insts.CoreOpsFunctionFnMutTupleShared0LocationU64.call_mut,
-          merkle.location.Location.Insts.CoreOpsDerefDerefU64.deref]⟩)
-      have hlv1 : loc1.val = els.val.map (fun x => x.1.1) := by
-        rw [hloc1 (fun x => x.1) (by
+    · simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
+    · rename_i ps _
+      obtain ⟨loc1, hloc1_eq, hloc1⟩ := spec_exists (((core.iter.traits.iterator.Iterator.Yields.vecIntoIter locations).map
+        (fInst := P.Insts.CoreOpsFunctionFnMutTupleLocationU64 FI)
+        (merkle.location.Location.as_u64 FI) (fun x => x.1) (by
           intro ⟨a, u⟩ _
-          simp [merkle.proof.Proof.multi_inputs.closure_1.Insts.CoreOpsFunctionFnMutTupleShared0LocationU64.call_mut,
-            merkle.location.Location.Insts.CoreOpsDerefDerefU64.deref]),
-          hm1, h3, h30, List.drop_zero, deref_val, hlv, List.map_map]
-        rfl
-      step as ⟨i4, h4, h40⟩
-      step as ⟨m2, hm2⟩
-      step as ⟨pos1, hp1, hpos1⟩
-      any_goals (intro ⟨a, u⟩ _; exact ⟨a, by
-        simp [merkle.proof.Proof.multi_inputs.closure_2.Insts.CoreOpsFunctionFnMutTupleShared0PositionU64.call_mut,
-          merkle.position.Position.Insts.CoreOpsDerefDerefU64.deref]⟩)
-      step as ⟨m3, hm3⟩
-      step as ⟨sel, hs1, hsel⟩
-      any_goals (intro ⟨a, e⟩ _; obtain ⟨s, hs⟩ := ae e; exact ⟨s, by
-        simp [merkle.proof.Proof.multi_inputs.closure_3.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8.call_mut,
-          hs]⟩)
-      have hsv : sel.val = els.val.map (fun x => elemF ae x.2) := by
-        rw [hsel (fun x => elemF ae x.2) (by
+          simp [P.Insts.CoreOpsFunctionFnMutTupleLocationU64.call_mut,
+            merkle.location.Location.as_u64])).collect (by
+        rw [List.length_map]; exact locations.property))
+      have hlv1 : loc1.val = els.val.map (fun x => x.1.1) := by
+        rw [hloc1, hlv, List.map_map]; rfl
+      obtain ⟨pos1, hpos1_eq, hpos1⟩ := spec_exists (((core.iter.traits.iterator.Iterator.Yields.vecIntoIter ps).map
+        (fInst := P.Insts.CoreOpsFunctionFnMutTuplePositionU64 FI)
+        (merkle.position.Position.as_u64 FI) (fun x => x.1) (by
+          intro ⟨b, u⟩ _
+          simp [P.Insts.CoreOpsFunctionFnMutTuplePositionU64.call_mut,
+            merkle.position.Position.as_u64])).collect (by
+        rw [List.length_map]; exact ps.property))
+      simp only [alloc.vec.IntoIteratorVec.into_iter,
+        core.iter.traits.iterator.Iterator.map.default]
+      dsimp only [alloc.vec.into_iter.IntoIter]
+      simp only [Std.bind_ok, hloc1_eq, hpos1_eq, core.option.Option.Insts.CoreOpsTry_traitTry.branch_some]
+      step as ⟨i5, hi5, hi50⟩
+      obtain ⟨sel, hsel_eq, hsel⟩ := spec_exists (((core.iter.traits.iterator.Iterator.Yields.sliceIter i5).map
+        (fInst := merkle.proof.Proof.multi_inputs.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8 FI DI AE)
+        () (fun x => elemF (leafBytes_blanket ae) x.2) (by
           intro ⟨a, e⟩ _
-          have he : AE.as_ref e = ok (elemF ae e) := Classical.choose_spec (ae e)
-          simp [merkle.proof.Proof.multi_inputs.closure_3.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8.call_mut,
-            he]),
-          hm3, hi, hi0, List.drop_zero]
-      simp only [Std.WP.spec_ok, Option.some.injEq, Prod.mk.injEq]
+          have he : AE.as_ref e = ok (elemF (leafBytes_blanket ae) e) := by
+            rw [elemF_blanket]; exact Classical.choose_spec (ae e)
+          simp [merkle.proof.Proof.multi_inputs.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8.call_mut,
+            he])).collect (by
+        rw [List.length_map, hi5, hi50, List.drop_zero]; exact els.property))
+      have hsv : sel.val = els.val.map (fun x => elemF (leafBytes_blanket ae) x.2) := by
+        rw [hsel, hi5, hi50, List.drop_zero]
+      simp only [hsel_eq, Std.bind_ok, Std.WP.spec_ok, Option.some.injEq, Prod.mk.injEq]
       rintro L X Q ⟨rfl, rfl, rfl⟩
       exact ⟨hlv1, hsv⟩
   · simp
@@ -789,7 +812,8 @@ theorem verify_multi_inclusion.spec (ret : Returns FI HI)
         merkle.proof.Proof.multi_inputs FI HI.commonware_cryptographyDigestInst AE proof els =
           ok (some (L, X, Q)) ∧
         merkle.proof.multi.multi_root (NI FI HI)
-          (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8))
+          (merkle.proof.LeafBytes.Blanket
+            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)))
           HI.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
           { hasher, family := () } proof.leaves.1 proof.inactive_peaks
           { locations := L.deref, elements := X.deref, positions := Q.deref,
@@ -807,7 +831,7 @@ theorem verify_multi_inclusion.spec (ret : Returns FI HI)
   step*
   obtain ⟨L, X, Q⟩ := t
   simp only [uncurry]
-  obtain ⟨mo, hmo, -⟩ := spec_exists (multi_root.spec law ae' proof.leaves.1 proof.inactive_peaks
+  obtain ⟨mo, hmo, -⟩ := spec_exists (multi_root.spec law (leafBytes_blanket ae') proof.leaves.1 proof.inactive_peaks
     { locations := L.deref, elements := X.deref, positions := Q.deref,
       digests := proof.digests.deref })
   have hd : merkle.location.Location.Insts.CoreOpsDerefDerefU64.deref FI proof.leaves =

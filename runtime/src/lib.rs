@@ -7,15 +7,20 @@
 //! pool drives its tasks and I/O together on its own ring, and the first runs
 //! on the calling thread. The `mimalloc` feature exports mimalloc's allocator
 //! statistics as runtime metrics when the process's global allocator is
-//! `commonware_allocator::mimalloc::MiMalloc`. For testing and simulation, the
-//! `deterministic` module provides a runtime that allows for deterministic
-//! execution of tasks (given a fixed seed).
+//! `commonware_allocator::mimalloc::MiMalloc`, and the `mailloc` feature does
+//! the same for `commonware_allocator::mailloc::Mailloc`. For testing and
+//! simulation, the `deterministic` module provides a runtime that allows for
+//! deterministic execution of tasks (given a fixed seed).
 //!
 //! # Terminology
 //!
 //! Each runtime is typically composed of an `Executor` and a `Context`. The `Executor` implements the
 //! `Runner` trait and drives execution of a runtime. The `Context` implements any number of the
 //! other traits to provide core functionality.
+//!
+//! In Tokio and io_uring, each call to [`Strategizer::strategy`] creates a compute pool.
+//! On Linux, pools in the same runner try to use disjoint sets of CPUs.
+//! Clone a strategy to share its workers.
 //!
 //! # Status
 //!
@@ -31,7 +36,6 @@ use commonware_macros::stability_scope;
 #[macro_use]
 mod macros;
 
-mod network;
 mod process;
 mod storage;
 
@@ -56,8 +60,6 @@ stability_scope!(BETA {
     use commonware_macros::select;
     use commonware_parallel::Rayon;
     use futures::FutureExt as _;
-    /// Re-export of [governor::Quota] for rate limiting configuration.
-    pub use governor::Quota;
     use std::{
         future::Future,
         io::Error as IoError,
@@ -69,11 +71,18 @@ stability_scope!(BETA {
     pub(crate) use telemetry::metrics::{METRICS_PREFIX, child_label, prefixed_name};
     use thiserror::Error;
 
+    mod limiter;
+    pub use limiter::{KeyedRateLimiter, Quota, RateLimiter};
+
+    pub mod network;
+
     pub mod iobuf;
     pub use iobuf::{Builder as IoBufsBuilder, IoBuf, IoBufMut, IoBufs, IoBufsMut};
 
     pub mod utils;
     pub use utils::*;
+
+    pub use storage::Removal;
 
     pub mod telemetry;
 
@@ -175,6 +184,8 @@ stability_scope!(BETA {
     pub enum Error {
         #[error("exited")]
         Exited,
+        /// The resource is closed. Network and storage operations return this
+        /// error when the runtime revokes the local handle.
         #[error("closed")]
         Closed,
         #[error("aborted")]
@@ -235,6 +246,13 @@ stability_scope!(BETA {
         OffsetOverflow,
         #[error("io error: {0}")]
         Io(Arc<IoError>),
+    }
+
+    impl Error {
+        /// A closed resource or an aborted wait can leave the operation's outcome unknown.
+        pub const fn is_closed_or_aborted(&self) -> bool {
+            matches!(self, Self::Closed | Self::Aborted)
+        }
     }
 
     impl From<IoError> for Error {
@@ -512,42 +530,12 @@ stability_scope!(BETA {
         fn encode(&self) -> String;
     }
 
-    /// A direct (non-keyed) rate limiter using the provided [governor::clock::Clock] `C`.
-    ///
-    /// This is a convenience type alias for creating single-entity rate limiters.
-    /// For per-key rate limiting, use [KeyedRateLimiter].
-    pub type RateLimiter<C> = governor::RateLimiter<
-        governor::state::NotKeyed,
-        governor::state::InMemoryState,
-        C,
-        governor::middleware::NoOpMiddleware<<C as governor::clock::Clock>::Instant>,
-    >;
-
-    /// A rate limiter keyed by `K` using the provided [governor::clock::Clock] `C`.
-    ///
-    /// This is a convenience type alias for creating per-peer rate limiters
-    /// using governor's [HashMapStateStore].
-    ///
-    /// [HashMapStateStore]: governor::state::keyed::HashMapStateStore
-    pub type KeyedRateLimiter<K, C> = governor::RateLimiter<
-        K,
-        governor::state::keyed::HashMapStateStore<K>,
-        C,
-        governor::middleware::NoOpMiddleware<<C as governor::clock::Clock>::Instant>,
-    >;
-
     /// Interface that any task scheduler must implement to provide
     /// time-based operations.
     ///
     /// It is necessary to mock time to provide deterministic execution
     /// of arbitrary tasks.
-    pub trait Clock:
-        governor::clock::Clock<Instant = SystemTime>
-        + governor::clock::ReasonablyRealtime
-        + Send
-        + Sync
-        + 'static
-    {
+    pub trait Clock: Send + Sync + 'static {
         /// Returns the current time.
         fn current(&self) -> SystemTime;
 
@@ -613,6 +601,9 @@ stability_scope!(BETA {
         type Listener: Listener;
 
         /// Bind to the given socket address.
+        ///
+        /// Returns [`Error::Closed`] if the runtime revoked this network and
+        /// [`Error::BindFailed`] if the address cannot be bound.
         fn bind(
             &self,
             socket: SocketAddr,
@@ -723,18 +714,30 @@ stability_scope!(BETA {
     ///
     /// Dropping an operation's future does not guarantee cancellation: the
     /// operation may still complete, and later operations may observe its
-    /// effect.
+    /// effect. Leaving the future of an open, a scan, or a removal unpolled
+    /// must not hold up the directory operations ordered behind it.
     ///
     /// Runtimes must ensure that no operation issued by a previous run against
     /// the same storage is still in flight when a new run begins.
     ///
-    /// # Partition Names
+    /// # Names
     ///
-    /// Partition names must be non-empty and contain only ASCII alphanumeric
-    /// characters, dashes (`-`), or underscores (`_`). Names containing other
-    /// characters (e.g., `/`, `.`, spaces) will return an error. On case-insensitive
-    /// filesystems, partition names that differ only by letter case must not both
-    /// be used.
+    /// Partition names must be non-empty and contain only ASCII alphanumeric characters,
+    /// dashes (`-`), or underscores (`_`). An empty name or one containing other characters
+    /// returns [Error::PartitionNameInvalid]. On case-insensitive filesystems, partition names
+    /// that differ only by letter case must not both be used.
+    ///
+    /// Blob names are non-empty byte strings. Passing `None` to [Storage::remove] removes the
+    /// entire partition.
+    ///
+    /// A partition name can have at most 255 bytes and a blob name at most 127 bytes. An open,
+    /// remove, or scan given an empty blob name or an overlong name returns [Error::Io] with
+    /// [std::io::ErrorKind::InvalidInput] before changing the namespace. For each partition,
+    /// [Error::PartitionNameInvalid] takes precedence over length errors in its name or the
+    /// blob name.
+    ///
+    /// An open that fails while creating a blob can leave an empty partition or a blob file
+    /// visible to [Storage::scan] behind.
     pub trait Storage: Send + Sync + 'static {
         /// The readable/writeable storage buffer that can be opened by this Storage.
         type Blob: Blob;
@@ -777,12 +780,26 @@ stability_scope!(BETA {
         /// Blobs are versioned. If the blob's version is not in `versions`, returns
         /// [Error::BlobVersionMismatch]. `versions` must be non-empty.
         ///
+        /// Creation uses the highest version in `versions`. Reopening a blob keeps the version
+        /// recorded in its header.
+        ///
         /// # Layout
         ///
         /// New blobs are created with the latest layout allowed by the runtime. Reopening an
         /// existing blob honors the layout recorded in its header when the runtime's
         /// configured layout range allows it, and returns [Error::BlobLayoutMismatch]
         /// otherwise.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`Error::BlobAlreadyOpen`] if a handle to the blob is still alive,
+        /// [`Error::BlobVersionMismatch`] or [`Error::BlobLayoutMismatch`] if the existing header
+        /// is outside the allowed ranges, [`Error::BlobCorrupt`] if the header is invalid,
+        /// [`Error::PartitionNameInvalid`] if the partition name has disallowed characters,
+        /// [`Error::PartitionCreationFailed`] if creating the partition directory fails,
+        /// [`Error::BlobOpenFailed`] / [`Error::BlobResizeFailed`] / [`Error::BlobSyncFailed`]
+        /// if opening or initializing the blob fails, or [`Error::Io`] for out-of-range name
+        /// lengths or header/metadata I/O errors.
         ///
         /// # Returns
         ///
@@ -798,29 +815,149 @@ stability_scope!(BETA {
         ///
         /// If no `name` is provided, the entire partition is removed.
         ///
-        /// An Ok result indicates the blob is durably removed.
+        /// An Ok result indicates the blob is durably removed. It does not indicate that the
+        /// blob's physical resources have been reclaimed (see Reclamation below).
         ///
         /// # Read-after-remove
         ///
         /// Removal unlinks the blob's name but does not invalidate previously opened handles:
         /// they remain fully readable until dropped, whether the blob was removed by name or by
-        /// removing its entire partition. This includes bytes written but never synced. Physical
-        /// resources are reclaimed once the last handle is dropped.
+        /// removing its entire partition. This includes bytes written but never synced.
         ///
         /// Re-opening a removed blob's name creates a new, independent blob; handles opened
         /// before the removal continue to observe the removed blob's contents.
         ///
-        /// Mutating a removed blob (e.g. via [`Blob::write_at`], [`Blob::resize`], or
-        /// [`Blob::sync`]) is unspecified: implementations may succeed or return an error.
+        /// # Write-after-remove
+        ///
+        /// A handle opened before the removal still takes mutations. [`Blob::write_at`] without
+        /// [`WriteOptions::SYNC`] and [`Blob::resize`] act on the removed blob as they do on a
+        /// stored one, and reads through the handle and its shared owners observe them.
+        ///
+        /// Nothing written to a removed blob can become durable. The removal may cause
+        /// [`Blob::sync`], [`Blob::start_sync`] and [`Blob::write_at`] with [`WriteOptions::SYNC`]
+        /// to return [`Error::BlobMissing`]. Other errors, such as I/O failures, can still
+        /// propagate from them. A write that succeeds or returns [`Error::BlobMissing`] leaves its
+        /// bytes visible through the handle and its shared owners. A write whose offsets
+        /// [`Blob::write_at`] rejects returns [`Error::OffsetOverflow`] instead, as it does on a
+        /// stored blob.
+        ///
+        /// # Reclamation
+        ///
+        /// A removed blob keeps its physical resources at least until its last handle is
+        /// dropped. An implementation may finish reclaiming them after the removal has
+        /// returned, so a successful removal does not mean the blob's space is available
+        /// again.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`Error::PartitionMissing`] if `name` is `None` and the partition does not
+        /// exist. Returns [`Error::BlobMissing`] if `name` is `Some` and no such blob is stored,
+        /// whether or not its partition exists. Returns [`Error::Io`] with the operating system's
+        /// error if removing the entry fails for another reason, or [`Error::BlobOpenFailed`] /
+        /// [`Error::BlobSyncFailed`] if making the removal durable fails.
         fn remove(
             &self,
             partition: &str,
             name: Option<&[u8]>,
         ) -> impl Future<Output = Result<(), Error>> + Send;
 
-        /// Return all blobs in a given partition.
+        /// Return the names of all blobs in a given partition, in unspecified order.
+        ///
+        /// An empty partition returns an empty list.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`Error::PartitionMissing`] if the partition does not exist,
+        /// [`Error::PartitionCorrupt`] if the partition contains a non-file entry or a
+        /// non-canonical UTF-8 filename (regular entries with undecodable non-UTF-8 names are
+        /// ignored), [`Error::Io`] with the operating system's error if listing the partition
+        /// fails, or [`Error::BlobOpenFailed`] / [`Error::BlobSyncFailed`] if synchronizing the
+        /// partition directory fails.
         fn scan(&self, partition: &str)
         -> impl Future<Output = Result<Vec<Vec<u8>>, Error>> + Send;
+
+        /// Submit a batch removing each `(partition, name)` blob in order, returning once it is
+        /// queued with a [Removal] that completes once every blob is removed or one removal has
+        /// failed.
+        ///
+        /// Each removal is durable before the next begins, so a crash leaves a prefix of
+        /// `removals` removed. A failure stops the batch, and the [Removal] reports it. A
+        /// [Removal] that reports success means every removal of the batch is durable, so an
+        /// implementation over a file system must not complete it on unlink alone. The removals
+        /// run whether or not the [Removal] is polled, and dropping it does not cancel them.
+        ///
+        /// As with [Self::remove], the [Removal] may complete before the blobs' physical
+        /// resources are reclaimed.
+        ///
+        /// The `(partition, name)` pairs of a batch must be distinct. A repeated pair normally
+        /// fails the batch with [Error::BlobMissing] at its second removal, but if the blob is
+        /// created again in between, that removal deletes the new blob. An empty batch names no
+        /// partition and removes nothing. It completes with `after`'s result, so it acts as a
+        /// barrier for that lineage.
+        ///
+        /// Submission checks each `(partition, name)` pair in order. For the first invalid pair,
+        /// [Removal] reports [Error::PartitionNameInvalid] for invalid partition syntax or
+        /// `Error::Io` with `InvalidInput` for an empty blob name or an overlong name. The batch
+        /// fails without waiting for `after` or removing any blobs.
+        ///
+        /// # Ordering
+        ///
+        /// Directory operations on one partition submitted through one storage instance
+        /// ([Self::open_versioned], [Self::scan], [Self::remove], and [Self::start_remove_many])
+        /// execute in submission order. A batch naming several partitions is ordered in each of
+        /// them, and operations on different partitions are ordered only through `after`. An
+        /// implementation may order more strictly.
+        ///
+        /// This method submits its batch before it returns, so an operation whose call begins
+        /// after the return observes the whole batch in every partition it names. Other operations
+        /// are submitted when they begin waiting for their turn, which may be later than their
+        /// first poll, so across tasks only an operation started after another call has returned
+        /// is ordered after it. An implementation may submit a batch's removals one at a time, as
+        /// the default does, so an operation overlapping a pending call may observe part of the
+        /// batch.
+        ///
+        /// # Shutdown
+        ///
+        /// A batch still waiting for its turn when the runtime shuts down may be abandoned, leaving
+        /// its blobs in place as a crash would. Its [Removal] then reports [Error::Closed]. A batch
+        /// whose call has returned its [Removal] and that has started completes before shutdown
+        /// finishes. A call dropped before it returns, such as one in a task aborted at shutdown,
+        /// may leave a prefix of its batch removed and the rest in place. A process that needs the
+        /// removals before it exits awaits the [Removal].
+        ///
+        /// # Lineage
+        ///
+        /// After validating the names, the batch waits for `after` if supplied. If `after` fails,
+        /// the batch returns its error without removing anything. Later directory operations
+        /// through this instance may wait behind the batch.
+        ///
+        /// `after` may come from this or another storage instance. The batches it covers must
+        /// not depend on this one.
+        ///
+        /// The default implementation validates the names, waits for `after`, then removes each
+        /// blob with [Self::remove] before returning a finished [Removal].
+        // Submission returns a separately awaitable completion.
+        #[allow(clippy::async_yields_async)]
+        fn start_remove_many(
+            &self,
+            removals: Vec<(String, Vec<u8>)>,
+            after: Option<Removal>,
+        ) -> impl Future<Output = Removal> + Send {
+            async move {
+                let result = async {
+                    crate::storage::validate_removals(&removals)?;
+                    if let Some(after) = after {
+                        after.await?;
+                    }
+                    for (partition, name) in removals {
+                        self.remove(&partition, Some(&name)).await?;
+                    }
+                    Ok(())
+                }
+                .await;
+                Removal::ready(result)
+            }
+        }
     }
 
     /// Options that alter one [`Blob::read_at`], [`Blob::read_at_buf`], or [`Blob::read_many`]
@@ -875,7 +1012,7 @@ stability_scope!(BETA {
     pub struct WriteOptions(u8);
 
     impl WriteOptions {
-        /// Durably persist the submitted bytes before returning.
+        /// Make the submitted bytes durable before the write returns successfully.
         ///
         /// This is not a durability barrier for earlier writes without
         /// [`WriteOptions::SYNC`] or earlier [`Blob::resize`] calls.
@@ -927,9 +1064,32 @@ stability_scope!(BETA {
     ///
     /// # Durability
     ///
-    /// After a crash, a write not covered by a completed [`Blob::sync`] may be torn: any
-    /// subset of its bytes may be durable. Bytes outside the written range remain
-    /// unchanged.
+    /// On a stored blob (see [`Storage::remove`]), a successful write with
+    /// [`WriteOptions::SYNC`] makes its submitted bytes durable, and a successful [`Blob::sync`]
+    /// or a successful result from a [`Blob::start_sync`] handle makes every write and resize
+    /// that completed before the sync was requested durable. Concurrent or later mutations can
+    /// still overwrite or truncate those bytes.
+    ///
+    /// After a crash, a write without either guarantee may be torn: any subset of its bytes
+    /// may be durable. Bytes outside the written range remain unchanged, except that a gap the
+    /// write created past the end of the blob may read as zeros.
+    ///
+    /// # Failures
+    ///
+    /// A read, write, or open-time header/metadata operation that the operating system fails
+    /// returns [`Error::Io`] with its error, except that header creation may return
+    /// [`Error::BlobResizeFailed`] or [`Error::BlobSyncFailed`]. A resize returns
+    /// [`Error::BlobResizeFailed`] with the operating system's error. A [`Blob::sync`] or
+    /// [`Blob::start_sync`] that the operating system fails returns [`Error::BlobSyncFailed`],
+    /// and a write with [`WriteOptions::SYNC`] whose sync fails returns [`Error::BlobSyncFailed`]
+    /// or [`Error::Io`]. Operations that fail without an operating system error (such as
+    /// cancellation, a zero-progress write, or a closed worker) may return [`Error::ReadFailed`],
+    /// [`Error::WriteFailed`], or [`Error::Closed`].
+    ///
+    /// A write or resize that fails with an error other than [`Error::OffsetOverflow`] may have
+    /// changed the blob. A failed [`Blob::sync`], [`Blob::start_sync`] or write with
+    /// [`WriteOptions::SYNC`] may also make later durable writes, syncs and opens of the blob
+    /// fail.
     ///
     /// # Concurrency
     ///
@@ -945,10 +1105,26 @@ stability_scope!(BETA {
     /// effect after later operations complete, including a later [`Blob::sync`]. Opening the
     /// blob again after every handle to this open is dropped waits for such a mutation to finish
     /// (see [`Storage`]).
+    ///
+    /// # Offsets
+    ///
+    /// A blob stores its data after a header whose size its [`BlobLayout`] sets. An offset a blob
+    /// can have is one that is at most `i64::MAX`, the largest file offset, once the header size
+    /// is added to it. An offset that passes this check need not fit in the backend's storage.
     pub trait Blob: Send + Sync + 'static {
         /// Read exactly `len` bytes at `offset` into caller-provided buffers.
         ///
         /// Returns the same buffers with their chunk layout preserved.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`Error::OffsetOverflow`] if `len` exceeds what a buffer can hold, or if `len`
+        /// is not zero and the range's end is not an offset a blob can have, even if the range
+        /// also ends past the end of the blob. A zero-length read only requires `offset` plus the
+        /// header size to fit in `u64`.
+        ///
+        /// Otherwise returns [`Error::BlobInsufficientLength`] if `len` is not zero and the range
+        /// ends past the end of the blob.
         ///
         /// # Panics
         ///
@@ -964,6 +1140,13 @@ stability_scope!(BETA {
         /// Read exactly `len` bytes at `offset`.
         ///
         /// To reuse a buffer(s), use [`Blob::read_at_buf`].
+        ///
+        /// The read may allocate `len` bytes before it finds the end of the blob, so bound
+        /// lengths taken from untrusted input.
+        ///
+        /// # Errors
+        ///
+        /// Fails as [`Blob::read_at_buf`] does.
         fn read_at(
             &self,
             offset: u64,
@@ -977,6 +1160,13 @@ stability_scope!(BETA {
         /// Without an error, every range is yielded exactly once. An error need not identify the
         /// ranges it affects, and those ranges may never be yielded, so treat any error as failing
         /// the call. Reads may begin before the stream is polled and continue after it is dropped.
+        ///
+        /// # Errors
+        ///
+        /// A range fails as it does for [`Blob::read_at_buf`]. When several ranges fail, the error
+        /// of any of them may be the one returned. A batch can also fail with
+        /// [`Error::OffsetOverflow`] when the buffer for all of its ranges cannot be one
+        /// allocation.
         fn read_many(
             &self,
             ranges: &[(u64, usize)],
@@ -1002,7 +1192,15 @@ stability_scope!(BETA {
 
         /// Write every remaining byte in `bufs` to the blob at `offset`.
         ///
-        /// The buffers are treated as one logical byte sequence in chunk order.
+        /// The buffers are treated as one logical byte sequence in chunk order. An empty write
+        /// changes nothing, even past the end of the blob, and is not a durability barrier,
+        /// whatever the options. A non-empty write that starts past the end of the blob extends
+        /// it, and the gap reads as zeros.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`Error::OffsetOverflow`] if `offset` is not an offset a blob can have, or if
+        /// the write is not empty and its end is not one.
         fn write_at(
             &self,
             offset: u64,
@@ -1013,7 +1211,12 @@ stability_scope!(BETA {
         /// Resize the blob to the given length.
         ///
         /// If the length is greater than the current length, the blob is extended with zeros.
-        /// If the length is less than the current length, the blob is resized.
+        /// If the length is less than the current length, the blob is truncated.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`Error::OffsetOverflow`] before changing the blob if `len` is not an offset a
+        /// blob can have.
         fn resize(&self, len: u64) -> impl Future<Output = Result<(), Error>> + Send;
 
         /// Make every write and resize that completed before this call durable.
@@ -1023,7 +1226,7 @@ stability_scope!(BETA {
         ///
         /// Awaiting this future waits until the runtime accepts responsibility for
         /// the sync. It continues even if the returned [`Handle`] is dropped.
-        /// Awaiting that handle waits for the same durability guarantee as [`Blob::sync`].
+        /// A successful result from that handle gives the same guarantee as [`Blob::sync`].
         fn start_sync(&self) -> impl Future<Output = Handle<()>> + Send;
     }
 
@@ -1207,6 +1410,8 @@ mod tests {
     };
     use commonware_macros::select;
     use commonware_parallel::Strategy as _;
+    #[cfg(all(target_os = "linux", not(miri)))]
+    use commonware_parallel::mocks::worker_cpu_masks;
     use commonware_utils::{
         NZUsize, SystemTimeExt,
         channel::{mpsc, oneshot},
@@ -1229,6 +1434,15 @@ mod tests {
         task::{Context as TContext, Poll, Waker},
     };
     use utils::reschedule;
+
+    #[test]
+    fn test_closed_or_aborted() {
+        assert!(Error::Closed.is_closed_or_aborted());
+        assert!(Error::Aborted.is_closed_or_aborted());
+        assert!(!Error::Exited.is_closed_or_aborted());
+        assert!(!Error::Timeout.is_closed_or_aborted());
+        assert!(!Error::WriteFailed.is_closed_or_aborted());
+    }
 
     #[test]
     fn test_blob_version() {
@@ -1793,13 +2007,15 @@ mod tests {
         });
     }
 
+    /// `counts_batches` is set for runtimes whose context forwards
+    /// [Storage::start_remove_many] to storage that counts removal batches.
     #[rstest]
-    #[case::deterministic(deterministic::Runner::default())]
-    #[case::tokio(tokio::Runner::default())]
-    #[cfg_attr(target_os = "linux", case::iouring(iouring::Runner::default()))]
-    fn test_storage_operations<R: Runner>(#[case] runner: R)
+    #[case::deterministic(deterministic::Runner::default(), false)]
+    #[case::tokio(tokio::Runner::default(), true)]
+    #[cfg_attr(target_os = "linux", case::iouring(iouring::Runner::default(), true))]
+    fn test_storage_operations<R: Runner>(#[case] runner: R, #[case] counts_batches: bool)
     where
-        R::Context: Storage,
+        R::Context: Storage + Metrics,
     {
         runner.start(|context| async move {
             let partition = "test_partition";
@@ -1868,6 +2084,35 @@ mod tests {
                 .await
                 .expect("Failed to scan partition");
             assert!(!blobs.contains(&name.to_vec()));
+
+            // Remove a batch of blobs and keep the one it does not name
+            for name in [b"blob_a", b"blob_b", b"blob_c"] {
+                drop(
+                    context
+                        .open(partition, name)
+                        .await
+                        .expect("Failed to open blob"),
+                );
+            }
+            let batch = vec![
+                (partition.to_string(), b"blob_a".to_vec()),
+                (partition.to_string(), b"blob_c".to_vec()),
+            ];
+            context
+                .start_remove_many(batch, None)
+                .await
+                .await
+                .expect("Failed to remove batch");
+            let blobs = context
+                .scan(partition)
+                .await
+                .expect("Failed to scan partition");
+            assert_eq!(blobs, vec![b"blob_b".to_vec()]);
+            if counts_batches {
+                let encoded = context.encode();
+                let submitted = "storage_removals_submitted_total 1";
+                assert!(encoded.contains(submitted), "{encoded}");
+            }
 
             // Remove the partition
             context
@@ -2090,7 +2335,7 @@ mod tests {
 
             // Read data past file length (empty file)
             let result = blob.read_at(0, 10, ReadOptions::default()).await;
-            assert!(result.is_err());
+            assert!(matches!(result, Err(Error::BlobInsufficientLength)));
 
             // Write data to the blob
             let data = b"Hello, Storage!".to_vec();
@@ -2100,7 +2345,7 @@ mod tests {
 
             // Read data past file length (non-empty file)
             let result = blob.read_at(0, 20, ReadOptions::default()).await;
-            assert!(result.is_err());
+            assert!(matches!(result, Err(Error::BlobInsufficientLength)));
         })
     }
 
@@ -2210,6 +2455,30 @@ mod tests {
             let result = join!(before, after);
             assert!(result.0.is_ok());
             assert!(result.1.is_ok());
+        });
+    }
+
+    #[rstest]
+    #[case::deterministic(deterministic::Runner::default())]
+    #[case::tokio(tokio::Runner::default())]
+    #[cfg_attr(target_os = "linux", case::iouring(iouring::Runner::default()))]
+    fn test_bind_after_stop<R: Runner>(#[case] runner: R)
+    where
+        R::Context: Spawner + Network,
+    {
+        runner.start(|context| async move {
+            // Keep a listener open across cooperative shutdown.
+            let loopback = SocketAddr::from(([127, 0, 0, 1], 0));
+            let listener = context.bind(loopback).await.unwrap();
+            let occupied = listener.local_addr().unwrap();
+            context.child("stop").stop(0, None).await.unwrap();
+
+            // The original binding still conflicts and a free port still works.
+            assert!(matches!(
+                context.bind(occupied).await,
+                Err(Error::BindFailed)
+            ));
+            context.bind(loopback).await.unwrap();
         });
     }
 
@@ -2762,19 +3031,12 @@ mod tests {
     #[case::deterministic(deterministic::Runner::default())]
     #[case::tokio(tokio::Runner::default())]
     #[cfg_attr(target_os = "linux", case::iouring(iouring::Runner::default()))]
-    fn test_spawn_blocking<R: Runner>(
-        #[case] runner: R,
-        #[values(Execution::Shared(true), Execution::Dedicated)] execution: Execution,
-    ) where
+    fn test_spawn_blocking<R: Runner>(#[case] runner: R)
+    where
         R::Context: Spawner,
     {
         runner.start(|context| async move {
-            let context = match execution {
-                Execution::Dedicated => context.dedicated(),
-                Execution::Shared(blocking) => context.shared(blocking),
-            };
-
-            let handle = context.spawn(|_| async move { 42 });
+            let handle = context.shared(true).spawn(|_| async move { 42 });
             let result = handle.await;
             assert!(matches!(result, Ok(42)));
         });
@@ -3844,6 +4106,42 @@ mod tests {
             // Use the strategy to sum a vector of numbers.
             let sum = strategy.fold(0..10000, || 0i32, |acc, n| acc + n, |a, b| a + b);
             assert_eq!(sum, 10000 * 9999 / 2);
+        });
+    }
+
+    #[cfg(all(target_os = "linux", not(miri)))]
+    #[rstest]
+    #[case::tokio(tokio::Runner::default())]
+    #[case::iouring(iouring::Runner::default())]
+    fn test_sibling_strategies_split_cpus<R: Runner>(#[case] runner: R)
+    where
+        R::Context: Strategizer + Metrics,
+    {
+        runner.start(|context| async move {
+            // Check the host can fit both pools before asking for a split.
+            let first = context.child("first").strategy(NZUsize!(2));
+            let Some(initial) = worker_cpu_masks(&first) else {
+                return;
+            };
+            if initial[0].len() < 4 {
+                return;
+            }
+
+            // Read every worker before either strategy can take a home on its own.
+            let second = context.child("second").strategy(NZUsize!(2));
+            let a = worker_cpu_masks(&first).unwrap();
+            let b = worker_cpu_masks(&second).unwrap();
+            assert!(a.iter().chain(&b).all(|mask| mask.len() >= 2));
+            assert!(
+                a.iter()
+                    .flatten()
+                    .all(|cpu| b.iter().all(|mask| !mask.contains(cpu))),
+                "sibling pools overlap on {a:?} and {b:?}"
+            );
+
+            // Releasing the sibling restores the first pool's original masks.
+            drop(second);
+            assert_eq!(worker_cpu_masks(&first).unwrap(), initial);
         });
     }
 

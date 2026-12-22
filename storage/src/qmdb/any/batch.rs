@@ -18,26 +18,26 @@ use crate::{
             operation::{Operation, update},
             ordered::{Neighbors, find_next_key_ascending},
         },
-        bitmap::{Candidates, Shared},
+        bitmap::Candidates,
         chain::{self, Bounds, Commitment, Compatible},
         floor::{Action, Entry, Limits, Policy, Proportional, Walk},
-        operation::{Key, Operation as OperationTrait},
+        operation::Key,
         value::ValueEncoding,
     },
+    translator::{Translator as _, TwoCap},
 };
 use ahash::AHashSet;
 use commonware_codec::Codec;
-use commonware_cryptography::{Digest, Hasher};
+use commonware_cryptography::Hasher;
 use commonware_parallel::Strategy;
 use commonware_utils::{
-    Widen,
+    Widen, bitmap,
     iter::zip_eq,
     prefetch::{self, Lookahead},
     range::contains_cyclic,
 };
 use core::{
     borrow::Borrow,
-    cmp::Ordering,
     num::NonZeroUsize,
     ops::{
         Bound::{Excluded, Included},
@@ -52,66 +52,19 @@ use std::{
 };
 use tracing::debug;
 
-type DiffVec<K, F, V> = Vec<(K, DiffEntry<F, V>)>;
-type DiffSlice<K, F, V> = [(K, DiffEntry<F, V>)];
-
-/// Sorted locations at the retained batch chain's recorded database boundary.
-type AncestorBaseLocs<K, F> = Vec<(K, Option<Location<F>>)>;
+type DiffVec<K, F> = Vec<(K, DiffEntry<F>)>;
+type DiffSlice<K, F> = [(K, DiffEntry<F>)];
 
 /// A round of database floor candidates a staged merkleize selected and read while it resolved
 /// its updates, and the location its selection stopped at. The floor walk takes it whole as its
 /// first round.
 type Prefetched<F, U> = (Round<F, U>, Location<F>);
 
-/// Where a staged read or the floor walk's classification resolved its key's active operation: in
-/// the database, or in an ancestor's retained diff. Either way, the resolved location orders a
-/// staged write among this batch's emitted operations.
-///
-/// The variants differ in which database location the write supersedes: `Committed` supersedes
-/// the resolved location itself, while `Ancestor` supersedes the database location it recorded
-/// when it was resolved.
-///
-/// The recorded base stays correct while the resolving ancestor is reachable at merkleize,
-/// because the ancestor's diff stays in the chain and `apply_batch` re-resolves the base if the
-/// ancestor is applied first. If the ancestor is instead applied and unreachable at merkleize,
-/// its application has made `loc` the key's location in the database, so merkleize supersedes
-/// `loc` whenever it lies below the effective boundary.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StagedLoc<F: Family> {
-    /// Resolved in the database. The location doubles as the superseded database location.
-    Committed(Location<F>),
-    /// Resolved in an ancestor's retained diff at `loc`, superseding the key's DB index
-    /// location `base_old_loc` (`None` when an ancestor created the key).
-    Ancestor {
-        loc: Location<F>,
-        base_old_loc: Option<Location<F>>,
-    },
-}
-
-impl<F: Family> StagedLoc<F> {
-    /// The resolved location: orders the staged write among the batch's emitted operations.
-    const fn loc(&self) -> Location<F> {
-        match self {
-            Self::Committed(loc) | Self::Ancestor { loc, .. } => *loc,
-        }
-    }
-
-    /// The database location a write at this resolution supersedes. `boundary` is the effective
-    /// boundary at merkleize.
-    fn superseded(&self, boundary: Location<F>) -> Option<Location<F>> {
-        match *self {
-            Self::Committed(loc) => Some(loc),
-            Self::Ancestor { loc, .. } if loc < boundary => Some(loc),
-            Self::Ancestor { base_old_loc, .. } => base_old_loc,
-        }
-    }
-}
-
 /// Staged update entry: key, resolved location, cached payload from the old update, and
 /// replacement value (`None` for delete).
 type StagedUpdate<F, U> = (
     <U as update::Update>::Key,
-    StagedLoc<F>,
+    Location<F>,
     <U as update::Update>::Cached,
     Option<<U as update::Update>::Value>,
 );
@@ -150,7 +103,20 @@ impl<V> Slot<V> {
 }
 
 /// Unresolved read slot paired with its original key.
-type PendingRead<'a, K> = (usize, &'a K);
+///
+/// Implements [`Borrow<K>`] so a slice of pending reads can be passed to database batch-read
+/// methods as their keys.
+pub(crate) struct PendingRead<'a, K> {
+    pub(crate) slot: usize,
+    pub(crate) key: &'a K,
+}
+
+impl<K> Borrow<K> for PendingRead<'_, K> {
+    #[inline]
+    fn borrow(&self) -> &K {
+        self.key
+    }
+}
 
 /// Values resolved from in-memory batches plus the slots that still need database reads.
 type UncommittedReadResolution<'a, K, V> = (Vec<Option<V>>, Vec<PendingRead<'a, K>>);
@@ -161,32 +127,31 @@ type UncommittedReadResolution<'a, K, V> = (Vec<Option<V>>, Vec<PendingRead<'a, 
 /// short enough that the lines in flight stay well within the cache.
 const GATHER_PREFETCH_DISTANCE: usize = 16;
 
-/// What happened to a key in this batch.
+/// A key's locations in the immediate parent and at this batch's tip.
+/// A floor move changes only the tip location. Applying an ancestor
+/// leaves both locations unchanged.
+///
+/// ```text
+///                 create     update     delete     recreate
+/// parent_loc      None       7          10         None
+/// loc             7          10         None       16
+/// ```
 #[derive(Clone)]
-pub(crate) enum DiffEntry<F: Family, V> {
-    /// Key was updated (existing) or created (new).
+pub(crate) enum DiffEntry<F: Family> {
     Active {
-        value: V,
-        /// Location where this operation will be written.
         loc: Location<F>,
-        /// The key's location in the DB index, or `None` if the key did not exist in the
-        /// database. Resolved during merkleize (either from the index directly, or inherited
-        /// from the nearest ancestor that touched this key).
-        base_old_loc: Option<Location<F>>,
+        parent_loc: Option<Location<F>>,
     },
-    /// Key was deleted.
+    // Creating and evicting a key in one batch leaves both locations absent.
     Deleted {
-        /// The key's location in the DB index, or `None` if the key never existed in the
-        /// database: an ancestor batch created it, or this batch created and then evicted it.
-        base_old_loc: Option<Location<F>>,
+        parent_loc: Option<Location<F>>,
     },
 }
 
-impl<F: Family, V> DiffEntry<F, V> {
-    /// The key's location in the base DB index, regardless of variant.
-    pub(crate) const fn base_old_loc(&self) -> Option<Location<F>> {
+impl<F: Family> DiffEntry<F> {
+    pub(crate) const fn parent_loc(&self) -> Option<Location<F>> {
         match self {
-            Self::Active { base_old_loc, .. } | Self::Deleted { base_old_loc } => *base_old_loc,
+            Self::Active { parent_loc, .. } | Self::Deleted { parent_loc } => *parent_loc,
         }
     }
 
@@ -194,14 +159,6 @@ impl<F: Family, V> DiffEntry<F, V> {
     pub(crate) const fn loc(&self) -> Option<Location<F>> {
         match self {
             Self::Active { loc, .. } => Some(*loc),
-            Self::Deleted { .. } => None,
-        }
-    }
-
-    /// The value if active, `None` if deleted.
-    pub(crate) const fn value(&self) -> Option<&V> {
-        match self {
-            Self::Active { value, .. } => Some(value),
             Self::Deleted { .. } => None,
         }
     }
@@ -213,6 +170,75 @@ pub(crate) fn lookup_sorted<'a, K: Ord, V>(entries: &'a [(K, V)], key: &K) -> Op
         .binary_search_by(|(candidate, _)| candidate.cmp(key))
         .ok()
         .map(|idx| &entries[idx].1)
+}
+
+/// A sorted diff shared by the workers of one read. [Key] orders keys by their
+/// index bytes, so a prefix always names a contiguous range of entries.
+///
+/// ```text
+/// prefix     0  0  1  3  3
+/// index      0  1  2  3  4
+/// offsets    [0, 2, 3, 3, 5]    prefix 2 is empty
+/// ```
+struct ReadDiff<'a, K, F: Family> {
+    entries: &'a DiffSlice<K, F>,
+    offsets: Vec<usize>,
+    shift: u32,
+}
+
+impl<'a, K: Key, F: Family> ReadDiff<'a, K, F> {
+    fn new(entries: &'a DiffSlice<K, F>, probes: usize) -> Self {
+        // Small or sparse reads cannot amortize a scan of the diff.
+        let mut diff = Self {
+            entries,
+            offsets: Vec::new(),
+            shift: 0,
+        };
+        if probes < 1024 || entries.len() < 1024 || probes < entries.len() / 16 {
+            return diff;
+        }
+
+        // Use at most one bucket per key. A single occupied bucket cannot narrow a search.
+        let bits = entries.len().ilog2().min(u16::BITS);
+        diff.shift = u16::BITS - bits;
+        if diff.bucket(&entries[0].0) == diff.bucket(&entries[entries.len() - 1].0) {
+            return diff;
+        }
+
+        // Prefix sums give each bucket's start and the end of the preceding bucket.
+        diff.offsets.resize((1 << bits) + 1, 0);
+        for (key, _) in entries {
+            let bucket = diff.bucket(key);
+            diff.offsets[bucket + 1] += 1;
+        }
+        for i in 1..diff.offsets.len() {
+            diff.offsets[i] += diff.offsets[i - 1];
+        }
+        diff
+    }
+
+    fn bucket(&self, key: &K) -> usize {
+        usize::from(TwoCap.transform(key.as_ref()) >> self.shift)
+    }
+
+    fn get(&self, key: &K) -> Option<&'a DiffEntry<F>> {
+        if self.offsets.is_empty() {
+            return lookup_sorted(self.entries, key);
+        }
+
+        // Compare full keys even when only one entry has this prefix. Keep
+        // logarithmic search when many keys share a prefix.
+        let bucket = self.bucket(key);
+        let entries = &self.entries[self.offsets[bucket]..self.offsets[bucket + 1]];
+        if entries.len() <= 8 {
+            entries
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, entry)| entry)
+        } else {
+            lookup_sorted(entries, key)
+        }
+    }
 }
 
 /// Returns whether `items`, sorted and unique by `key`, holds an item keyed `target`, advancing
@@ -229,22 +255,79 @@ fn sorted_contains_by<T, Q: Ord>(
     items.get(*cursor).is_some_and(|item| key(item) == target)
 }
 
+/// Maps every candidate and its operation through `map`, in the batches `strategy` plans.
+///
+/// The first `split` candidates take their operations from the items of `committed`, in order,
+/// and `memory` returns the operation of each later candidate. Returns one vector of results per
+/// batch, whose concatenation follows candidate order.
+///
+/// # Panics
+///
+/// Panics if `split` exceeds the number of candidates or `committed` does not hold exactly
+/// `split` items.
+fn map_candidates<'a, L, O, R, S>(
+    candidates: &'a [L],
+    committed: &'a [Vec<O>],
+    split: usize,
+    strategy: &S,
+    memory: impl Fn(&'a L) -> &'a O + Sync,
+    map: impl Fn(&'a L, &'a O) -> R + Sync,
+) -> Vec<Vec<R>>
+where
+    L: Sync,
+    O: Sync,
+    R: Send,
+    S: Strategy,
+{
+    assert!(split <= candidates.len(), "split past the candidates");
+    assert_eq!(
+        committed.iter().map(Vec::len).sum::<usize>(),
+        split,
+        "one read per committed candidate"
+    );
+    strategy.run_batches(candidates.len(), NonZeroUsize::MIN, 1, |batches| {
+        batches.map_collect_vec(
+            |ranges| ranges,
+            |range: Range<usize>| {
+                // The batch's operations start among the committed ones or past them. The skip
+                // takes one step per shard, not one per operation.
+                let in_memory = candidates[range.start.max(split)..].iter().map(&memory);
+                let ops = committed
+                    .iter()
+                    .flatten()
+                    .skip(range.start)
+                    .chain(in_memory);
+
+                // The operations do not report how many remain, so the range sizes the results.
+                let mut mapped = Vec::with_capacity(range.len());
+                mapped.extend(
+                    candidates[range]
+                        .iter()
+                        .zip(ops)
+                        .map(|(candidate, op)| map(candidate, op)),
+                );
+                mapped
+            },
+        )
+    })
+}
+
 /// Returns whether `staged` holds an update resolved at `target`, advancing `cursor` past updates
 /// resolved below it. Successive calls must use non-decreasing `target`s.
 fn contains_staged<F: Family, U: update::Update>(
-    staged: &StagedUpdates<F, U>,
+    staged: &[StagedUpdate<F, U>],
     cursor: &mut usize,
     target: &Location<F>,
 ) -> bool {
     while staged
         .get(*cursor)
-        .is_some_and(|(_, sloc, _, _)| sloc.loc() < *target)
+        .is_some_and(|(_, sloc, _, _)| sloc < target)
     {
         *cursor += 1;
     }
     staged
         .get(*cursor)
-        .is_some_and(|(_, sloc, _, _)| sloc.loc() == *target)
+        .is_some_and(|(_, sloc, _, _)| sloc == target)
 }
 
 /// Merge the `less`-sorted vectors `a` and `b` into one sorted vector. On ties, the element from
@@ -272,20 +355,20 @@ fn merge_by<T>(a: Vec<T>, b: Vec<T>, less: impl Fn(&T, &T) -> bool) -> Vec<T> {
 }
 
 /// Where this batch's inherited state comes from.
-enum Base<F: Family, D: Digest, U: update::Update, S: Strategy> {
+enum Base<F: Family, H: Hasher, U: update::Update, S: Strategy> {
     /// Created from the DB via `db.new_batch()`.
     Db {
-        state: Commitment<F, D>,
+        state: Commitment<F, H::Digest>,
         inactivity_floor_loc: Location<F>,
         active_keys: usize,
     },
     /// Created from a parent batch via `parent.new_batch()`.
-    Child(Arc<MerkleizedBatch<F, D, U, S>>),
+    Child(Arc<MerkleizedBatch<F, H, U, S>>),
 }
 
-impl<F: Family, D: Digest, U: update::Update, S: Strategy> Base<F, D, U, S> {
+impl<F: Family, H: Hasher, U: update::Update, S: Strategy> Base<F, H, U, S> {
     /// The [Commitment] for the state off which this batch was created.
-    fn base_state(&self) -> Commitment<F, D> {
+    fn base_state(&self) -> Commitment<F, H::Digest> {
         match self {
             Self::Db { state, .. } => *state,
             Self::Child(parent) => parent.commitment(),
@@ -296,7 +379,7 @@ impl<F: Family, D: Digest, U: update::Update, S: Strategy> Base<F, D, U, S> {
     ///
     /// For `Db`, this is its state. For `Child`, it is inherited from the parent
     /// (which may be higher than the original DB size if ancestors were dropped before merkleize).
-    fn db(&self) -> Commitment<F, D> {
+    fn db(&self) -> Commitment<F, H::Digest> {
         match self {
             Self::Db { state, .. } => *state,
             Self::Child(parent) => parent.bounds.db,
@@ -320,7 +403,7 @@ impl<F: Family, D: Digest, U: update::Update, S: Strategy> Base<F, D, U, S> {
         }
     }
 
-    const fn parent(&self) -> Option<&Arc<MerkleizedBatch<F, D, U, S>>> {
+    const fn parent(&self) -> Option<&Arc<MerkleizedBatch<F, H, U, S>>> {
         match self {
             Self::Db { .. } => None,
             Self::Child(parent) => Some(parent),
@@ -349,7 +432,7 @@ where
     mutations: BTreeMap<U::Key, Option<U::Value>>,
 
     /// The DB state or parent batch this batch was created from.
-    base: Base<F, H::Digest, U, S>,
+    base: Base<F, H, U, S>,
 }
 
 /// Pending mutations whose old locations were already resolved by staged reads. Entries are
@@ -370,7 +453,7 @@ pub(crate) type StagedUpdates<F, U> = Vec<StagedUpdate<F, U>>;
 /// while the batch is staged. Applying ancestors or dropping their handles changes only whether a
 /// retained diff or the database answers the read, and both resolve the same update at the same
 /// location.
-type StagedResolution<F, U> = Option<(StagedLoc<F>, <U as update::Update>::Cached)>;
+type StagedResolution<F, U> = Option<(Location<F>, <U as update::Update>::Cached)>;
 
 /// Staged batch returned by [`UnmerkleizedBatch::stage`].
 ///
@@ -399,13 +482,12 @@ struct Round<F: Family, U: update::Update> {
     committed: Vec<Vec<Operation<F, U>>>,
 }
 
-/// A decision a walk collected for emission after it: the decided
-/// update's key and cached payload, how it moves in the diff, and the value to write for the
-/// key, or `None` to delete it.
+/// A deferred floor decision. The update at `loc` moves to the tip with
+/// `value`, or is evicted if the value is absent.
 struct Decided<F: Family, U: update::Update> {
     key: U::Key,
     cached: U::Cached,
-    mv: Move<F>,
+    loc: Location<F>,
     value: Option<U::Value>,
 }
 
@@ -415,10 +497,10 @@ struct Walked<F: Family, U: update::Update> {
     base: Location<F>,
     /// The operations the batch appends, in location order.
     ops: Vec<Operation<F, U>>,
-    /// This batch's key-level changes, key-sorted once the walk has run.
-    diff: DiffVec<U::Key, F, U::Value>,
-    /// New entries for keys `diff` lacks, in any order. A key appears in at most one of the two.
-    floor_diff: DiffVec<U::Key, F, U::Value>,
+    /// One entry per write in operation order.
+    diff: DiffVec<U::Key, F>,
+    /// Moves and evictions of keys not written by this batch.
+    floor_diff: DiffVec<U::Key, F>,
     /// The change in active keys since the base.
     active_keys_delta: isize,
 }
@@ -430,30 +512,74 @@ impl<F: Family, U: update::Update> Walked<F, U> {
     }
 
     /// Append a delete and its diff entry for an existing key.
-    fn push_delete(&mut self, key: U::Key, base_old_loc: Option<Location<F>>) {
+    fn push_delete(&mut self, key: U::Key, parent_loc: Option<Location<F>>) {
         self.ops.push(Operation::Delete(key.clone()));
-        self.diff.push((key, DiffEntry::Deleted { base_old_loc }));
+        self.diff.push((key, DiffEntry::Deleted { parent_loc }));
         self.active_keys_delta -= 1;
     }
 
     /// Append an update and its diff entry without changing the active-key count.
-    fn push_update(&mut self, update: U, base_old_loc: Option<Location<F>>) {
+    fn push_update(&mut self, update: U, parent_loc: Option<Location<F>>) {
         let loc = self.next_loc();
-        self.diff.push((
-            update.key().clone(),
-            DiffEntry::Active {
-                value: update.value().clone(),
-                loc,
-                base_old_loc,
-            },
-        ));
+        self.diff
+            .push((update.key().clone(), DiffEntry::Active { loc, parent_loc }));
         self.ops.push(Operation::Update(update));
     }
 
     /// Append a create, including a key previously deleted by an ancestor.
-    fn push_create(&mut self, update: U, base_old_loc: Option<Location<F>>) {
-        self.push_update(update, base_old_loc);
+    fn push_create(&mut self, update: U) {
+        self.push_update(update, None);
         self.active_keys_delta += 1;
+    }
+
+    /// A write at `base + i` owns `diff[i]` until the walk ends. Moving it
+    /// preserves its immediate parent. An older live update enters
+    /// `floor_diff` with the location the walk reached as its parent.
+    ///
+    /// ```text
+    /// location      5          9    10       11   12
+    /// key           A          B    C        A    B
+    ///                          ^ base        ^ walk
+    /// diff index               0    1             0
+    /// floor_diff index                       0
+    /// ```
+    fn record_move(&mut self, key: &U::Key, from: Location<F>, to: Option<Location<F>>) {
+        let entry = |parent_loc| {
+            to.map_or(DiffEntry::Deleted { parent_loc }, |loc| DiffEntry::Active {
+                loc,
+                parent_loc,
+            })
+        };
+        if from < self.base {
+            self.floor_diff.push((key.clone(), entry(Some(from))));
+        } else {
+            let idx = (*from - *self.base) as usize;
+            self.diff[idx].1 = entry(self.diff[idx].1.parent_loc());
+        }
+    }
+
+    fn relocate(&mut self, update: U, from: Location<F>) {
+        self.record_move(update.key(), from, Some(self.next_loc()));
+        self.ops.push(Operation::Update(update));
+    }
+
+    /// Append the deferred decisions after any ordered link repairs.
+    fn emit(&mut self, decided: Vec<Decided<F, U>>)
+    where
+        U: update::Parts,
+    {
+        self.ops.reserve(decided.len() + 1);
+        self.floor_diff.reserve(decided.len());
+        for decision in decided {
+            if let Some(value) = decision.value {
+                let update = U::from_parts(decision.key, value, decision.cached);
+                self.relocate(update, decision.loc);
+            } else {
+                self.active_keys_delta -= 1;
+                self.record_move(&decision.key, decision.loc, None);
+                self.ops.push(Operation::Delete(decision.key));
+            }
+        }
     }
 }
 
@@ -490,14 +616,13 @@ impl<F: Family, U: update::Update> Walked<F, U> {
 /// batch or merkleizing a child of it returns [`crate::qmdb::Error::StaleBatch`] (see
 /// [`crate::qmdb::chain`] for more details).
 #[allow(clippy::type_complexity)]
-#[derive(Clone)]
-pub struct MerkleizedBatch<F: Family, D: Digest, U: update::Update, S: Strategy> {
+pub struct MerkleizedBatch<F: Family, H: Hasher, U: update::Update, S: Strategy> {
     /// Merkleized authenticated journal batch (provides the speculative Merkle root).
-    pub(crate) journal_batch: Arc<authenticated::MerkleizedBatch<F, D, Operation<F, U>, S>>,
+    pub(crate) journal_batch: Arc<authenticated::MerkleizedBatch<F, H, Operation<F, U>, S>>,
 
     /// This batch's local key-level changes only (not accumulated from ancestors).
     /// Sorted by key with no duplicates; queried via `lookup_sorted` (binary search).
-    pub(crate) diff: Arc<DiffVec<U::Key, F, U::Value>>,
+    pub(crate) diff: Arc<DiffVec<U::Key, F>>,
 
     /// The parent batch in the chain, if any.
     parent: Option<Weak<Self>>,
@@ -508,22 +633,30 @@ pub struct MerkleizedBatch<F: Family, D: Digest, U: update::Update, S: Strategy>
     /// Arc refs to the diffs of the reachable ancestors, collected during `finish()`. Reads
     /// consult them (see `read_diffs`), and `apply_batch` applies the unapplied ones. 1:1 with
     /// `bounds.ancestors` (same length, same ordering).
-    pub(crate) ancestor_diffs: Vec<Arc<DiffVec<U::Key, F, U::Value>>>,
-
-    /// Locations at `bounds.db` for keys that both a reachable ancestor and an older, unreachable
-    /// ancestor wrote. Keeping only these keys bounds this by the reachable ancestors' diffs
-    /// rather than the database's history.
-    ancestor_base_locs: AncestorBaseLocs<U::Key, F>,
+    pub(crate) ancestor_diffs: Vec<Arc<DiffVec<U::Key, F>>>,
 
     /// Position and floor bounds for this batch chain.
-    pub(crate) bounds: chain::Bounds<F, D>,
+    pub(crate) bounds: chain::Bounds<F, H::Digest>,
+}
+
+impl<F: Family, H: Hasher, U: update::Update, S: Strategy> Clone for MerkleizedBatch<F, H, U, S> {
+    fn clone(&self) -> Self {
+        Self {
+            journal_batch: Arc::clone(&self.journal_batch),
+            diff: Arc::clone(&self.diff),
+            parent: self.parent.clone(),
+            total_active_keys: self.total_active_keys,
+            ancestor_diffs: self.ancestor_diffs.clone(),
+            bounds: self.bounds.clone(),
+        }
+    }
 }
 
 /// Strong ref to an ancestor [`MerkleizedBatch`] collected during merkleize.
-type AncestorBatch<F, D, U, S> = Arc<MerkleizedBatch<F, D, U, S>>;
+type AncestorBatch<F, H, U, S> = Arc<MerkleizedBatch<F, H, U, S>>;
 
 /// Result of merkleizing a batch.
-type MerkleizeResult<F, D, U, S> = Result<Arc<MerkleizedBatch<F, D, U, S>>, crate::qmdb::Error<F>>;
+type MerkleizeResult<F, H, U, S> = Result<Arc<MerkleizedBatch<F, H, U, S>>, crate::qmdb::Error<F>>;
 
 /// Batch-infrastructure state used during merkleization.
 ///
@@ -538,7 +671,7 @@ where
     Operation<F, U>: Codec,
 {
     journal_batch: authenticated::UnmerkleizedBatch<F, H, Operation<F, U>, S>,
-    ancestors: Vec<AncestorBatch<F, H::Digest, U, S>>,
+    ancestors: Vec<AncestorBatch<F, H, U, S>>,
     base_state: Commitment<F, H::Digest>,
     db_state: Commitment<F, H::Digest>,
     base_inactivity_floor_loc: Location<F>,
@@ -577,70 +710,44 @@ type PrepareResult<'a, F, E, C, I, H, U, const N: usize, S> =
     Result<Prepared<'a, F, E, C, I, H, U, N, S>, crate::qmdb::Error<F>>;
 
 /// Look up a key in the ancestor chain (immediate parent first).
-fn resolve_in_ancestors<'a, F: Family, D: Digest, U: update::Update, S: Strategy>(
-    ancestors: &'a [Arc<MerkleizedBatch<F, D, U, S>>],
+fn resolve_in_ancestors<'a, F: Family, H: Hasher, U: update::Update, S: Strategy>(
+    ancestors: &'a [Arc<MerkleizedBatch<F, H, U, S>>],
     key: &U::Key,
-) -> Option<&'a DiffEntry<F, U::Value>> {
+) -> Option<&'a DiffEntry<F>> {
     for batch in ancestors {
-        if let Some(entry) = lookup_sorted(batch.diff.as_slice(), key) {
+        // A floor scan can be disjoint from an entire pending batch.
+        let diff = batch.diff.as_slice();
+        if let [first, .., last] = diff
+            && (key < &first.0 || key > &last.0)
+        {
+            continue;
+        }
+        if let Some(entry) = lookup_sorted(diff, key) {
             return Some(entry);
         }
     }
     None
 }
 
-/// Resolve `key`'s operation at `loc` against the ancestor chain (immediate parent first).
-/// Returns `None` when the nearest ancestor entry for `key` is not an update at `loc`. When no
-/// ancestor writes `key`, `loc` must have its activity bit set, and the result is
-/// [`StagedLoc::Committed`].
-fn locate<F: Family, D: Digest, U: update::Update, S: Strategy>(
-    ancestors: &[AncestorBatch<F, D, U, S>],
+/// A database candidate is live unless a nearer diff shadows it. An ancestor
+/// candidate must be the newest write of its key.
+fn is_live<F: Family, H: Hasher, U: update::Update, S: Strategy>(
+    ancestors: &[AncestorBatch<F, H, U, S>],
     loc: Location<F>,
     key: &U::Key,
-) -> Option<StagedLoc<F>> {
-    let Some(entry) = resolve_in_ancestors(ancestors, key) else {
-        return Some(StagedLoc::Committed(loc));
-    };
-    (entry.loc() == Some(loc)).then(|| StagedLoc::Ancestor {
-        loc,
-        base_old_loc: entry.base_old_loc(),
-    })
-}
-
-/// How an active floor candidate records its move when it is rewritten at the tip.
-/// [`Merkleizer::classify`] yields it for a keyed operation when the nearest diff entry for its
-/// key points at it, or when no diff holds its key. The latter holds for a candidate because,
-/// below the database's size, candidates are only locations whose activity bit is set, and that
-/// bit marks a key's active update.
-///
-/// Classification is a pure function of the state after the batch's writes: at most one
-/// candidate per key can be active (the database's bitmap holds exactly one set bit per active
-/// key, and each diff or ancestor entry resolves a key to a single location), and a move only
-/// rewrites the moved key's own diff entry to a location above the walk's end.
-///
-/// Classifying all candidates against a single snapshot of the diff therefore yields the same
-/// outcomes as the interleaved sequential walk, which lets the per-candidate work run sharded
-/// across the strategy pool. Decisions that change other keys' entries are emitted after the
-/// walk.
-enum Move<F: Family> {
-    /// The key has a diff entry at this index; rewrite it in place.
-    Existing {
-        idx: usize,
-        base_old_loc: Option<Location<F>>,
-    },
-    /// The key has no diff entry; stage a new one.
-    New { base_old_loc: Option<Location<F>> },
+) -> bool {
+    resolve_in_ancestors(ancestors, key).is_none_or(|entry| entry.loc() == Some(loc))
 }
 
 /// Streaming equivalent of [`resolve_in_ancestors`] for an ascending sequence of queries:
 /// one cursor per key-sorted diff advances in a linear merge instead of binary-searching
 /// each diff per key. Diffs must be ordered closest-first (the first hit wins).
-pub(crate) struct DiffCursors<'a, K, F: Family, V> {
-    diffs: Vec<(&'a DiffSlice<K, F, V>, usize)>,
+struct DiffCursors<'a, K, F: Family> {
+    diffs: Vec<(&'a DiffSlice<K, F>, usize)>,
 }
 
-impl<'a, K: Ord, F: Family, V> DiffCursors<'a, K, F, V> {
-    pub(crate) fn new(diffs: impl IntoIterator<Item = &'a DiffSlice<K, F, V>>) -> Self {
+impl<'a, K: Ord, F: Family> DiffCursors<'a, K, F> {
+    fn new(diffs: impl IntoIterator<Item = &'a DiffSlice<K, F>>) -> Self {
         Self {
             diffs: diffs.into_iter().map(|diff| (diff, 0)).collect(),
         }
@@ -653,7 +760,7 @@ impl<'a, K: Ord, F: Family, V> DiffCursors<'a, K, F, V> {
     ///
     /// Panics on any out-of-order query that would return a wrong result (the cursor has
     /// already advanced past an entry at or above the query).
-    pub(crate) fn resolve(&mut self, key: &K) -> Option<&'a DiffEntry<F, V>> {
+    fn resolve(&mut self, key: &K) -> Option<&'a DiffEntry<F>> {
         for (diff, cursor) in &mut self.diffs {
             assert!(
                 *cursor == 0 || diff[*cursor - 1].0 < *key,
@@ -672,28 +779,27 @@ impl<'a, K: Ord, F: Family, V> DiffCursors<'a, K, F, V> {
     }
 }
 
-/// The keys nearer ancestors hold while the ancestor diffs are walked nearest first: a key's
-/// nearest entry, including a deletion, shadows the older entries for it.
+/// Visit ancestor diffs newest first. The first entry for a key shadows
+/// every older entry, even when it deletes the key.
 ///
-/// A single ancestor cannot shadow itself and each diff's keys are unique, so a depth-1 chain
-/// keeps no set. The set hashes with ahash, which resists adversarial keys yet runs several times
-/// faster than SipHash on digest-sized keys, where hashing dominates the probe.
+/// Each diff has unique keys, so a single diff needs no set on its own.
+/// Ordered link repair seeds the set with this batch's writes.
 struct Shadow<'a, K> {
     seen: Option<AHashSet<&'a K>>,
 }
 
 impl<'a, K: Key> Shadow<'a, K> {
     /// Prepare to walk `diffs`, ordered nearest first.
-    fn new<F: Family, V: 'a>(diffs: impl ExactSizeIterator<Item = &'a DiffSlice<K, F, V>>) -> Self {
+    fn new<F: Family>(diffs: impl ExactSizeIterator<Item = &'a DiffSlice<K, F>>) -> Self {
         let seen =
             (diffs.len() > 1).then(|| AHashSet::with_capacity(diffs.map(|diff| diff.len()).sum()));
         Self { seen }
     }
 
     /// The updates in `diff`, the next diff of the walk, for keys no nearer diff holds.
-    fn updates<F: Family, V>(
+    fn updates<F: Family>(
         &mut self,
-        diff: &'a DiffSlice<K, F, V>,
+        diff: &'a DiffSlice<K, F>,
     ) -> impl Iterator<Item = (&'a K, Location<F>)> {
         diff.iter().filter_map(move |(key, entry)| {
             if self.seen.as_mut().is_some_and(|seen| !seen.insert(key)) {
@@ -704,171 +810,77 @@ impl<'a, K: Key> Shadow<'a, K> {
     }
 }
 
-/// Resolve unresolved input slots against ancestor diffs, preserving final results by original
-/// input slot. The caller keeps `pending` in input order so the database reads that follow can do
-/// the same.
+/// Return results in input order and pass only misses to the database. Each worker owns the
+/// same range of keys, results and optional staging slots. A deletion ends the search.
 ///
-/// `on_hit` is invoked (serially, in `pending` order) with each resolving diff entry, so
-/// staged reads can record ancestor resolutions alongside the values.
-fn resolve_pending_from_diffs<'a, K, F: Family, V: Clone + Send + Sync + 'a, S: Strategy>(
-    pending: &[PendingRead<'a, K>],
-    diffs: &[&'a DiffSlice<K, F, V>],
+/// ```text
+/// slot       local mutation -> nearest diff -> database
+/// value      clone             value_at        pending
+/// deletion   None              None
+/// ```
+fn resolve_reads<'a, K, F: Family, V, R, S: Strategy>(
+    keys: &'a [impl Borrow<K> + Sync],
+    local: impl Fn(&K) -> Option<Option<V>> + Sync,
+    diffs: &[ReadDiff<'_, K, F>],
     strategy: &S,
-    resolved: &mut [bool],
-    results: &mut [Option<V>],
-    mut on_hit: impl FnMut(usize, &DiffEntry<F, V>),
-) where
-    K: Ord + Sync,
-{
-    if pending.is_empty() || diffs.is_empty() {
-        return;
-    }
-
-    let resolve = |chunk: &[PendingRead<'a, K>]| -> Vec<(usize, &'a DiffEntry<F, V>)> {
-        chunk
-            .iter()
-            .filter_map(|(slot, key)| {
-                diffs
-                    .iter()
-                    .find_map(|diff| lookup_sorted(diff, key))
-                    .map(|entry| (*slot, entry))
-            })
-            .collect()
-    };
-    let shards = strategy.run_batches(pending.len(), NonZeroUsize::MIN, 1, |batches| {
-        batches.map_collect_vec(|ranges| ranges, |range| resolve(&pending[range]))
-    });
-
-    for (slot, entry) in shards.into_iter().flatten() {
-        resolved[slot] = true;
-        results[slot] = entry.value().cloned();
-        on_hit(slot, entry);
-    }
-}
-
-/// Resolve `keys` against a local source (`local` returns `Some` when it owns the key, with the
-/// inner `Option` distinguishing a value from a delete) and then against `diffs`, returning
-/// per-slot results and the slots that still need database reads.
-///
-/// `on_diff_hit` is invoked with each slot resolved by a diff entry (see
-/// [`resolve_pending_from_diffs`]). Slots resolved by `local` do not report.
-fn resolve_reads<'a, K, F: Family, V, S: Strategy>(
-    keys: &'a [impl Borrow<K>],
-    local: impl Fn(&K) -> Option<Option<V>>,
-    diffs: &[&DiffSlice<K, F, V>],
-    strategy: &S,
-    on_diff_hit: impl FnMut(usize, &DiffEntry<F, V>),
+    mut staged: Option<&mut [R]>,
+    value_at: impl Fn(Location<F>, Option<&mut R>) -> V + Sync,
 ) -> UncommittedReadResolution<'a, K, V>
 where
-    K: Ord + Sync,
-    V: Clone + Send + Sync,
+    K: Key,
+    V: Clone + Send,
+    R: Send,
 {
-    let mut results = vec![None; keys.len()];
-    let mut resolved = vec![false; keys.len()];
-    let mut pending = Vec::new();
-
-    for (i, key) in keys.iter().enumerate() {
-        let key = key.borrow();
-        if let Some(value) = local(key) {
-            results[i] = value;
-            resolved[i] = true;
-        } else {
-            pending.push((i, key));
-        }
-    }
-    resolve_pending_from_diffs(
-        &pending,
-        diffs,
-        strategy,
-        &mut resolved,
-        &mut results,
-        on_diff_hit,
-    );
-
-    let unresolved = pending.into_iter().filter(|(i, _)| !resolved[*i]).collect();
-    (results, unresolved)
-}
-
-/// k-way sorted merge over diff slices in priority order. On equal keys, the lowest-indexed
-/// stream wins and all tied cursors are advanced. Each input slice must be sorted by key.
-struct DiffMerge<'a, K, F: Family, V> {
-    cursors: Vec<(&'a DiffSlice<K, F, V>, usize)>,
-}
-
-impl<'a, K: Ord, F: Family, V> DiffMerge<'a, K, F, V> {
-    fn new(streams: impl IntoIterator<Item = &'a DiffSlice<K, F, V>>) -> Self {
-        Self {
-            cursors: streams.into_iter().map(|s| (s, 0)).collect(),
-        }
-    }
-
-    fn peek_key(cursor: &(&'a DiffSlice<K, F, V>, usize)) -> Option<&'a K> {
-        cursor.0.get(cursor.1).map(|(k, _)| k)
-    }
-
-    fn next_general(&mut self) -> Option<(&'a K, &'a DiffEntry<F, V>)> {
-        let n = self.cursors.len();
-        let mut winner: Option<usize> = None;
-        for level in 0..n {
-            let Some(k) = Self::peek_key(&self.cursors[level]) else {
+    // A local write shadows every diff, including when it deletes the key.
+    let resolve = |range: Range<usize>, values: &mut [Option<V>], mut stage: Option<&mut [R]>| {
+        let mut pending = Vec::with_capacity(range.len());
+        for (i, slot) in range.enumerate() {
+            let key = keys[slot].borrow();
+            if let Some(value) = local(key) {
+                values[i] = value;
                 continue;
-            };
-            let better = match winner {
-                None => true,
-                Some(w) => *k < *Self::peek_key(&self.cursors[w]).unwrap(),
-            };
-            if better {
-                winner = Some(level);
+            }
+            match diffs.iter().find_map(|diff| diff.get(key)) {
+                Some(DiffEntry::Active { loc, .. }) => {
+                    let record = stage.as_deref_mut().map(|slots| &mut slots[i]);
+                    values[i] = Some(value_at(*loc, record));
+                }
+                Some(DiffEntry::Deleted { .. }) => {}
+                None => pending.push(PendingRead { slot, key }),
             }
         }
-        let level = winner?;
-        let (slice, pos) = self.cursors[level];
-        let winning_key = &slice[pos].0;
-        for cursor in &mut self.cursors {
-            if Self::peek_key(cursor).is_some_and(|k| k == winning_key) {
-                cursor.1 += 1;
-            }
-        }
-        Some((&slice[pos].0, &slice[pos].1))
-    }
-}
+        pending
+    };
 
-impl<'a, K: Ord, F: Family, V> Iterator for DiffMerge<'a, K, F, V> {
-    type Item = (&'a K, &'a DiffEntry<F, V>);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self.cursors.len() {
-            0 => None,
-            1 => {
-                let (slice, pos) = &mut self.cursors[0];
-                let (k, entry) = slice.get(*pos)?;
-                *pos += 1;
-                Some((k, entry))
-            }
-            2 => {
-                let ka = Self::peek_key(&self.cursors[0]);
-                let kb = Self::peek_key(&self.cursors[1]);
-                let winner = match (ka, kb) {
-                    (Some(a), Some(b)) => match a.cmp(b) {
-                        Ordering::Less => 0,
-                        Ordering::Greater => 1,
-                        Ordering::Equal => {
-                            self.cursors[1].1 += 1;
-                            0
-                        }
-                    },
-                    (Some(_), None) => 0,
-                    (None, Some(_)) => 1,
-                    (None, None) => return None,
-                };
-                let (slice, pos) = &mut self.cursors[winner];
-                let (k, entry) = &slice[*pos];
-                *pos += 1;
-                Some((k, entry))
-            }
-            _ => self.next_general(),
+    // Only the pending reads need to be joined. Batch order preserves their input order.
+    let mut results = vec![None; keys.len()];
+    let pending = strategy.run_batches(keys.len(), NonZeroUsize::MIN, 1, |batches| {
+        let mut rest = results.as_mut_slice();
+        if batches.is_whole() {
+            return resolve(0..keys.len(), rest, staged);
         }
-    }
+        let parts = batches.map_collect_vec(
+            |ranges| {
+                ranges.into_iter().map(move |range| {
+                    let len = range.len();
+                    let values = rest.split_off_mut(..len).expect("batch fits in results");
+                    let slots = staged.as_mut().map(|slots| {
+                        slots
+                            .split_off_mut(..len)
+                            .expect("batch fits in staged reads")
+                    });
+                    (range, values, slots)
+                })
+            },
+            |(range, values, slots)| resolve(range, values, slots),
+        );
+        let mut pending = Vec::with_capacity(parts.iter().map(Vec::len).sum());
+        for part in parts {
+            pending.extend(part);
+        }
+        pending
+    });
+    (results, pending)
 }
 
 /// Resolve `loc` to an op within the in-memory ancestor region
@@ -879,8 +891,8 @@ impl<'a, K: Ord, F: Family, V> Iterator for DiffMerge<'a, K, F, V> {
 /// Panics if `loc` cannot be located in the chain: either it falls outside the region (including
 /// when `ancestors` is empty), or the ancestor spans are non-contiguous (a bookkeeping invariant
 /// violation).
-fn read_op_from_ancestors<F: Family, D: Digest, U: update::Update, S: Strategy>(
-    ancestors: &[Arc<MerkleizedBatch<F, D, U, S>>],
+fn read_op_from_ancestors<F: Family, H: Hasher, U: update::Update, S: Strategy>(
+    ancestors: &[Arc<MerkleizedBatch<F, H, U, S>>],
     loc: u64,
     db_size: u64,
 ) -> &Operation<F, U> {
@@ -954,8 +966,7 @@ where
         // position order.
         let (committed, in_memory) =
             locations.split_at(locations.partition_point(|loc| *loc < self.db_state.size));
-        let positions: Vec<u64> = committed.iter().map(|loc| **loc).collect();
-        let mut ops = reader.read_many(&positions).await?;
+        let mut ops = reader.read_many(committed).await?;
 
         // The remaining locations lie in reachable ancestors and resolve in memory. Appending their
         // operations keeps the result in input order.
@@ -971,21 +982,20 @@ where
     /// deleted it supersedes the location the index holds. Admitting a superseded update would
     /// misclassify the key's mutation (a re-creation as an update, a redundant delete as active)
     /// or steer the ordered neighbor search with a dead link. The ancestor's diff supplies the
-    /// key's state instead. Every location must hold an update, as index and ancestor-diff
-    /// locations do.
+    /// key's state instead. A location past the log must come from the nearest
+    /// ancestor entry for its key. The index supplies only locations in the log.
     async fn read_live<R: Contiguous<Item = Operation<F, U>>>(
         &self,
         locations: &[Location<F>],
         reader: &R,
     ) -> Result<impl Iterator<Item = (U, Location<F>)>, crate::qmdb::Error<F>> {
         let ops = self.read_ops(locations, reader).await?;
-        let live = zip_eq(ops, locations.iter().copied()).filter_map(|(op, loc)| {
+        let size = Location::new(reader.bounds().end);
+        let live = zip_eq(ops, locations.iter().copied()).filter_map(move |(op, loc)| {
             let Operation::Update(update) = op else {
                 unreachable!("location does not reference update operation. loc={loc}");
             };
-            locate(&self.ancestors, loc, update.key())
-                .is_some()
-                .then_some((update, loc))
+            (loc >= size || is_live(&self.ancestors, loc, update.key())).then_some((update, loc))
         });
         Ok(live)
     }
@@ -1033,8 +1043,8 @@ where
             assert!(candidates[kept..].is_sorted_by(|a, b| a < b));
             *scan = next;
 
-            // With no listed location left ahead, every new candidate counts.
-            if inactive_at == inactive.len() {
+            // With no superseded location in this span, every new candidate counts.
+            if inactive.get(inactive_at).is_none_or(|loc| *loc >= *scan) {
                 continue;
             }
 
@@ -1054,12 +1064,61 @@ where
 
         // Read the committed candidates in one batch.
         let split = candidates.partition_point(|loc| *loc < self.db_state.size);
-        let positions: Vec<u64> = candidates[..split].iter().map(|loc| **loc).collect();
-        let committed = log.read_many_sharded(&positions).await?;
+        let committed = log.read_many_sharded(&candidates[..split]).await?;
         Ok(Round {
             candidates,
             committed,
         })
+    }
+
+    /// The first change to a key after `size` names its location at that boundary,
+    /// even if a later batch deletes and recreates the key.
+    ///
+    /// ```text
+    /// database     A      B      child
+    ///     2  ---> 35 ---> 37 ---> 39
+    ///     ^               ^
+    ///     skip on disk    replace on apply
+    /// ```
+    fn superseded_at(&self, key: &U::Key, size: Location<F>) -> Option<Location<F>> {
+        self.ancestors
+            .iter()
+            .rev()
+            .filter(|a| a.bounds.tip.size > size)
+            .find_map(|a| lookup_sorted(&a.diff, key))
+            .and_then(DiffEntry::parent_loc)
+    }
+
+    /// Find the stored updates that pending ancestors replaced for keys this
+    /// batch writes. A key recreated after a delete has no parent location.
+    fn superseded_in(
+        &self,
+        diff: &DiffSlice<U::Key, F>,
+        size: Location<F>,
+        window: Range<Location<F>>,
+        strategy: &S,
+    ) -> Vec<Location<F>> {
+        // The walk already skips parent locations below the bitmap boundary.
+        let keys = diff.iter().filter_map(|(key, entry)| {
+            entry
+                .parent_loc()
+                .is_none_or(|loc| loc >= size)
+                .then_some(key)
+        });
+        let locations = strategy.map_collect_vec(keys, |key| self.superseded_at(key, size));
+
+        // Only locations in the unread part of the walk can still cost a read.
+        let mut earlier = Vec::with_capacity(locations.len());
+        earlier.extend(
+            locations
+                .into_iter()
+                .flatten()
+                .filter(|loc| window.contains(loc)),
+        );
+        if !earlier.is_sorted() {
+            strategy.sort_unstable_by(&mut earlier, |a, b| a.cmp(b));
+        }
+        earlier
     }
 
     /// Gather existing-key locations for all keys in `mutations`.
@@ -1068,10 +1127,8 @@ where
     /// for Active entries, skipping Deleted entries). Keys not in the ancestor diffs are looked
     /// up in the DB index.
     ///
-    /// When [`update::Parts::SIBLINGS`] is set, Active entries also scan the index bucket for
-    /// collision siblings (other keys sharing the same translated-key bucket). The ordered path
-    /// needs these so their `next_key` pointers are rewritten when a sibling is deleted. The
-    /// unordered path skips them.
+    /// An ordered delete also needs collision siblings that may link to the deleted key.
+    /// An update already has its successor in the ancestor.
     fn gather_existing_locations<E, C, I, const N: usize>(
         &self,
         mutations: &BTreeMap<U::Key, Option<U::Value>>,
@@ -1092,19 +1149,22 @@ where
         } else {
             // Keys whose committed locations still matter, each with the one location (if any) to
             // leave out of its own, probed together below.
-            let mut probes = Vec::new();
+            let mut probes = Vec::with_capacity(mutations.len());
             let mut ancestors = DiffCursors::new(self.ancestors.iter().map(|a| a.diff.as_slice()));
-            for key in mutations.keys() {
+            for (key, value) in mutations {
                 match ancestors.resolve(key) {
-                    Some(DiffEntry::Deleted { .. }) => {
-                        // No active operation remains. resolve_creates handles any recreation.
-                    }
-                    Some(DiffEntry::Active {
-                        loc, base_old_loc, ..
-                    }) => {
+                    // A later put recreates the key, even if the index still holds an older write.
+                    Some(DiffEntry::Deleted { .. }) => {}
+                    Some(DiffEntry::Active { loc, .. }) => {
                         locations.push(*loc);
-                        if U::SIBLINGS {
-                            probes.push((key, *base_old_loc));
+                        if U::SIBLINGS && value.is_none() {
+                            let size = db.log.size();
+                            let replaced = if *loc < size {
+                                Some(*loc)
+                            } else {
+                                self.superseded_at(key, size)
+                            };
+                            probes.push((key, replaced));
                         }
                     }
                     None => probes.push((key, None)),
@@ -1123,45 +1183,6 @@ where
         locations
     }
 
-    /// Resolve remaining mutations into creates in key order. Re-created keys inherit
-    /// the base location of the nearest ancestor deletion. Existing keys must already
-    /// be resolved and removed from `mutations`. Deletes of absent keys are ignored.
-    fn resolve_creates(
-        &self,
-        mutations: BTreeMap<U::Key, Option<U::Value>>,
-    ) -> impl Iterator<Item = (U::Key, U::Value, Option<Location<F>>)> {
-        let mut ancestors = DiffCursors::new(self.ancestors.iter().map(|a| a.diff.as_slice()));
-        mutations.into_iter().filter_map(move |(key, value)| {
-            let value = value?;
-            let base_old_loc = match ancestors.resolve(&key) {
-                Some(DiffEntry::Deleted { base_old_loc }) => *base_old_loc,
-                _ => None,
-            };
-            Some((key, value, base_old_loc))
-        })
-    }
-
-    /// Classify the operation on `key` at `loc` against the key-sorted batch `diff` and the
-    /// ancestor diffs: `None` when it is not its key's active update, else how it moves (see
-    /// [`Move`]).
-    fn classify(
-        &self,
-        diff: &DiffSlice<U::Key, F, U::Value>,
-        loc: Location<F>,
-        key: &U::Key,
-    ) -> Option<Move<F>> {
-        match diff.binary_search_by(|(k, _)| k.cmp(key)) {
-            Ok(idx) if diff[idx].1.loc() == Some(loc) => Some(Move::Existing {
-                idx,
-                base_old_loc: diff[idx].1.base_old_loc(),
-            }),
-            Ok(_) => None,
-            Err(_) => locate(&self.ancestors, loc, key).map(|sloc| Move::New {
-                base_old_loc: sloc.superseded(self.db_state.size),
-            }),
-        }
-    }
-
     /// Start an empty [`Walked`] at this batch's first location, reserving `capacity` mutations
     /// plus the trailing commit. Building it here keeps its locations on the base that
     /// [`peek_uncommitted`](Self::peek_uncommitted) reads them back with.
@@ -1175,30 +1196,6 @@ where
         }
     }
 
-    /// Append `update` at the tip and record its new location in the diff or the floor diff of
-    /// `walked` as `mv` directs.
-    fn relocate(&self, walked: &mut Walked<F, U>, update: U, mv: Move<F>) {
-        let loc = walked.next_loc();
-        match mv {
-            Move::Existing { idx, base_old_loc } => {
-                walked.diff[idx].1 = DiffEntry::Active {
-                    value: update.value().clone(),
-                    loc,
-                    base_old_loc,
-                };
-            }
-            Move::New { base_old_loc } => walked.floor_diff.push((
-                update.key().clone(),
-                DiffEntry::Active {
-                    value: update.value().clone(),
-                    loc,
-                    base_old_loc,
-                },
-            )),
-        }
-        walked.ops.push(Operation::Update(update));
-    }
-
     /// Walk the floor from the inherited location over the operations below the tip of
     /// `walked.ops` under the limits `policy` sets for the writes, returning the floor it reached
     /// and the decisions it collected in ascending location order.
@@ -1209,21 +1206,14 @@ where
     /// emits, and an unordered batch emits them as they are. An empty state has no active
     /// update, so the walk does not run.
     ///
-    /// `superseded_locs` holds the database locations the batch's writes supersede, in any order.
-    /// The walk passes them and the database's last commit without reading them. Every other
-    /// candidate it meets is read and classified, including updates that unapplied ancestors
-    /// superseded.
-    ///
-    /// `walked.diff` may arrive in any order: it is key-sorted on the strategy pool, overlapping
-    /// the first candidate read. The walk takes the `prefetched` round whole as its first, and
-    /// `source` supplies the rest under the [`Candidates`] contract.
-    async fn walk<E, C, I, P, const N: usize>(
+    /// The walk consumes the entire `prefetched` round first. Subsequent reads skip
+    /// the locations these writes supersede in the bitmap behind `source`.
+    async fn walk<E, C, I, P, T: Candidates<F>, const N: usize>(
         &self,
         walked: &mut Walked<F, U>,
-        mut superseded_locs: Vec<Location<F>>,
         policy: &mut P,
         mut prefetched: Option<Prefetched<F, U>>,
-        mut source: impl Candidates<F>,
+        mut source: T,
         db: Compatible<'_, Db<F, E, C, I, H, U, S, N>>,
     ) -> Result<(Location<F>, Vec<Decided<F, U>>), crate::qmdb::Error<F>>
     where
@@ -1233,20 +1223,6 @@ where
         U: update::Parts,
         P: Policy<F, U::Key, U::Value>,
     {
-        // Key-sort the diff as one job on the strategy: candidate classification is the earliest
-        // consumer that needs it sorted, so the sort overlaps the first candidate read instead of
-        // the calling task. An empty diff is already sorted and skips the job. While the job
-        // runs, `walked.diff` is empty; the sorted diff replaces it at the first await.
-        let mut diff_sort = None;
-        if !walked.diff.is_empty() {
-            let unsorted = mem::take(&mut walked.diff);
-            diff_sort = Some(db.strategy().spawn(unsorted.len(), move |strategy| {
-                let mut diff = unsorted;
-                strategy.sort_unstable_by(&mut diff, |a, b| a.0.cmp(&b.0));
-                diff
-            }));
-        }
-
         // Every write supersedes one update except a create, and a delete is itself inactive, so
         // the writes made `ops.len() - active_keys_delta` operations inactive: one per superseded
         // update and two per delete. The policy's limits follow from that count. The walk's own
@@ -1268,28 +1244,58 @@ where
             walked.floor_diff.reserve(moves);
         }
 
-        // The unread inactive list is built only for a walk that runs. Locations are unique (each
-        // database location belongs to exactly one key), so a presorted collection needs no sort,
-        // and the database's last commit lies past every superseded location.
+        // Only ancestors beyond the bitmap can shadow its updates. Current
+        // includes the parent tip. Any stops at the applied log.
         let runs = active_keys > 0 && walk.entries > 0;
+        let size = if T::INCLUDES_ANCESTORS {
+            self.base_state.size
+        } else {
+            db.log.size()
+        };
+        let pending = self.ancestors.partition_point(|a| a.bounds.tip.size > size);
+        let ancestors = &self.ancestors[..pending];
+
+        // Keep every immediate parent location, including in-memory updates.
+        // A pending rewrite or delete can hide a second location in the bitmap.
         let mut inactive = Vec::new();
+        let mut resolve_earlier = false;
         if runs {
-            if !superseded_locs.is_sorted_by(|a, b| a < b) {
-                strategy.sort_unstable_by(&mut superseded_locs, |a, b| a.cmp(b));
+            inactive.reserve(walked.diff.len() + 1);
+            inactive.extend(
+                walked
+                    .diff
+                    .iter()
+                    .filter_map(|(_, entry)| entry.parent_loc()),
+            );
+            if !inactive.is_sorted() {
+                strategy.sort_unstable_by(&mut inactive, |a, b| a.cmp(b));
             }
-            superseded_locs.push(self.db_state.size - 1);
-            inactive = superseded_locs;
+
+            // The last commit follows the bitmap's updates. A write without
+            // a parent in that prefix may also supersede an older update there.
+            let at = inactive.partition_point(|loc| *loc < size);
+            resolve_earlier = !ancestors.is_empty() && at < walked.diff.len();
+            inactive.insert(at, size - 1);
         }
 
         let mut decided = Vec::new();
         let mut scan = walk.floor;
         'walk: while runs && walk.entries > 0 {
+            let was_prefetched = prefetched.is_some();
             let round = match prefetched.take() {
                 Some((round, next)) => {
                     scan = next;
                     round
                 }
                 None if scan < walk.end => {
+                    // A prefetch can finish the walk. Only resolve pending writes
+                    // if another round can reach the bitmap.
+                    if resolve_earlier && scan < size {
+                        let earlier =
+                            self.superseded_in(&walked.diff, size, scan..walk.end, strategy);
+                        inactive = merge_by(inactive, earlier, |a, b| a < b);
+                        resolve_earlier = false;
+                    }
                     self.read_round(
                         &db.log,
                         &mut scan,
@@ -1306,31 +1312,26 @@ where
                 }
             };
 
-            // In-memory candidates, in the ancestors or this batch, resolve by reference, and
-            // their operations follow those read from the database.
+            // Candidates from `split` on are in memory, in the ancestors or this batch.
             let split = round
                 .candidates
                 .partition_point(|loc| *loc < self.db_state.size);
-            let memory: Vec<&Operation<F, U>> = round.candidates[split..]
-                .iter()
-                .map(|loc| self.peek_uncommitted(*loc, &walked.ops))
-                .collect();
 
-            // Classification is the first consumer of the sorted diff. By now the sort has
-            // overlapped the fill and read above.
-            if let Some(job) = diff_sort.take() {
-                walked.diff = job.await;
-            }
-
-            // Classify each candidate, as a [`Move`], against the state after the writes. A
-            // Commit has no key and is inactive.
-            let diff = &walked.diff;
-            let moves: Vec<Option<Move<F>>> = strategy.map_collect_vec(
-                zip_eq(
-                    round.candidates.iter(),
-                    round.committed.iter().flatten().chain(memory),
-                ),
-                |(loc, op)| op.key().and_then(|key| self.classify(diff, *loc, key)),
+            // Each write has a unique key and any move lands beyond the window.
+            // Only earlier updates can be stale in the pending diffs.
+            let ops = &walked.ops;
+            let live = map_candidates(
+                &round.candidates,
+                &round.committed,
+                split,
+                strategy,
+                |loc| self.peek_uncommitted(*loc, ops),
+                |loc, op| {
+                    let Operation::Update(update) = op else {
+                        return false;
+                    };
+                    *loc >= self.base_state.size || is_live(ancestors, *loc, update.key())
+                },
             );
 
             // The round decides at most its candidates, the remaining entries, and the active
@@ -1345,15 +1346,18 @@ where
                 );
             }
 
-            // Reach each active candidate in order, moving committed operations out of the read
-            // and cloning in-memory ones.
+            // A prefetch runs before the writes resolve. Skip their immediate
+            // parent locations here, just as an ordinary read does before I/O.
             let mut reads = round.committed.into_iter().flatten();
-            for (at, (loc, mv)) in zip_eq(round.candidates, moves).enumerate() {
-                let read =
-                    (at < split).then(|| reads.next().expect("one read per committed candidate"));
-                let Some(mv) = mv else {
+            let mut inactive_at = 0;
+            for (loc, active) in zip_eq(round.candidates, live.into_iter().flatten()) {
+                let read = reads.next();
+                if !active
+                    || (was_prefetched
+                        && sorted_contains_by(&inactive, &mut inactive_at, &loc, |l| l))
+                {
                     continue;
-                };
+                }
                 if !walk.reach(loc) {
                     break 'walk;
                 }
@@ -1372,13 +1376,13 @@ where
                     decided.push(Decided {
                         key,
                         cached,
-                        mv,
+                        loc,
                         value,
                     });
                 } else {
                     match action {
                         Action::Write(value) => {
-                            self.relocate(walked, U::from_parts(key, value, cached), mv)
+                            walked.relocate(U::from_parts(key, value, cached), loc)
                         }
                         Action::Stop => break 'walk,
                         Action::Evict => unreachable!("a policy that never evicts returned Evict"),
@@ -1391,54 +1395,17 @@ where
             }
         }
 
-        // Every later phase needs the sorted diff.
-        if let Some(job) = diff_sort.take() {
-            walked.diff = job.await;
-        }
         Ok((walk.floor, decided))
     }
 
-    /// Append the effect of `decided` at the tip and record it in the diff: a value is written for
-    /// the key as [`relocate`](Self::relocate) moves an update, and `None` deletes the key.
-    fn emit(&self, walked: &mut Walked<F, U>, decided: Decided<F, U>)
-    where
-        U: update::Parts,
-    {
-        let Decided {
-            key,
-            cached,
-            mv,
-            value,
-        } = decided;
-        let Some(value) = value else {
-            walked.active_keys_delta -= 1;
-            match mv {
-                Move::Existing { idx, base_old_loc } => {
-                    walked.ops.push(Operation::Delete(key));
-                    walked.diff[idx].1 = DiffEntry::Deleted { base_old_loc };
-                }
-                Move::New { base_old_loc } => {
-                    walked.ops.push(Operation::Delete(key.clone()));
-                    walked
-                        .floor_diff
-                        .push((key, DiffEntry::Deleted { base_old_loc }));
-                }
-            }
-            return;
-        };
-        self.relocate(walked, U::from_parts(key, value, cached), mv);
-    }
-
-    /// Shared final phases of merkleization: the empty-state floor, the merge of the walk's new
-    /// diff entries, the Commit, the journal merkleize, and the `MerkleizedBatch`. `floor`
-    /// is the floor the walk reached.
+    /// Append the Commit and sort the diff while the journal computes the batch root.
     async fn finish<E, C, I, const N: usize>(
         self,
         walked: Walked<F, U>,
         mut floor: Location<F>,
         metadata: Option<U::Value>,
         db: Compatible<'_, Db<F, E, C, I, H, U, S, N>>,
-    ) -> MerkleizeResult<F, H::Digest, U, S>
+    ) -> MerkleizeResult<F, H, U, S>
     where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
@@ -1448,7 +1415,7 @@ where
         let Walked {
             mut ops,
             mut diff,
-            floor_diff,
+            mut floor_diff,
             active_keys_delta,
             ..
         } = walked;
@@ -1460,15 +1427,13 @@ where
             debug!(tip = ?floor, "db is empty, raising floor to tip");
         }
 
-        // Merge the walk's new diff entries as one job on the strategy: nothing below reads `diff`
-        // until after the journal merkleization, so the merge overlaps the hashing instead of the
-        // calling task. [`Walked`] keeps `floor_diff` to keys absent from `diff`, so the merge
-        // inputs are disjoint.
-        let mut diff_merge = None;
-        if !floor_diff.is_empty() {
-            let merge_len = floor_diff.len() + diff.len();
-            diff_merge = Some(db.strategy().spawn(merge_len, move |strategy| {
-                let mut floor_diff = floor_diff;
+        // Writes stay in operation order through the last relocation. Sort
+        // both disjoint diffs and merge them alongside journal hashing.
+        let mut diff_sort = None;
+        let count = diff.len() + floor_diff.len();
+        if count != 0 {
+            diff_sort = Some(db.strategy().spawn(count, move |strategy| {
+                strategy.sort_unstable_by(&mut diff, |a, b| a.0.cmp(&b.0));
                 strategy.sort_unstable_by(&mut floor_diff, |a, b| a.0.cmp(&b.0));
                 let diff = merge_by(diff, floor_diff, |a, b| a.0 < b.0);
                 assert!(diff.is_sorted_by(|a, b| a.0 < b.0));
@@ -1494,28 +1459,10 @@ where
             .log
             .merkleize(self.journal_batch, ops, inactive_peaks)
             .await?;
-        if let Some(job) = diff_merge.take() {
+        if let Some(job) = diff_sort {
             diff = job.await;
         }
 
-        // A retained ancestor's `base_old_loc` traces back to the recorded database boundary its
-        // chain was created on. If older ancestors have since become unreachable, resolve keys
-        // touched on both sides of the effective boundary to their location after those
-        // ancestors. Keeping only the intersection avoids retaining their value diffs.
-        let ancestor_base_locs = self.ancestors.last().map_or_else(Vec::new, |oldest| {
-            if oldest.ancestor_diffs.iter().all(|diff| diff.is_empty()) {
-                return Vec::new();
-            }
-            let mut dropped =
-                DiffCursors::new(oldest.ancestor_diffs.iter().map(|diff| diff.as_slice()));
-            DiffMerge::new(
-                self.ancestors
-                    .iter()
-                    .map(|ancestor| ancestor.diff.as_slice()),
-            )
-            .filter_map(|(key, _)| dropped.resolve(key).map(|entry| (key.clone(), entry.loc())))
-            .collect()
-        });
         let ancestor_diffs: Vec<_> = self.ancestors.iter().map(|a| Arc::clone(&a.diff)).collect();
         let ancestors: Vec<_> = self.ancestors.iter().map(|a| a.commitment()).collect();
 
@@ -1525,7 +1472,6 @@ where
             parent: self.ancestors.first().map(Arc::downgrade),
             total_active_keys: total_active_keys as usize,
             ancestor_diffs,
-            ancestor_base_locs,
             bounds: chain::Bounds {
                 base: self.base_state,
                 db: self.db_state,
@@ -1537,6 +1483,21 @@ where
                 inactivity_floor: floor,
             },
         });
+
+        // Reads take each retained diff entry's value from the operation chunks the journal batch
+        // collected when it was merkleized above (see [`MerkleizedBatch::update_at`]). The
+        // ancestors whose diffs this batch retains stayed alive in `self.ancestors` across that
+        // collection, so the chunks reach back at least to the oldest of them.
+        if let Some(oldest) = self.ancestors.last() {
+            let (base, _) = batch
+                .chunks()
+                .last()
+                .expect("a batch retains its own operations");
+            assert!(
+                base <= *oldest.bounds.base.size,
+                "retained diffs must have retained operations"
+            );
+        }
         Ok(batch)
     }
 }
@@ -1557,6 +1518,21 @@ where
     /// Whether no reads are staged.
     pub const fn is_empty(&self) -> bool {
         self.keys.is_empty()
+    }
+
+    /// Check that `db` is at a state of this batch's chain, as
+    /// [`UnmerkleizedBatch::compatible`] does.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn compatible<'a, E, C, I, const N: usize>(
+        &self,
+        db: &'a Db<F, E, C, I, H, U, S, N>,
+    ) -> Result<Compatible<'a, Db<F, E, C, I, H, U, S, N>>, crate::qmdb::Error<F>>
+    where
+        E: Context,
+        C: Contiguous<Item = Operation<F, U>>,
+        I: UnorderedIndex<Value = Location<F>>,
+    {
+        self.batch.compatible(db)
     }
 
     /// Set the metadata recorded in the commit, replacing any set before staging.
@@ -1607,10 +1583,14 @@ where
         let db = self.batch.compatible(db)?;
 
         // Retain the keys first and resolve the reads against them, so each key is borrowed once.
+        // Their resolutions are recorded in the slots the keys take.
         self.keys
             .extend(keys.iter().map(|key| key.borrow().clone()));
-        let (values, mut resolutions) = self.batch.stage_reads(&self.keys[start..], db).await?;
-        self.resolutions.append(&mut resolutions);
+        self.resolutions.resize_with(end, || None);
+        let values = self
+            .batch
+            .stage_reads(&self.keys[start..], &mut self.resolutions[start..], db)
+            .await?;
         Ok((self, start..end, values))
     }
 
@@ -1681,7 +1661,7 @@ where
                 continue;
             }
             if let Some((sloc, _)) = &resolutions[slot] {
-                order.push((sloc.loc(), slot));
+                order.push((*sloc, slot));
             } else {
                 let value = slots[slot]
                     .take()
@@ -1786,7 +1766,7 @@ where
         slots: Vec<Slot<V::Value>>,
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &Db<F, E, C, I, H, update::Unordered<K, V>, S, N>,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
@@ -1810,14 +1790,14 @@ where
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &Db<F, E, C, I, H, update::Unordered<K, V>, S, N>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
         I: UnorderedIndex<Value = Location<F>>,
         P: Policy<F, K, V::Value>,
     {
-        let fill: &Shared<N> = &db.bitmap;
+        let fill: &bitmap::Prunable<N> = &db.bitmap;
         let (prepared, staged) = self
             .resolve_updates_prefetched(slots, unstaged, db, &*policy, fill)
             .await?;
@@ -1972,7 +1952,7 @@ where
         slots: Vec<Slot<V::Value>>,
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &Db<F, E, C, I, H, update::Ordered<K, V>, S, N>,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
@@ -1996,14 +1976,14 @@ where
         unstaged: Vec<(K, Option<V::Value>)>,
         db: &Db<F, E, C, I, H, update::Ordered<K, V>, S, N>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
         I: OrderedIndex<Value = Location<F>>,
         P: Policy<F, K, V::Value>,
     {
-        let fill: &Shared<N> = &db.bitmap;
+        let fill: &bitmap::Prunable<N> = &db.bitmap;
         let (batch, staged) = self.resolve_updates(slots, unstaged, db.strategy());
         let prepared = batch.prepare(db)?;
         prepared
@@ -2042,19 +2022,26 @@ where
         Option<U::Value>,
         Merkleizer<F, H, U, S>,
     ) {
-        let ancestors: Vec<_> =
-            chain::parent_and_ancestors(self.base.parent(), |parent| parent.ancestors()).collect();
-        let db_state = chain::effective_boundary(
-            self.base.db(),
-            ancestors.last().map(|oldest| oldest.bounds.base),
-        );
+        let base_state = self.base.base_state();
+        let db = self.base.db();
+        let base_inactivity_floor_loc = self.base.inactivity_floor();
+        let base_active_keys = self.base.active_keys();
+        let ancestors: Vec<_> = match self.base {
+            Base::Db { .. } => Vec::new(),
+            Base::Child(parent) => {
+                let rest = parent.ancestors();
+                iter::once(parent).chain(rest).collect()
+            }
+        };
+        let db_state =
+            chain::effective_boundary(db, ancestors.last().map(|oldest| oldest.bounds.base));
         let m = Merkleizer {
             journal_batch: self.journal_batch,
             ancestors,
-            base_state: self.base.base_state(),
+            base_state,
             db_state,
-            base_inactivity_floor_loc: self.base.inactivity_floor(),
-            base_active_keys: self.base.active_keys(),
+            base_inactivity_floor_loc,
+            base_active_keys,
         };
         (self.mutations, self.metadata, m)
     }
@@ -2112,29 +2099,53 @@ where
         self.mutations.is_empty() && self.base.parent().is_none()
     }
 
-    /// Resolve keys against this batch's mutations and ancestor diffs, returning partial
-    /// results and the unresolved slots that still need database reads.
-    ///
-    /// `on_diff_hit` is invoked with each slot resolved by an ancestor diff entry (slots
-    /// resolved by this batch's mutations do not report), so staged reads can record
-    /// ancestor resolutions.
+    /// Record the location and cached payload only for updates read from a retained diff.
     fn resolve_uncommitted_reads<'a>(
         &self,
-        keys: &'a [impl Borrow<U::Key>],
+        keys: &'a [impl Borrow<U::Key> + Sync],
         strategy: &S,
         db_size: Location<F>,
-        on_diff_hit: impl FnMut(usize, &DiffEntry<F, U::Value>),
+        resolutions: Option<&mut [StagedResolution<F, U>]>,
     ) -> UncommittedReadResolution<'a, U::Key, U::Value> {
-        let diffs: Vec<_> = self
-            .base
-            .parent()
-            .map_or_else(Vec::new, |parent| parent.read_diffs(db_size).collect());
+        // A batch with no speculative writes can pass every key straight to the database.
+        if self.reads_committed_only() {
+            let pending = keys
+                .iter()
+                .enumerate()
+                .map(|(slot, key)| PendingRead {
+                    slot,
+                    key: key.borrow(),
+                })
+                .collect();
+            return (vec![None; keys.len()], pending);
+        }
+
+        // Local mutations may answer every key. Only build prefix ranges when
+        // all reads will reach the ancestor chain.
+        let probes = if self.mutations.is_empty() {
+            keys.len()
+        } else {
+            0
+        };
+
+        // All workers must see the same boundary even if an applied ancestor is dropped.
+        let parent = self.base.parent();
+        let diffs = parent.map_or_else(Vec::new, |parent| parent.read_lookups(db_size, probes));
         resolve_reads(
             keys,
             |key| self.mutations.get(key).cloned(),
             &diffs,
             strategy,
-            on_diff_hit,
+            resolutions,
+            |loc, slot| {
+                let update = parent
+                    .expect("a batch that reads ancestor diffs must have a parent")
+                    .update_at(loc);
+                if let Some(slot) = slot {
+                    *slot = Some((loc, update.cached()));
+                }
+                update.value().clone()
+            },
         )
     }
 
@@ -2155,10 +2166,9 @@ where
             return Ok(());
         }
 
-        let db_keys: Vec<_> = unresolved.iter().map(|(_, key)| *key).collect();
-        let db_results = db.get_many_map(&db_keys, map).await?;
-        for ((slot, _), result) in unresolved.into_iter().zip(db_results) {
-            results[slot] = result.map(|value| apply(slot, value));
+        let db_results = db.get_many_map(&unresolved, map).await?;
+        for (pending, result) in unresolved.into_iter().zip(db_results) {
+            results[pending.slot] = result.map(|value| apply(pending.slot, value));
         }
         Ok(())
     }
@@ -2213,7 +2223,7 @@ where
         }
 
         let (mut results, unresolved) =
-            self.resolve_uncommitted_reads(keys, db.strategy(), db.bounds().end, |_, _| {});
+            self.resolve_uncommitted_reads(keys, db.strategy(), db.bounds().end, None);
         Self::fill_committed_reads(
             unresolved,
             db,
@@ -2258,7 +2268,9 @@ where
         // Clone the keys first and resolve the reads against the clones the staged batch keeps, so
         // each key is borrowed once.
         let keys: Vec<U::Key> = keys.iter().map(|key| key.borrow().clone()).collect();
-        let (results, resolutions) = self.stage_reads(&keys, db).await?;
+        let mut resolutions: Vec<StagedResolution<F, U>> =
+            iter::repeat_with(|| None).take(keys.len()).collect();
+        let results = self.stage_reads(&keys, &mut resolutions, db).await?;
         Ok((
             Staged {
                 batch: self,
@@ -2269,63 +2281,42 @@ where
         ))
     }
 
-    /// Read keys through this batch and return the values plus one resolution per staged slot.
-    /// Slots resolved in the database or an ancestor's diff carry the location and cached payload
-    /// they resolved to.
+    /// Read keys through this batch and return their values, recording one resolution per key in
+    /// `resolutions`, which holds an empty slot for each. Slots resolved in the database or an
+    /// ancestor's diff carry the location and cached payload they resolved to.
     async fn stage_reads<E, C, I, const N: usize>(
         &self,
         keys: &[U::Key],
+        resolutions: &mut [StagedResolution<F, U>],
         db: Compatible<'_, Db<F, E, C, I, H, U, S, N>>,
-    ) -> Result<(Vec<Option<U::Value>>, Vec<StagedResolution<F, U>>), crate::qmdb::Error<F>>
+    ) -> Result<Vec<Option<U::Value>>, crate::qmdb::Error<F>>
     where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>> + 'static,
     {
-        let mut resolutions: Vec<StagedResolution<F, U>> =
-            iter::repeat_with(|| None).take(keys.len()).collect();
-
         // Record ancestor-diff resolutions so the staged write reuses the resolved location at
         // merkleize. A write that falls back to a normal mutation pays for location gathering, a
         // journal re-read, and per-key re-resolution through the ancestors, and that cost grows
-        // with ancestor overlap. The parent retains the operations of every diff a read consults,
-        // so the cached payload comes from the resolved update even after its ancestor is dropped.
-        let parent = self.base.parent();
+        // with ancestor overlap. The cached payload comes from the resolved update (see
+        // `MerkleizedBatch::update_at`).
         let (mut results, unresolved) =
-            self.resolve_uncommitted_reads(keys, db.strategy(), db.bounds().end, |slot, entry| {
-                let DiffEntry::Active {
-                    loc, base_old_loc, ..
-                } = entry
-                else {
-                    return;
-                };
-                resolutions[slot] = Some((
-                    StagedLoc::Ancestor {
-                        loc: *loc,
-                        base_old_loc: *base_old_loc,
-                    },
-                    U::cached(|| {
-                        parent
-                            .expect("a batch that reads ancestor diffs must have a parent")
-                            .update_at(*loc)
-                    }),
-                ));
-            });
+            self.resolve_uncommitted_reads(keys, db.strategy(), db.bounds().end, Some(resolutions));
         Self::fill_committed_reads(
             unresolved,
             db,
             &mut results,
             |data, loc| {
-                let payload = U::cached(|| &data);
-                (data.into_value(), loc, payload)
+                let (value, payload) = data.into_value_and_cached();
+                (value, loc, payload)
             },
             |slot, (value, loc, payload)| {
-                resolutions[slot] = Some((StagedLoc::Committed(loc), payload));
+                resolutions[slot] = Some((loc, payload));
                 value
             },
         )
         .await?;
-        Ok((results, resolutions))
+        Ok(results)
     }
 }
 
@@ -2347,7 +2338,7 @@ where
     pub async fn merkleize<E, C, I, const N: usize>(
         self,
         db: &Db<F, E, C, I, H, update::Unordered<K, V>, S, N>,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
@@ -2368,14 +2359,14 @@ where
         self,
         db: &Db<F, E, C, I, H, update::Unordered<K, V>, S, N>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Unordered<K, V>>>,
         I: UnorderedIndex<Value = Location<F>>,
         P: Policy<F, K, V::Value>,
     {
-        let fill: &Shared<N> = &db.bitmap;
+        let fill: &bitmap::Prunable<N> = &db.bitmap;
         let prepared = self.prepare(db)?;
         prepared
             .walk_floor_and_merkleize(Vec::new(), fill, policy)
@@ -2405,7 +2396,7 @@ where
         staged_updates: StagedUpdates<F, update::Unordered<K, V>>,
         source: T,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Unordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Unordered<K, V>, S>
     where
         P: Policy<F, K, V::Value>,
     {
@@ -2426,66 +2417,26 @@ where
                 !contains_staged::<F, update::Unordered<K, V>>(&staged_updates, &mut staged_at, loc)
             });
         }
-        let results = m.read_ops(&locations, &db.log).await?;
+        let results = m.read_live(&locations, &db.log).await?;
 
         // Generate user mutation operations.
         let mut walked = m.walked(mutations.len() + staged_updates.len());
 
-        // Database locations superseded by this batch, which the floor walk passes without reading.
-        // Emission order is ascending in `base_old_loc` except for entries resolved through
-        // ancestor diffs, so the walk usually skips sorting them.
-        let mut superseded_locs: Vec<Location<F>> = Vec::with_capacity(walked.diff.capacity());
-
-        // Write a user mutation at the next batch location, preserving the previous committed
-        // location of the key it supersedes.
-        let mut emit = |key: K, base_old_loc: Option<Location<F>>, mutation: Option<V::Value>| {
-            superseded_locs.extend(base_old_loc);
-            match mutation {
-                Some(value) => walked.push_update(update::Unordered(key, value), base_old_loc),
-                None => walked.push_delete(key, base_old_loc),
-            }
+        // Merge the staged and journal reads in location order. Each existing
+        // key supersedes exactly the location that determined its position.
+        let mut emit = |key: K, loc: Location<F>, mutation: Option<V::Value>| match mutation {
+            Some(value) => walked.push_update(update::Unordered(key, value), Some(loc)),
+            None => walked.push_delete(key, Some(loc)),
         };
-
-        // Process updates/deletes of existing keys in location order, merging staged entries into
-        // the read results. This includes keys from both the DB index and ancestor diffs. A
-        // staged entry's `value` is `Some` for an update and `None` for a delete. The staged
-        // location orders the write, and `emit` appends its `Update`/`Delete` at the next batch
-        // location. An ancestor-staged entry orders by its ancestor location but supersedes the
-        // key's base location in the database, exactly as its mutation-fallback path would have.
-        //
-        // A staged location below the effective boundary means the resolving ancestor was
-        // applied and became unreachable, retiring the recorded base (see [`StagedLoc`]). The
-        // location itself is then the database location this write supersedes, matching what
-        // the fallback path's index resolution would produce. Resolutions whose ancestor is
-        // still reachable keep their recorded base. If that ancestor is applied before this
-        // batch, `apply_batch` resolves the key in the ancestor's retained diff and supersedes
-        // its entry's location instead.
         let mut cached = staged_updates.into_iter().peekable();
-        for (op, &old_loc) in zip_eq(results, &locations) {
+        for (update::Unordered(key, _), old_loc) in results {
             while cached
                 .peek()
-                .is_some_and(|&(_, sloc, (), _)| sloc.loc() < old_loc)
+                .is_some_and(|&(_, sloc, (), _)| sloc < old_loc)
             {
                 let (key, sloc, (), mutation) = cached.next().expect("peeked entry exists");
-                emit(key, sloc.superseded(m.db_state.size), mutation);
+                emit(key, sloc, mutation);
             }
-
-            let key = op.into_key().expect("updates should have a key");
-
-            // A key resolved via the ancestor diff must only match at its ancestor-diff location.
-            // Without this guard, a stale index collision (the pre-parent DB index still
-            // containing the key's old location) can consume the mutation at the wrong sort
-            // position, changing the operation order relative to a key resolved in the database.
-            // When the ancestor diff entry does match, use it to trace `base_old_loc` back to the
-            // key's location in the DB index.
-            let base_old_loc = if let Some(entry) = resolve_in_ancestors(&m.ancestors, &key) {
-                if entry.loc() != Some(old_loc) {
-                    continue;
-                }
-                entry.base_old_loc()
-            } else {
-                Some(old_loc)
-            };
 
             let Some(mutation) = mutations.remove(&key) else {
                 // Index collision: this operation's key does not match
@@ -2493,29 +2444,22 @@ where
                 continue;
             };
 
-            emit(key, base_old_loc, mutation);
+            emit(key, old_loc, mutation);
         }
         for (key, sloc, (), mutation) in cached {
-            emit(key, sloc.superseded(m.db_state.size), mutation);
+            emit(key, sloc, mutation);
         }
 
-        // Process all creates in key order, including parent-deleted keys being
-        // re-created, so operation order is independent of ancestor commit state.
-        for (key, value, base_old_loc) in m.resolve_creates(mutations) {
-            superseded_locs.extend(base_old_loc);
-            walked.push_create(update::Unordered(key, value), base_old_loc);
+        // A key absent from the parent is a create even if an ancestor deleted it.
+        for (key, value) in mutations {
+            if let Some(value) = value {
+                walked.push_create(update::Unordered(key, value));
+            }
         }
 
-        // Remaining phases: floor walk, its decisions, Commit, journal, diff merge. Each
-        // decision appends one operation, and the Commit follows.
-        let (floor, decided) = m
-            .walk(&mut walked, superseded_locs, policy, prefetched, source, db)
-            .await?;
-        walked.ops.reserve(decided.len() + 1);
-        walked.floor_diff.reserve(decided.len());
-        for decided in decided {
-            m.emit(&mut walked, decided);
-        }
+        // Advance the floor and emit any deferred decisions.
+        let (floor, decided) = m.walk(&mut walked, policy, prefetched, source, db).await?;
+        walked.emit(decided);
         m.finish(walked, floor, metadata, db).await
     }
 }
@@ -2538,7 +2482,7 @@ where
     pub async fn merkleize<E, C, I, const N: usize>(
         self,
         db: &Db<F, E, C, I, H, update::Ordered<K, V>, S, N>,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
@@ -2559,14 +2503,14 @@ where
         self,
         db: &Db<F, E, C, I, H, update::Ordered<K, V>, S, N>,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, S>
     where
         E: Context,
         C: Mutable<Item = Operation<F, update::Ordered<K, V>>>,
         I: OrderedIndex<Value = Location<F>>,
         P: Policy<F, K, V::Value>,
     {
-        let fill: &Shared<N> = &db.bitmap;
+        let fill: &bitmap::Prunable<N> = &db.bitmap;
         let prepared = self.prepare(db)?;
         prepared
             .walk_floor_and_merkleize(Vec::new(), fill, policy)
@@ -2593,24 +2537,61 @@ where
     /// updates also skip the index probe) and walking the floor with `policy` over the candidates
     /// `source` supplies under the [`Candidates`] contract.
     pub(crate) async fn walk_floor_and_merkleize<T: Candidates<F>, P>(
-        self,
+        mut self,
         staged_updates: StagedUpdates<F, update::Ordered<K, V>>,
         source: T,
         policy: &mut P,
-    ) -> MerkleizeResult<F, H::Digest, update::Ordered<K, V>, S>
+    ) -> MerkleizeResult<F, H, update::Ordered<K, V>, S>
     where
         P: Policy<F, K, V::Value>,
     {
+        let mut walked = self.emit_writes(staged_updates).await?;
         let Self {
             db,
-            mut mutations,
             metadata,
             merkleizer: m,
             prefetched,
+            ..
         } = self;
+
+        // Advance the floor and repair any links the policy changes.
+        let (floor, decided) = m.walk(&mut walked, policy, prefetched, source, db).await?;
+        let decided = m.repair_links(&walked, decided, db).await?;
+        walked.emit(decided);
+        m.finish(walked, floor, metadata, db).await
+    }
+
+    /// Emit ordered mutations with their successors in the resulting key set.
+    async fn emit_writes(
+        &mut self,
+        mut staged_updates: StagedUpdates<F, update::Ordered<K, V>>,
+    ) -> Result<Walked<F, update::Ordered<K, V>>, crate::qmdb::Error<F>> {
+        let db = self.db;
+        let m = &self.merkleizer;
+
+        // Every create or ordered delete leaves an entry in `mutations`.
+        // An empty map means every staged successor is still exact.
+        if self.mutations.is_empty() {
+            let mut walked = m.walked(staged_updates.len());
+            db.strategy()
+                .sort_by(&mut staged_updates, |a, b| a.0.cmp(&b.0));
+            for (key, loc, next_key, value) in staged_updates {
+                let value = value.expect("an ordered delete must probe its bucket");
+                walked.push_update(
+                    update::Ordered {
+                        key,
+                        value,
+                        next_key,
+                    },
+                    Some(loc),
+                );
+            }
+            return Ok(walked);
+        }
 
         // Resolve existing keys. Staged records already resolved their exact locations, so those
         // need no read. Other locations in their buckets still hold collision siblings.
+        let mut mutations = mem::take(&mut self.mutations);
         let mut locations = m.gather_existing_locations(&mutations, db);
         if !staged_updates.is_empty() {
             let mut staged_at = 0;
@@ -2620,10 +2601,15 @@ where
         }
 
         // Classify mutations into deleted, created, updated, collecting the successor and
-        // predecessor candidates the link rewrites consult once they are sorted below.
+        // predecessor candidates the link rewrites consult once they are sorted below. Each read
+        // location and staged record contributes at most one successor candidate. A staged record
+        // also yields at most one update, while a read location may hold a collision sibling.
         let mut neighbors: Neighbors<K, (Cow<'_, V::Value>, Location<F>)> = Neighbors::new();
+        neighbors
+            .next
+            .reserve(locations.len() + staged_updates.len());
         let mut deleted: Vec<(K, Location<F>)> = Vec::new();
-        let mut updated: Vec<(K, V::Value, Location<F>)> = Vec::new();
+        let mut updated: Vec<(K, V::Value, Location<F>)> = Vec::with_capacity(staged_updates.len());
         for (update, old_loc) in m.read_live(&locations, &db.log).await? {
             let update::Ordered {
                 key,
@@ -2631,39 +2617,35 @@ where
                 next_key,
             } = update;
             neighbors.next.push(next_key);
-            neighbors
-                .prev
-                .push((key.clone(), Some((Cow::Owned(value), old_loc))));
-
-            let Some(mutation) = mutations.remove(&key) else {
-                // Index collision: this operation's key does not match
-                // the mutation key (the index uses a compressed translated key
-                // that can collide). The mutation will be handled as a create below.
-                continue;
-            };
-
-            if let Some(new_value) = mutation {
-                updated.push((key, new_value, old_loc));
-            } else {
-                deleted.push((key, old_loc));
+            match mutations.remove(&key) {
+                // Index collision: this operation's key does not match the mutation key (the
+                // index uses a compressed translated key that can collide). The mutation will be
+                // handled as a create below, which this key may precede.
+                None => neighbors
+                    .prev
+                    .push((key, Some((Cow::Owned(value), old_loc)))),
+                Some(Some(new_value)) => updated.push((key, new_value, old_loc)),
+                Some(None) => deleted.push((key, old_loc)),
             }
         }
 
         // Keep creates in key order for candidate lookups and operation emission,
         // including keys re-created after an ancestor deleted them.
-        let mut created: Vec<(K, V::Value, Option<Location<F>>)> =
-            Vec::with_capacity(mutations.len());
-        for (key, value, base_old_loc) in m.resolve_creates(mutations) {
-            neighbors.next.push(key.clone());
-            created.push((key, value, base_old_loc));
+        let mut created = Vec::with_capacity(mutations.len());
+        for (key, value) in mutations {
+            if let Some(value) = value {
+                neighbors.next.push(key.clone());
+                created.push((key, value));
+            }
         }
 
-        // Look up prev_translated_key for created/deleted keys, including staged deletes.
-        let mut prev_locations = Vec::new();
+        // Look up prev_translated_key for created/deleted keys, including staged deletes. The
+        // bucket before a key usually holds one location.
+        let mut prev_locations = Vec::with_capacity(deleted.len() + created.len());
         for key in deleted
             .iter()
             .map(|(k, _)| k)
-            .chain(created.iter().map(|(k, _, _)| k))
+            .chain(created.iter().map(|(k, _)| k))
             .chain(
                 staged_updates
                     .iter()
@@ -2687,6 +2669,7 @@ where
 
         // Those updates may precede the created and deleted keys, and their successors may
         // follow the created keys.
+        neighbors.prev.reserve(prev_locations.len());
         for (update, old_loc) in m.read_live(&prev_locations, &db.log).await? {
             neighbors.next.push(update.next_key);
             neighbors
@@ -2698,20 +2681,9 @@ where
         // index probe. Each record's cached successor feeds the successor candidates as the skipped
         // read would have. The cached successor is the key's successor at the parent's tip, because
         // a create or delete next to the key rewrites the key's update in the batch that makes it.
-        //
-        // An update is a predecessor candidate without a rewrite source: its own operation carries
-        // its link, and the predecessor rewrites skip every key present in `updated`. A deleted
-        // key is never a predecessor.
-        //
-        // An ancestor-resolved record's superseded base is re-resolved through the reachable
-        // ancestors' diffs when its operation is emitted below. If none of them holds the key, its
-        // resolving ancestor is applied and unreachable, and the resolved location is the key's
-        // database location.
-        for (key, sloc, old_next, value) in staged_updates {
-            let loc = sloc.loc();
+        for (key, loc, old_next, value) in staged_updates {
             neighbors.next.push(old_next);
             if let Some(value) = value {
-                neighbors.prev.push((key.clone(), None));
                 updated.push((key, value, loc));
             } else {
                 deleted.push((key, loc));
@@ -2729,6 +2701,15 @@ where
         // advances three cursors in a sorted merge instead of three binary searches per key.
         let changes_membership = !created.is_empty() || !deleted.is_empty();
         if changes_membership {
+            // List each key this batch updates as a possible predecessor, without the value and
+            // location a rewrite needs: the update emitted below already names the key's new
+            // successor. Pushed after the candidates read above, it is the one kept for its key.
+            // A created key is not listed, having no earlier operation to rewrite, and a deleted
+            // key is never a predecessor.
+            neighbors
+                .prev
+                .extend(updated.iter().map(|(key, ..)| (key.clone(), None)));
+
             let mut shadow = Shadow::new(m.ancestors.iter().map(|a| a.diff.as_slice()));
             for batch in &m.ancestors {
                 let (mut ui, mut ci, mut di) = (0, 0, 0);
@@ -2761,104 +2742,64 @@ where
         let mut walked = m.walked(deleted.len() + updated.len() + created.len());
 
         // Process deletes.
-        let mut ancestors = DiffCursors::new(m.ancestors.iter().map(|a| a.diff.as_slice()));
         for (key, old_loc) in deleted {
-            let base_old_loc = ancestors
-                .resolve(&key)
-                .map_or(Some(old_loc), DiffEntry::base_old_loc);
-            walked.push_delete(key, base_old_loc);
+            walked.push_delete(key, Some(old_loc));
         }
         let deleted_range = 0..walked.diff.len();
 
         // Process updates of existing keys.
-        let updated_range = walked.diff.len()..walked.diff.len() + updated.len();
-        let mut ancestors = DiffCursors::new(m.ancestors.iter().map(|a| a.diff.as_slice()));
         let mut next_idx = 0;
         for (key, value, old_loc) in updated {
             let next_key = find_next_key_ascending(&key, &neighbors.next, &mut next_idx);
-            let base_old_loc = ancestors
-                .resolve(&key)
-                .map_or(Some(old_loc), DiffEntry::base_old_loc);
             walked.push_update(
                 update::Ordered {
                     key,
                     value,
                     next_key,
                 },
-                base_old_loc,
+                Some(old_loc),
             );
         }
 
         // Process creates.
         let created_range = walked.diff.len()..walked.diff.len() + created.len();
         let mut next_idx = 0;
-        for (key, value, base_old_loc) in created {
+        for (key, value) in created {
             let next_key = find_next_key_ascending(&key, &neighbors.next, &mut next_idx);
-            walked.push_create(
-                update::Ordered {
-                    key,
-                    value,
-                    next_key,
-                },
-                base_old_loc,
-            );
+            walked.push_create(update::Ordered {
+                key,
+                value,
+                next_key,
+            });
         }
 
         // Update predecessors of created and deleted keys.
         if !neighbors.prev.is_empty() {
             // The create/delete ranges stay fixed as predecessor rewrites are appended.
             for idx in created_range.chain(deleted_range) {
+                // `claim` never returns a key this batch writes, as arranged where the candidates
+                // are listed, so the rewrite below cannot repeat one of its operations.
                 let Some((prev_key, (prev_value, prev_loc), prev_next_key)) =
                     neighbors.claim(&walked.diff[idx].0)
                 else {
                     continue;
                 };
-
-                // Only updated mutation keys can be candidates: creates have no active
-                // operation before this batch, and deletes are excluded from candidates. An
-                // update's own operation carries its link.
-                if lookup_sorted(&walked.diff[updated_range.clone()], prev_key).is_some() {
-                    continue;
-                }
                 let prev_value = prev_value.into_owned();
 
                 // Preserve the ordered links across creates and deletes by rewriting the
                 // predecessor with its existing value and its successor in the final key set.
-                let prev_base_old_loc = resolve_in_ancestors(&m.ancestors, prev_key)
-                    .map_or(Some(prev_loc), DiffEntry::base_old_loc);
                 walked.push_update(
                     update::Ordered {
                         key: prev_key.clone(),
                         value: prev_value,
                         next_key: prev_next_key,
                     },
-                    prev_base_old_loc,
+                    Some(prev_loc),
                 );
             }
         }
 
-        // Release the candidate keys and values before the remaining phases run.
-        drop(neighbors);
-
-        // Database locations superseded by this batch, which the floor walk sorts itself.
-        let superseded_locs: Vec<_> = walked
-            .diff
-            .iter()
-            .filter_map(|(_, entry)| entry.base_old_loc())
-            .collect();
-
-        // Remaining phases: floor walk, its decisions and link repairs, Commit, journal, diff
-        // merge.
-        let (floor, decided) = m
-            .walk(&mut walked, superseded_locs, policy, prefetched, source, db)
-            .await?;
-        let decided = m.repair_links(&walked, decided, db).await?;
-        walked.ops.reserve(decided.len() + 1);
-        walked.floor_diff.reserve(decided.len());
-        for decided in decided {
-            m.emit(&mut walked, decided);
-        }
-        m.finish(walked, floor, metadata, db).await
+        Ok(walked)
     }
 }
 
@@ -2931,8 +2872,9 @@ where
         }
         locations.sort_unstable();
         locations.dedup();
+        let written: AHashSet<_> = walked.diff.iter().map(|(key, _)| key).collect();
         for (update, loc) in self.read_live(&locations, &db.log).await? {
-            if lookup_sorted(&walked.diff, &update.key).is_none() {
+            if !written.contains(&update.key) {
                 neighbors
                     .prev
                     .push((update.key, Some(Prev::Committed(update.value, loc))));
@@ -2946,15 +2888,13 @@ where
             }
         }
 
-        // Reachable ancestors' updates of keys this batch leaves alone. Each diff is key-sorted, as
-        // is this batch's, so one cursor per diff skips the keys this batch holds.
-        let mut shadow = Shadow::new(self.ancestors.iter().map(|a| a.diff.as_slice()));
+        // Batch writes shadow ancestor entries, including deletions.
+        let mut shadow = Shadow {
+            seen: Some(written),
+        };
         for batch in &self.ancestors {
-            let mut at = 0;
             for (key, loc) in shadow.updates(&batch.diff) {
-                if !sorted_contains_by(&walked.diff, &mut at, key, |(held, _)| held) {
-                    neighbors.prev.push((key.clone(), Some(Prev::Memory(loc))));
-                }
+                neighbors.prev.push((key.clone(), Some(Prev::Memory(loc))));
             }
         }
 
@@ -2971,9 +2911,7 @@ where
 
         // Rewrite each evicted key's predecessor once. An undecided predecessor is an active
         // update the walk left in place, so its rewrite joins the decisions as a kept update
-        // with its new link. Classifying it now reads the same state as classifying it after
-        // the walk's decisions emit, since emitting a decision changes only the decided key's
-        // own entry.
+        // with its new link.
         let walked_decisions = decided.len();
         for key in &evicted {
             let Some((prev_key, source, next_key)) = neighbors.claim(key) else {
@@ -2990,13 +2928,10 @@ where
                     _ => unreachable!("active operations are updates"),
                 },
             };
-            let mv = self
-                .classify(&walked.diff, loc, prev_key)
-                .expect("rewritten predecessor is active");
             decided.push(Decided {
                 key: prev_key.clone(),
                 cached: next_key,
-                mv,
+                loc,
                 value: Some(value),
             });
         }
@@ -3005,12 +2940,12 @@ where
     }
 }
 
-impl<F, K, V, D, S> MerkleizedBatch<F, D, update::Ordered<K, V>, S>
+impl<F, K, V, H, S> MerkleizedBatch<F, H, update::Ordered<K, V>, S>
 where
     F: Family,
     K: Key,
     V: ValueEncoding,
-    D: Digest,
+    H: Hasher,
     S: Strategy,
     Operation<F, update::Ordered<K, V>>: Codec,
 {
@@ -3022,7 +2957,7 @@ where
     /// # Errors
     ///
     /// Returns [`crate::qmdb::Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get_next_key<E, C, I, H, const N: usize>(
+    pub async fn get_next_key<E, C, I, const N: usize>(
         &self,
         key: &K,
         db: &Db<F, E, C, I, H, update::Ordered<K, V>, S, N>,
@@ -3031,14 +2966,13 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, update::Ordered<K, V>>>,
         I: OrderedIndex<Value = Location<F>>,
-        H: Hasher<Digest = D>,
     {
         let db = self.bounds.compatible(db, db.commitment())?;
         if self.total_active_keys == 0 {
             return Ok(None);
         }
         if let Some(next) = self.find_cyclic_neighbor::<true>(key, db.bounds().end) {
-            return Ok((next > *key).then_some(next));
+            return Ok((next > key).then(|| next.clone()));
         }
         db.get_next_key(key).await
     }
@@ -3051,7 +2985,7 @@ where
     /// # Errors
     ///
     /// Returns [`crate::qmdb::Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get_prev_key<E, C, I, H, const N: usize>(
+    pub async fn get_prev_key<E, C, I, const N: usize>(
         &self,
         key: &K,
         db: &Db<F, E, C, I, H, update::Ordered<K, V>, S, N>,
@@ -3060,24 +2994,23 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, update::Ordered<K, V>>>,
         I: OrderedIndex<Value = Location<F>>,
-        H: Hasher<Digest = D>,
     {
         let db = self.bounds.compatible(db, db.commitment())?;
         if self.total_active_keys == 0 {
             return Ok(None);
         }
         if let Some(prev) = self.find_cyclic_neighbor::<false>(key, db.bounds().end) {
-            return Ok((prev < *key).then_some(prev));
+            return Ok((prev < key).then(|| prev.clone()));
         }
         db.get_prev_key(key).await
     }
 
     /// Find a cyclic neighbor in the diffs `read_diffs` yields, if one owns the query's span.
-    fn find_cyclic_neighbor<const NEXT: bool>(&self, key: &K, db_size: Location<F>) -> Option<K> {
+    fn find_cyclic_neighbor<const NEXT: bool>(&self, key: &K, db_size: Location<F>) -> Option<&K> {
         // Diffs and their operation chunks are both visited newest first, so one cursor over the
         // chunks serves every diff.
         let mut chunks = self.chunks();
-        let find = |diff: &DiffSlice<K, F, V::Value>| {
+        let find = |diff: &DiffSlice<K, F>| {
             let end = diff.partition_point(|(candidate, _)| {
                 if NEXT {
                     candidate <= key
@@ -3110,13 +3043,7 @@ where
             } else {
                 (Excluded(&data.key), Included(&data.next_key))
             };
-            contains_cyclic(bounds, key).then(|| {
-                if NEXT {
-                    data.next_key.clone()
-                } else {
-                    data.key.clone()
-                }
-            })
+            contains_cyclic(bounds, key).then_some(if NEXT { &data.next_key } else { &data.key })
         };
 
         // Membership changes emit affected predecessors and created keys, so the newest
@@ -3125,7 +3052,14 @@ where
     }
 }
 
-impl<F: Family, D: Digest, U: update::Update, S: Strategy> MerkleizedBatch<F, D, U, S> {
+impl<F: Family, H: Hasher, U: update::Update, S: Strategy> MerkleizedBatch<F, H, U, S> {
+    /// Prepare each visible diff once, newest first.
+    fn read_lookups(&self, db_size: Location<F>, probes: usize) -> Vec<ReadDiff<'_, U::Key, F>> {
+        self.read_diffs(db_size)
+            .map(|diff| ReadDiff::new(diff, probes))
+            .collect()
+    }
+
     /// Yield this batch's diff, then the ancestor diffs a read consults before a compatible
     /// database at `db_size` operations: each reachable or unapplied ancestor's, newest first.
     ///
@@ -3133,15 +3067,9 @@ impl<F: Family, D: Digest, U: update::Update, S: Strategy> MerkleizedBatch<F, D,
     /// holds that ancestor's writes and every older layer's, and an older retained diff could
     /// return a value the database has since overwritten.
     ///
-    /// A reachable applied ancestor stays in the walk so that a staged read records its diff entry
-    /// rather than a database location. The merkleizer's effective boundary lies below every
-    /// reachable ancestor, so only the entry carries the key's location at the recorded boundary,
-    /// and applying the child at that boundary needs it (see [`StagedLoc`]). The batch keeps every
-    /// retained diff, because a bounded initialization can make those layers unapplied again.
-    fn read_diffs(
-        &self,
-        db_size: Location<F>,
-    ) -> impl Iterator<Item = &DiffSlice<U::Key, F, U::Value>> {
+    /// A reachable applied ancestor can still answer reads from memory. Keep
+    /// every diff for bounded initialization, which can reopen an earlier tip.
+    fn read_diffs(&self, db_size: Location<F>) -> impl Iterator<Item = &DiffSlice<U::Key, F>> {
         let mut reachable = iter::once_with(|| self.ancestors()).flatten();
         iter::once(self.diff.as_slice()).chain(
             self.ancestor_diffs
@@ -3153,12 +3081,12 @@ impl<F: Family, D: Digest, U: update::Update, S: Strategy> MerkleizedBatch<F, D,
     }
 
     /// Return the speculative root.
-    pub const fn root(&self) -> D {
+    pub const fn root(&self) -> H::Digest {
         self.bounds.tip.root
     }
 
     /// Return the [`Bounds`] of the batch.
-    pub const fn bounds(&self) -> &Bounds<F, D> {
+    pub const fn bounds(&self) -> &Bounds<F, H::Digest> {
         &self.bounds
     }
 
@@ -3202,17 +3130,17 @@ impl<F: Family, D: Digest, U: update::Update, S: Strategy> MerkleizedBatch<F, D,
 
     /// Iterate over reachable ancestor batches (parent first, then grandparent, etc.). Stops at
     /// the first dropped ancestor.
-    pub(crate) fn ancestors(&self) -> impl Iterator<Item = Arc<Self>> + use<F, D, U, S> {
-        chain::ancestors(self.parent.clone(), |batch| batch.parent.as_ref())
+    pub(crate) fn ancestors(&self) -> impl Iterator<Item = Arc<Self>> + use<F, H, U, S> {
+        chain::ancestors(self.parent.as_ref(), |batch| batch.parent.as_ref())
     }
 
     /// The [`Commitment`] this batch commits to.
-    pub(crate) const fn commitment(&self) -> Commitment<F, D> {
+    pub(crate) const fn commitment(&self) -> Commitment<F, H::Digest> {
         self.bounds.tip
     }
 }
 
-impl<F: Family, D: Digest, U: update::Update, S: Strategy> MerkleizedBatch<F, D, U, S>
+impl<F: Family, H: Hasher, U: update::Update, S: Strategy> MerkleizedBatch<F, H, U, S>
 where
     Operation<F, U>: Codec,
 {
@@ -3234,12 +3162,9 @@ where
             ancestor_batches = self.ancestor_diffs.len() as u64,
         ),
     )]
-    pub fn new_batch<H>(self: &Arc<Self>) -> UnmerkleizedBatch<F, H, U, S>
-    where
-        H: Hasher<Digest = D>,
-    {
+    pub fn new_batch(self: &Arc<Self>) -> UnmerkleizedBatch<F, H, U, S> {
         UnmerkleizedBatch {
-            journal_batch: self.journal_batch.new_batch::<H>(),
+            journal_batch: self.journal_batch.new_batch(),
             mutations: BTreeMap::new(),
             metadata: None,
             base: Base::Child(Arc::clone(self)),
@@ -3254,7 +3179,8 @@ where
     /// Nodes appended by unapplied ancestors come from the records this batch retained when it
     /// was merkleized. Nodes below the chain are read from `db`'s
     /// [Merkle store][crate::merkle::mem::Mem], which retains them at least until this batch's
-    /// changes are flushed (by a commit or sync after apply).
+    /// changes are flushed after apply, by a commit, a sync, a start_sync, or a prune that raises
+    /// the pruning boundary.
     ///
     /// # Errors
     ///
@@ -3262,15 +3188,14 @@ where
     /// [`crate::merkle::Error::ElementPruned`] if a required node has been pruned, and
     /// [`crate::merkle::Error::Empty`] if the batch has no operations (such as a batch from
     /// [`Db::to_batch`]).
-    pub fn proof<E, C, I, H, const N: usize>(
+    pub fn proof<E, C, I, const N: usize>(
         &self,
         db: &Db<F, E, C, I, H, U, S, N>,
-    ) -> Result<Proof<F, D>, crate::qmdb::Error<F>>
+    ) -> Result<Proof<F, H::Digest>, crate::qmdb::Error<F>>
     where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>>,
-        H: Hasher<Digest = D>,
     {
         let db = self.bounds.compatible(db, db.commitment())?;
         let inactive_peaks = F::inactive_peaks(self.bounds.tip.size, self.bounds.inactivity_floor);
@@ -3287,21 +3212,21 @@ where
     /// Nodes appended by unapplied ancestors come from the records this batch retained when it
     /// was merkleized. Nodes below the chain are read from `db`'s
     /// [Merkle store][crate::merkle::mem::Mem], which retains them at least until this batch's
-    /// changes are flushed (by a commit or sync after apply).
+    /// changes are flushed after apply, by a commit, a sync, a start_sync, or a prune that raises
+    /// the pruning boundary.
     ///
     /// # Errors
     ///
     /// Returns [`crate::qmdb::Error::StaleRead`] if `db` is not at a state of this batch's chain,
     /// and [`crate::merkle::Error::ElementPruned`] if a required node has been pruned.
-    pub fn pinned_nodes<E, C, I, H, const N: usize>(
+    pub fn pinned_nodes<E, C, I, const N: usize>(
         &self,
         db: &Db<F, E, C, I, H, U, S, N>,
-    ) -> Result<Vec<D>, crate::qmdb::Error<F>>
+    ) -> Result<Vec<H::Digest>, crate::qmdb::Error<F>>
     where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>>,
-        H: Hasher<Digest = D>,
     {
         let db = self.bounds.compatible(db, db.commitment())?;
         db.log
@@ -3314,7 +3239,7 @@ where
     /// # Errors
     ///
     /// Returns [`crate::qmdb::Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get<E, C, I, H, const N: usize>(
+    pub async fn get<E, C, I, const N: usize>(
         &self,
         key: &U::Key,
         db: &Db<F, E, C, I, H, U, S, N>,
@@ -3323,12 +3248,11 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>> + 'static,
-        H: Hasher<Digest = D>,
     {
         let db = self.bounds.compatible(db, db.commitment())?;
         for diff in self.read_diffs(db.bounds().end) {
             if let Some(entry) = lookup_sorted(diff, key) {
-                return Ok(entry.value().cloned());
+                return Ok(entry.loc().map(|loc| self.update_at(loc).value().clone()));
             }
         }
         db.get(key).await
@@ -3341,7 +3265,7 @@ where
     /// # Errors
     ///
     /// Returns [`crate::qmdb::Error::StaleRead`] if `db` is not at a state of this batch's chain.
-    pub async fn get_many<E, C, I, H, const N: usize>(
+    pub async fn get_many<E, C, I, const N: usize>(
         &self,
         keys: &[impl Borrow<U::Key> + Sync],
         db: &Db<F, E, C, I, H, U, S, N>,
@@ -3350,27 +3274,26 @@ where
         E: Context,
         C: Contiguous<Item = Operation<F, U>>,
         I: UnorderedIndex<Value = Location<F>> + 'static,
-        H: Hasher<Digest = D>,
     {
         let db = self.bounds.compatible(db, db.commitment())?;
         if keys.is_empty() {
             return Ok(Vec::new());
         }
 
-        let diffs: Vec<_> = self.read_diffs(db.bounds().end).skip(1).collect();
+        let diffs = self.read_lookups(db.bounds().end, keys.len());
         let (mut results, unresolved) = resolve_reads(
             keys,
-            |key| lookup_sorted(self.diff.as_slice(), key).map(|entry| entry.value().cloned()),
+            |_| None,
             &diffs,
             db.strategy(),
-            |_, _| {},
+            None::<&mut [()]>,
+            |loc, _| self.update_at(loc).value().clone(),
         );
 
         if !unresolved.is_empty() {
-            let db_keys: Vec<_> = unresolved.iter().map(|(_, key)| *key).collect();
-            let db_results = db.get_many(&db_keys).await?;
-            for ((slot, _), value) in unresolved.into_iter().zip(db_results) {
-                results[slot] = value;
+            let db_results = db.get_many(&unresolved).await?;
+            for (pending, value) in unresolved.into_iter().zip(db_results) {
+                results[pending.slot] = value;
             }
         }
 
@@ -3426,32 +3349,31 @@ where
             active_keys = self.active_keys as u64,
         ),
     )]
-    pub fn to_batch(&self) -> Arc<MerkleizedBatch<F, H::Digest, U, S>> {
+    pub fn to_batch(&self) -> Arc<MerkleizedBatch<F, H, U, S>> {
         Arc::new(MerkleizedBatch {
             journal_batch: self.log.to_merkleized_batch(),
             diff: Arc::new(Vec::new()),
             parent: None,
             total_active_keys: self.active_keys,
             ancestor_diffs: Vec::new(),
-            ancestor_base_locs: Vec::new(),
             bounds: chain::Bounds::from_db(self.commitment(), self.inactivity_floor_loc),
         })
     }
 }
 
-impl<F: Family, D: Digest, U: update::Update, S: Strategy> crate::qmdb::sync::MerkleizedBatch
-    for MerkleizedBatch<F, D, U, S>
+impl<F: Family, H: Hasher, U: update::Update, S: Strategy> crate::qmdb::sync::MerkleizedBatch
+    for MerkleizedBatch<F, H, U, S>
 where
     Operation<F, U>: Codec,
 {
     type Family = F;
-    type Digest = D;
+    type Digest = H::Digest;
 
-    fn root(&self) -> D {
+    fn root(&self) -> H::Digest {
         self.root()
     }
 
-    fn target(&self) -> crate::qmdb::sync::Target<F, D> {
+    fn target(&self) -> crate::qmdb::sync::Target<F, H::Digest> {
         crate::qmdb::sync::Target {
             root: self.root(),
             range: commonware_utils::non_empty_range!(
@@ -3473,17 +3395,18 @@ pub(crate) mod tests {
                 BITMAP_CHUNK_BYTES,
                 ordered::fixed::Db as OrderedFixedDb,
                 test::{
-                    Choice, Inspect as _, Script, assert_links, assert_same, colliding_digest,
-                    fixed_db_config,
+                    Choice, Inspect as _, Script, assert_links, assert_same, build,
+                    colliding_digest, fixed_db_config, hold, hold_batch,
                 },
                 traits::{DbAny, MerkleizedBatch as _, UnmerkleizedBatch as _},
                 unordered::fixed::Db as UnorderedFixedDb,
             },
             current,
             floor::{Bounded, Decision, Entry, Hold, Limits, Policy, Proportional},
+            operation::Operation as OperationTrait,
             value::FixedEncoding,
         },
-        translator::OneCap,
+        translator::{OneCap, OrderedTranslator, Translator},
     };
     use commonware_codec::{Buf, FixedSize, Read, Write};
     use commonware_cryptography::{Sha256, sha256};
@@ -3492,10 +3415,12 @@ pub(crate) mod tests {
         mocks::{Explorer, explore},
     };
     use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
-    use commonware_utils::{bitmap, test_rng};
+    use commonware_utils::{bitmap::Readable as _, sync::Mutex, test_rng};
     use rand::RngExt as _;
     use std::{
         cell::Cell,
+        fmt::Debug,
+        hash::BuildHasher,
         sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
     };
 
@@ -3608,8 +3533,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A walk over an unapplied ancestor's operations clones only the active update it decides:
-    /// once at the decision and once for the diff entry of its move.
+    /// A walk over an unapplied ancestor's operations clones only the active update it decides,
+    /// once, at the decision.
     #[test]
     fn policy_clones_only_decided_ancestor_update() {
         deterministic::Runner::default().start(|context| async move {
@@ -3622,8 +3547,8 @@ pub(crate) mod tests {
             let (first_value, second_value) = (CountedValue::new(0), CountedValue::new(1));
             let counts = [first_value.1.clone(), second_value.1.clone()];
 
-            // An unapplied parent writes both keys and holds the floor. Writing clones each value
-            // once for its operation.
+            // An unapplied parent writes both keys and holds the floor. Merkleizing moves each
+            // written value into its update operation, so nothing is cloned.
             let parent = db
                 .new_batch()
                 .write(first, Some(first_value))
@@ -3633,25 +3558,24 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
             for count in &counts {
-                assert_eq!(count.swap(0, AtomicOrdering::Relaxed), 1);
+                assert_eq!(count.swap(0, AtomicOrdering::Relaxed), 0);
             }
 
             // The child deletes the first key, so only the second key's update is active.
             // Resolving the delete reads the first key's operation from the parent once, and the
-            // walk clones the second key's update once when the policy decides it and once more
-            // for the diff entry of its move.
+            // walk clones the second key's update once, when the policy decides it.
             let mut policy = Probe {
                 decided: Vec::new(),
             };
             let child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(first, None)
                 .merkleize_with(&db, &mut policy)
                 .await
                 .unwrap();
             assert_eq!(policy.decided, [(second, 1)]);
             let clones = counts.map(|count| count.load(AtomicOrdering::Relaxed));
-            assert_eq!(clones, [1, 2]);
+            assert_eq!(clones, [1, 1]);
 
             // The walk passes the parent's commit and the child's delete to the tip after the
             // writes.
@@ -3705,8 +3629,8 @@ pub(crate) mod tests {
 
     /// A policy that evicts committed, unapplied-parent, colliding-key, and the batch's own updates
     /// owns each evicted value and receives them in location order. A committed value arrives
-    /// unshared, a parent value carries only the walk's clone, and the batch's own value carries
-    /// its write's clone and the walk's. The evicted keys read `None` once the batch applies.
+    /// unshared, and a parent value and the batch's own value each carry only the walk's clone.
+    /// The evicted keys read `None` once the batch applies.
     async fn policy_evicts_owned<D>(db: D, child: fn(&D::Merkleized) -> D::Batch)
     where
         D: DbAny<Family = mmr::Family, Key = sha256::Digest, Value = CountedValue>,
@@ -3742,11 +3666,13 @@ pub(crate) mod tests {
             .await
             .unwrap();
 
+        // Merkleizing the parent cloned none of its values.
+        for count in &counts {
+            assert_eq!(count.load(AtomicOrdering::Relaxed), 0);
+        }
+
         // The child rewrites the first colliding key, and the policy evicts every active update,
         // the rewrite among them.
-        for count in &counts {
-            count.store(0, AtomicOrdering::Relaxed);
-        }
         let written = CountedValue::new(20);
         let written_count = written.1.clone();
         let mut policy = Evict::default();
@@ -3756,12 +3682,11 @@ pub(crate) mod tests {
             .await
             .unwrap();
 
-        // Merkleize clones each `pending` value only for the walk's read, and the written value for
-        // its operation and the walk's read.
+        // Merkleize clones each `pending` value and the written value only for the walk's read.
         for count in &counts {
             assert_eq!(count.load(AtomicOrdering::Relaxed), 1);
         }
-        assert_eq!(written_count.load(AtomicOrdering::Relaxed), 2);
+        assert_eq!(written_count.load(AtomicOrdering::Relaxed), 1);
 
         // Evictions arrive in location order with the committed update first. Evicting clones
         // nothing.
@@ -3776,7 +3701,7 @@ pub(crate) mod tests {
             evicted,
             [
                 (false, colliding(1), 1, 0, 0),
-                (true, colliding(0), 20, 2, 2),
+                (true, colliding(0), 20, 1, 1),
                 (true, colliding(2), 12, 1, 1),
                 (true, other, 13, 1, 1),
             ]
@@ -3803,12 +3728,12 @@ pub(crate) mod tests {
                 AnyUnorderedOf::<CountedValue>::init(context.child("any_unordered"), config, None)
                     .await
                     .unwrap();
-            policy_evicts_owned(db, |batch| batch.new_batch::<Sha256>()).await;
+            policy_evicts_owned(db, |batch| batch.new_batch()).await;
             let config = fixed_db_config::<OneCap>("evict-any-ordered");
             let db = AnyOrderedOf::<CountedValue>::init(context.child("any_ordered"), config, None)
                 .await
                 .unwrap();
-            policy_evicts_owned(db, |batch| batch.new_batch::<Sha256>()).await;
+            policy_evicts_owned(db, |batch| batch.new_batch()).await;
             let config = current::tests::fixed_config::<OneCap>("evict-current-unordered");
             let db = CurrentUnorderedOf::<CountedValue>::init(
                 context.child("current_unordered"),
@@ -3817,7 +3742,7 @@ pub(crate) mod tests {
             )
             .await
             .unwrap();
-            policy_evicts_owned(db, |batch| batch.new_batch::<Sha256>()).await;
+            policy_evicts_owned(db, |batch| batch.new_batch()).await;
             let config = current::tests::fixed_config::<OneCap>("evict-current-ordered");
             let db = CurrentOrderedOf::<CountedValue>::init(
                 context.child("current_ordered"),
@@ -3826,7 +3751,7 @@ pub(crate) mod tests {
             )
             .await
             .unwrap();
-            policy_evicts_owned(db, |batch| batch.new_batch::<Sha256>()).await;
+            policy_evicts_owned(db, |batch| batch.new_batch()).await;
         });
     }
 
@@ -3870,7 +3795,7 @@ pub(crate) mod tests {
             // An ordinary round selects both active updates and passes the last commit.
             let prepared = db.new_batch().prepare(&db).unwrap();
             let mut scan = db.inactivity_floor();
-            let mut source = db.bitmap.as_ref();
+            let mut source = &db.bitmap;
             let round = prepared
                 .merkleizer
                 .read_round(&db.log, &mut scan, last, usize::MAX, &inactive, &mut source)
@@ -3891,13 +3816,7 @@ pub(crate) mod tests {
             };
             let (staged, _) = db.new_batch().stage(&keys[..0], &db).await.unwrap();
             let (prepared, _) = staged
-                .resolve_updates_prefetched(
-                    Vec::new(),
-                    Vec::new(),
-                    &db,
-                    &policy,
-                    db.bitmap.as_ref(),
-                )
+                .resolve_updates_prefetched(Vec::new(), Vec::new(), &db, &policy, &db.bitmap)
                 .await
                 .unwrap();
             let (round, scan) = prepared.prefetched.as_ref().unwrap();
@@ -3911,7 +3830,7 @@ pub(crate) mod tests {
 
             // The round after the prefetch finds only inactive locations.
             let need = usize::MAX - round.candidates.len();
-            let mut source = db.bitmap.as_ref();
+            let mut source = &db.bitmap;
             let tail = prepared
                 .merkleizer
                 .read_round(&db.log, &mut scan, last, need, &inactive, &mut source)
@@ -3941,13 +3860,7 @@ pub(crate) mod tests {
             assert_eq!(parent.bounds().inactivity_floor, last);
             let (staged, _) = parent.new_batch().stage(&keys[..0], &db).await.unwrap();
             let (prepared, _) = staged
-                .resolve_updates_prefetched(
-                    Vec::new(),
-                    Vec::new(),
-                    &db,
-                    &policy,
-                    db.bitmap.as_ref(),
-                )
+                .resolve_updates_prefetched(Vec::new(), Vec::new(), &db, &policy, &db.bitmap)
                 .await
                 .unwrap();
             let (round, scan) = prepared.prefetched.as_ref().unwrap();
@@ -4128,7 +4041,7 @@ pub(crate) mod tests {
             let unstaged = vec![(keys[1], update), (keys[2], None)];
             let slots = vec![Slot::Keep; staged.len()];
             let (prepared, _) = staged
-                .resolve_updates_prefetched(slots, unstaged, &db, &Proportional, db.bitmap.as_ref())
+                .resolve_updates_prefetched(slots, unstaged, &db, &Proportional, &db.bitmap)
                 .await
                 .unwrap();
             assert_eq!(
@@ -4157,10 +4070,8 @@ pub(crate) mod tests {
         D: DbAny<Family = mmr::Family, Key = sha256::Digest, Value = sha256::Digest>,
         Fut: core::future::Future<Output = D>,
     {
-        // Each scenario names its keys, the indices of the keys an unapplied parent rewrites and of
-        // those the batch writes, the updates the proportional walk moves for the batch, and the
-        // applied updates its resolution reads: one in each written key's bucket, all 64 in the
-        // shared bucket, the four in the written key's bucket, and none for keys the parent wrote.
+        // Each scenario names its keys, the indices rewritten by each pending batch, the
+        // child's writes, the number of updates moved and the reads needed to resolve the writes.
         let distinct: Vec<_> = (0..32u8).map(|i| sha256::Digest::from([i; 32])).collect();
         let colliding: Vec<_> = (0..64).map(|i| colliding_digest(0xAA, i)).collect();
         let crowded: Vec<_> = (0..4)
@@ -4171,7 +4082,16 @@ pub(crate) mod tests {
             ("distinct", distinct.clone(), vec![], vec![1, 3, 5, 7], 5, 4),
             ("colliding", colliding, vec![], vec![63], 2, 64),
             ("crowded", crowded, vec![], vec![3], 2, 4),
-            ("pending", distinct, vec![1, 3], vec![1, 3], 3, 0),
+            // Both keys supersede database updates, but only one changed again in the parent.
+            (
+                "chain",
+                distinct.clone(),
+                vec![vec![1, 3], vec![1]],
+                vec![1, 3],
+                3,
+                0,
+            ),
+            ("pending", distinct, vec![vec![1, 3]], vec![1, 3], 3, 0),
         ];
         let items = || crate::qmdb::any::test::counter(&context, "log_journal_items_read_total");
         let rewrite = sha256::Digest::from([0xDD; 32]);
@@ -4188,24 +4108,22 @@ pub(crate) mod tests {
             let db = db.apply_batch(seed).await.unwrap();
             assert_eq!(*db.inactivity_floor(), 2);
 
-            // An unapplied parent, if any, rewrites keys with a held floor.
-            let parent = if rewritten.is_empty() {
-                None
-            } else {
-                let parent = rewritten
-                    .iter()
-                    .fold(db.new_batch(), |batch, &i| {
-                        batch.write(keys[i], Some(rewrite))
-                    })
+            // Keep every pending ancestor alive and hold the floor at the seeded updates.
+            let mut parents = Vec::new();
+            for indices in rewritten {
+                let batch = parents.last().map_or_else(|| db.new_batch(), child);
+                let parent = indices
+                    .into_iter()
+                    .fold(batch, |batch, i| batch.write(keys[i], Some(rewrite)))
                     .merkleize_with(&db, &mut Hold)
                     .await
                     .unwrap();
-                Some(parent)
-            };
+                parents.push(parent);
+            }
 
             // Keeping as many updates as the proportional walk moves produces the same batch.
             let write = || {
-                let batch = parent.as_ref().map_or_else(|| db.new_batch(), child);
+                let batch = parents.last().map_or_else(|| db.new_batch(), child);
                 written
                     .iter()
                     .fold(batch, |batch, &i| batch.write(keys[i], Some(value)))
@@ -4234,7 +4152,7 @@ pub(crate) mod tests {
                 (expected, expected),
                 "{partition}: reads"
             );
-            drop((proportional, kept, parent));
+            drop((proportional, kept, parents));
             db.destroy().await.unwrap();
         }
     }
@@ -4247,7 +4165,7 @@ pub(crate) mod tests {
                 let config = fixed_db_config::<OneCap>(partition);
                 AnyUnordered::init(context, config, None).await.unwrap()
             };
-            policy_reads_writes_once(context, open, |batch| batch.new_batch::<Sha256>()).await;
+            policy_reads_writes_once(context, open, |batch| batch.new_batch()).await;
         });
     }
 
@@ -4259,9 +4177,83 @@ pub(crate) mod tests {
                 let config = fixed_db_config::<OneCap>(partition);
                 AnyOrdered::init(context, config, None).await.unwrap()
             };
-            policy_reads_writes_once(context, open, |batch| batch.new_batch::<Sha256>()).await;
+            policy_reads_writes_once(context, open, |batch| batch.new_batch()).await;
         });
     }
+
+    /// The applied prefix answers reads from memory while its handle lives.
+    /// The bitmap reflects the same writes on either side of the drop.
+    /// Recreating b also repairs a's link in an ordered batch.
+    ///
+    /// ```text
+    /// batch       seed      applied    delete    recreate    child
+    /// a           1         6          update
+    /// b           2         7          delete    put         put
+    /// c           3         8
+    /// d           4                                          put
+    /// ```
+    macro_rules! walk_after_partial_apply {
+        ($name:ident, $db:ty, $staged_reads:literal) => {
+            #[test]
+            fn $name() {
+                deterministic::Runner::default().start(|ctx| async move {
+                    let config = fixed_db_config::<OneCap>(stringify!($name));
+                    let db = <$db>::init(ctx.child("db"), config, None).await.unwrap();
+                    let [a, b, c, d] = [0, 1, 2, 3].map(|i| colliding_digest(0xAA, i));
+                    let db = hold(db, &[a, b, c, d].map(|k| (k, Some(k)))).await;
+
+                    // Hold the floor while the child inherits a deletion and a
+                    // re-creation, then apply only the prefix.
+                    let writes = [a, b, c].map(|k| (k, Some(c)));
+                    let prefix = hold_batch(&db, db.new_batch(), &writes).await;
+                    let writes = [(a, Some(d)), (b, None)];
+                    let delete = hold_batch(&db, prefix.new_batch(), &writes).await;
+                    let recreate = hold_batch(&db, delete.new_batch(), &[(b, Some(a))]).await;
+                    let db = db.apply_batch(Arc::clone(&prefix)).await.unwrap();
+                    let writes = [(b, Some(b)), (d, Some(c))];
+                    let held = build(&db, recreate.new_batch(), &writes).await;
+
+                    // After the drop, resolving d reads all four siblings. The walk
+                    // skips d and b, rejects a and moves c before the pending writes.
+                    drop(prefix);
+                    let items =
+                        || crate::qmdb::any::test::counter(&ctx, "log_journal_items_read_total");
+                    let before = items();
+                    let dropped = build(&db, recreate.new_batch(), &writes).await;
+                    assert_eq!(items() - before, 6);
+                    assert_same(&db, &held, &dropped);
+
+                    // The unordered prefetch sees d, a and b before the writes
+                    // resolve. The ordered walk skips d and b before reading.
+                    let (staged, _) = recreate.new_batch().stage(&[b, d], &db).await.unwrap();
+                    let before = items();
+                    let staged = staged
+                        .merkleize(vec![Slot::Put(b), Slot::Put(c)], Vec::new(), &db)
+                        .await
+                        .unwrap();
+                    assert_eq!(items() - before, $staged_reads);
+                    assert_same(&db, &dropped, &staged);
+                    let parent = lookup_sorted(&recreate.diff, &b).unwrap().loc().unwrap();
+                    assert_eq!(
+                        lookup_sorted(&staged.diff, &b).unwrap().parent_loc(),
+                        Some(parent)
+                    );
+
+                    // Once the recreation is applied, the bitmap alone rules out
+                    // both stale updates in the prefix.
+                    let db = db.apply_batch(recreate).await.unwrap();
+                    let twin = build(&db, db.new_batch(), &writes).await;
+                    assert_same(&db, &staged, &twin);
+                    let db = db.apply_batch(staged).await.unwrap();
+                    db.assert_exact().await;
+                    db.destroy().await.unwrap();
+                });
+            }
+        };
+    }
+
+    walk_after_partial_apply!(walk_after_partial_apply_unordered, AnyUnordered, 4);
+    walk_after_partial_apply!(walk_after_partial_apply_ordered, AnyOrdered, 2);
 
     /// A write a window walk merkleizes over: none, or a direct or staged write of the indexed
     /// seeded key.
@@ -4448,7 +4440,7 @@ pub(crate) mod tests {
                                 let label =
                                     format!("choice={choice:?} entries={entries} skips={skips}");
                                 let (staged, _) = parent
-                                    .new_batch::<Sha256>()
+                                    .new_batch()
                                     .write(keys[9], value)
                                     .stage(&read, &db)
                                     .await
@@ -4468,7 +4460,7 @@ pub(crate) mod tests {
                                     Script::new(entries, skips, |_: &sha256::Digest| choice);
                                 let twin_batch = written
                                     .into_iter()
-                                    .fold(parent.new_batch::<Sha256>(), |batch, (key, value)| {
+                                    .fold(parent.new_batch(), |batch, (key, value)| {
                                         batch.write(key, value)
                                     })
                                     .merkleize_with(&db, &mut twin)
@@ -4520,7 +4512,7 @@ pub(crate) mod tests {
                                 )
                                 .await;
                                 let (staged, _) = fresh_parent
-                                    .new_batch::<Sha256>()
+                                    .new_batch()
                                     .write(keys[9], value)
                                     .stage(&read, &fresh)
                                     .await
@@ -4592,12 +4584,11 @@ pub(crate) mod tests {
         current::tests::fixed_config::<OneCap>
     );
 
-    /// A [`Proportional`] child of an unapplied parent that rewrote keys reads the applied
-    /// locations the parent superseded and finds them inactive, reaches the parent's own updates,
-    /// and produces the same batch whether it merkleizes directly or through a staged read set, as
-    /// a fixed policy that keeps as many updates as it moves, and as a twin merkleized after the
-    /// parent is applied. Each case seeds `n` keys at 1.. with a held floor, rewrites the
-    /// `rewritten` ones in a held parent, and writes the `written` ones again in the child.
+    /// A [`Proportional`] child skips committed updates its own writes supersede.
+    /// Updates superseded only by its pending parent can still be read and rejected.
+    /// The same decisions must give the same root with staging, a fixed policy or an
+    /// applied parent. Each case seeds `n` keys at 1.. and holds the floor while the
+    /// parent rewrites `rewritten` before the child changes `written`.
     ///
     /// `reads` pins, where a case states them, the journal reads of the direct and staged
     /// proportional walks and of the staged fixed walk. `moved` names the key whose parent
@@ -4613,7 +4604,10 @@ pub(crate) mod tests {
     // The proportional walk moves three updates. A policy that keeps three prefetches 1, 2, and
     // 3, since the prefetch selects candidates before the resolution learns which ones the writes
     // supersede, finds 1 and 3 inactive, and reads 4 and 5 for its remaining entries.
-    #[case::staged_prefetch(8, &[0, 2], &[0, 2], 3, [None, None, Some(5)], None)]
+    #[case::staged_prefetch(8, &[0, 2], &[0, 2], 3, [Some(3), Some(5), Some(5)], None)]
+    // The child replaces 1 through the parent and 2 directly. Only the parent
+    // replaces 3. The prefetch reads all three before the walk moves 4..7.
+    #[case::mixed(8, &[0, 2], &[0, 1], 3, [Some(5), Some(6), Some(6)], None)]
     fn proportional_over_pending_parent(
         #[case] n: u8,
         #[case] rewritten: &'static [usize],
@@ -4649,9 +4643,7 @@ pub(crate) mod tests {
             let direct = || {
                 written
                     .iter()
-                    .fold(parent.new_batch::<Sha256>(), |batch, &i| {
-                        batch.write(keys[i], value)
-                    })
+                    .fold(parent.new_batch(), |batch, &i| batch.write(keys[i], value))
             };
             let staged_keys: Vec<_> = written.iter().map(|&i| &keys[i]).collect();
             let slots = vec![value.map_or(Slot::Delete, Slot::Put); written.len()];
@@ -4664,22 +4656,14 @@ pub(crate) mod tests {
             let before = items();
             let proportional = direct().merkleize(&db).await.unwrap();
             let mut measured = [items() - before; 3];
-            let (batch, _) = parent
-                .new_batch::<Sha256>()
-                .stage(&staged_keys, &db)
-                .await
-                .unwrap();
+            let (batch, _) = parent.new_batch().stage(&staged_keys, &db).await.unwrap();
             let before = items();
             let staged = batch
                 .merkleize(slots.clone(), Vec::new(), &db)
                 .await
                 .unwrap();
             measured[1] = items() - before;
-            let (batch, _) = parent
-                .new_batch::<Sha256>()
-                .stage(&staged_keys, &db)
-                .await
-                .unwrap();
+            let (batch, _) = parent.new_batch().stage(&staged_keys, &db).await.unwrap();
             let before = items();
             let staged_kept = batch
                 .merkleize_with(slots, Vec::new(), &db, &mut fixed)
@@ -4744,7 +4728,7 @@ pub(crate) mod tests {
                     Vec::new(),
                     &db,
                     &Proportional,
-                    db.bitmap.as_ref(),
+                    &db.bitmap,
                 )
                 .await
                 .unwrap();
@@ -4844,7 +4828,7 @@ pub(crate) mod tests {
                 .walk_floor_and_merkleize(
                     Vec::new(),
                     FnCandidates(|floor, tip: u64, limit, out: &mut Vec<_>| {
-                        db.bitmap.as_ref().fill(floor, tip.min(5), limit, out)
+                        (&db.bitmap).fill(floor, tip.min(5), limit, out)
                     }),
                     &mut Proportional,
                 )
@@ -4938,7 +4922,7 @@ pub(crate) mod tests {
 
                     // Candidate visits must retain their order across the prefetch boundary.
                     let merkleized = prepared
-                        .walk_floor_and_merkleize(Vec::new(), db.bitmap.as_ref(), &mut policy)
+                        .walk_floor_and_merkleize(Vec::new(), &db.bitmap, &mut policy)
                         .await
                         .unwrap();
                     let predecessor = if write.is_some() { 7 } else { 5 };
@@ -5093,7 +5077,7 @@ pub(crate) mod tests {
             let diff: Vec<_> = merkleized
                 .diff
                 .iter()
-                .map(|(key, entry)| (*key, entry.loc(), entry.base_old_loc()))
+                .map(|(key, entry)| (*key, entry.loc(), entry.parent_loc()))
                 .collect();
             assert_eq!(
                 diff,
@@ -5123,17 +5107,13 @@ pub(crate) mod tests {
         Location::new(n)
     }
 
-    fn committed(n: u64) -> StagedLoc<mmr::Family> {
-        StagedLoc::Committed(loc(n))
-    }
-
-    fn shared_with<F>(build: F) -> Shared<BITMAP_CHUNK_BYTES>
+    fn bitmap_with<F>(build: F) -> bitmap::Prunable<BITMAP_CHUNK_BYTES>
     where
         F: FnOnce(&mut bitmap::Prunable<BITMAP_CHUNK_BYTES>),
     {
         let mut bm = bitmap::Prunable::<BITMAP_CHUNK_BYTES>::new();
         build(&mut bm);
-        Shared::new(bm)
+        bm
     }
 
     /// [`DiffCursors`] must resolve exactly like per-key `lookup_sorted` over the same diffs
@@ -5145,7 +5125,7 @@ pub(crate) mod tests {
         for _ in 0..50 {
             // Build 1-4 sorted diffs over a small key universe so overlaps are common.
             let num_diffs = rng.random_range(1..=4);
-            let diffs: Vec<DiffVec<u64, mmr::Family, u64>> = (0..num_diffs)
+            let diffs: Vec<DiffVec<u64, mmr::Family>> = (0..num_diffs)
                 .map(|d| {
                     let mut keys: Vec<u64> = (0..rng.random_range(0..30))
                         .map(|_| rng.random_range(0..50u64))
@@ -5157,9 +5137,8 @@ pub(crate) mod tests {
                             (
                                 k,
                                 DiffEntry::Active {
-                                    value: k * 1000 + d,
                                     loc: loc(k * 1000 + d),
-                                    base_old_loc: None,
+                                    parent_loc: None,
                                 },
                             )
                         })
@@ -5190,15 +5169,14 @@ pub(crate) mod tests {
     #[test]
     #[should_panic(expected = "queries must be non-decreasing")]
     fn diff_cursors_rejects_out_of_order_query() {
-        let diff: DiffVec<u64, mmr::Family, u64> = vec![1, 5]
+        let diff: DiffVec<u64, mmr::Family> = vec![1, 5]
             .into_iter()
             .map(|k| {
                 (
                     k,
                     DiffEntry::Active {
-                        value: k,
                         loc: loc(k),
-                        base_old_loc: None,
+                        parent_loc: None,
                     },
                 )
             })
@@ -5242,13 +5220,13 @@ pub(crate) mod tests {
         let mut rng = test_rng();
         for _ in 0..50 {
             // Disjoint key sets: evens on one side, odds on the other.
-            let mut build = |offset: u64| -> DiffVec<u64, mmr::Family, u64> {
+            let mut build = |offset: u64| -> DiffVec<u64, mmr::Family> {
                 let mut keys: Vec<u64> = (0..rng.random_range(0..30))
                     .map(|_| rng.random_range(0..50u64) * 2 + offset)
                     .collect();
                 keys.sort_unstable();
                 keys.dedup();
-                keys.into_iter().map(|k| (k, active(k, k))).collect()
+                keys.into_iter().map(|k| (k, active(k))).collect()
             };
             let a = build(0);
             let b = build(1);
@@ -5262,16 +5240,97 @@ pub(crate) mod tests {
             for ((mk, me), (rk, re)) in merged.iter().zip(&reference) {
                 assert_eq!(mk, rk);
                 assert_eq!(me.loc(), re.loc());
-                assert_eq!(me.value(), re.value());
             }
         }
+    }
+
+    /// Shard lengths with empty shards at either end and between shards that hold items.
+    const SHARD_LAYOUTS: [&[usize]; 6] =
+        [&[], &[0], &[5], &[1, 2, 3], &[0, 2, 0, 0, 3, 0], &[4, 0, 1]];
+
+    /// Shards of the lengths in `layout` whose items count up from `first`.
+    fn counted_shards(layout: &[usize], first: u64) -> Vec<Vec<u64>> {
+        let mut next = first;
+        layout
+            .iter()
+            .map(|len| {
+                let shard = (next..next + *len as u64).collect();
+                next += *len as u64;
+                shard
+            })
+            .collect()
+    }
+
+    /// Maps candidates whose committed operations arrive in each shard layout and are followed by
+    /// in-memory ones, and returns the results for `explore` to compare across batch shapes.
+    fn check_candidate_mapping(strategy: &Explorer) -> Vec<Vec<(usize, u64)>> {
+        let mut outputs = Vec::new();
+        for layout in SHARD_LAYOUTS {
+            let split: usize = layout.iter().sum();
+            for in_memory in [0, 1, 6] {
+                // A committed operation is its candidate plus 1000, an in-memory one plus 2000.
+                let candidates: Vec<usize> = (0..split + in_memory).collect();
+                let committed = counted_shards(layout, 1000);
+                let memory: Vec<u64> = candidates.iter().map(|c| 2000 + *c as u64).collect();
+                let mapped: Vec<(usize, u64)> = map_candidates(
+                    &candidates,
+                    &committed,
+                    split,
+                    strategy,
+                    |c| {
+                        assert!(*c >= split, "a committed candidate has its read");
+                        &memory[*c]
+                    },
+                    |c, op| (*c, *op),
+                )
+                .into_iter()
+                .flatten()
+                .collect();
+
+                let expected: Vec<(usize, u64)> = candidates
+                    .iter()
+                    .map(|c| {
+                        let source = if *c < split { 1000 } else { 2000 };
+                        (*c, source + *c as u64)
+                    })
+                    .collect();
+                assert_eq!(
+                    mapped, expected,
+                    "shards of {layout:?} with {in_memory} in memory"
+                );
+                outputs.push(mapped);
+            }
+        }
+        outputs
+    }
+
+    #[test]
+    fn candidates_map_alike_in_every_batch_shape() {
+        // Each candidate meets its own operation in one batch, in the most batches the strategy
+        // plans, and in the seeded batch counts between them.
+        explore(check_candidate_mapping);
+    }
+
+    #[test]
+    #[should_panic(expected = "one read per committed candidate")]
+    fn map_candidates_rejects_a_missing_read() {
+        let candidates = [0usize, 1, 2];
+        let committed = vec![vec![1000u64]];
+        map_candidates(
+            &candidates,
+            &committed,
+            2,
+            &Sequential,
+            |_| unreachable!("the counts are checked before any operation is taken"),
+            |c, op| (*c, *op),
+        );
     }
 
     /// Single-step oracle for [`Candidates::fill`]: return the next floor candidate in
     /// `[floor, tip)`. `bitmap_fill_candidates_matches_oracle` checks that the production batch
     /// fill produces this exact sequence over its constructed chains.
     fn next_candidate<F: Family, const N: usize>(
-        bitmap: &Shared<N>,
+        bitmap: &bitmap::Prunable<N>,
         floor: Location<F>,
         tip: u64,
     ) -> Option<Location<F>> {
@@ -5279,7 +5338,7 @@ pub(crate) mod tests {
         let bitmap_len = bitmap::Readable::<N>::len(bitmap);
         let committed_end = bitmap_len.min(tip);
         if floor < committed_end
-            && let Some(idx) = bitmap.next_one_from(floor)
+            && let Some(idx) = bitmap.ones_iter_from(floor).next()
             && idx < committed_end
         {
             return Some(Location::new(idx));
@@ -5288,109 +5347,26 @@ pub(crate) mod tests {
         (candidate < tip).then(|| Location::new(candidate))
     }
 
-    fn active(value: u64, location: u64) -> DiffEntry<mmr::Family, u64> {
+    fn active(location: u64) -> DiffEntry<mmr::Family> {
         DiffEntry::Active {
-            value,
             loc: loc(location),
-            base_old_loc: None,
+            parent_loc: None,
         }
     }
 
-    fn deleted(base_old_loc: Option<u64>) -> DiffEntry<mmr::Family, u64> {
+    fn deleted(parent_loc: Option<u64>) -> DiffEntry<mmr::Family> {
         DiffEntry::Deleted {
-            base_old_loc: base_old_loc.map(loc),
+            parent_loc: parent_loc.map(loc),
         }
-    }
-
-    #[test]
-    fn diff_merge_returns_sorted_newest_entries() {
-        let child = vec![(2, active(20, 20)), (5, active(50, 50))];
-        let parent = vec![
-            (1, active(11, 11)),
-            (2, active(12, 12)),
-            (4, deleted(Some(4))),
-            (7, active(17, 17)),
-        ];
-        let grandparent = vec![
-            (2, active(102, 102)),
-            (3, active(103, 103)),
-            (4, active(104, 104)),
-            (6, active(106, 106)),
-        ];
-
-        // Streams are priority ordered: child, parent, then grandparent. Equal keys should
-        // yield only the newest entry while preserving ascending key order for resolver lookups.
-        let merged: Vec<_> =
-            DiffMerge::new([child.as_slice(), parent.as_slice(), grandparent.as_slice()])
-                .map(|(key, entry)| (*key, entry.value().copied(), entry.loc()))
-                .collect();
-
-        assert_eq!(
-            merged,
-            vec![
-                (1, Some(11), Some(loc(11))),
-                (2, Some(20), Some(loc(20))),
-                (3, Some(103), Some(loc(103))),
-                (4, None, None),
-                (5, Some(50), Some(loc(50))),
-                (6, Some(106), Some(loc(106))),
-                (7, Some(17), Some(loc(17))),
-            ]
-        );
-    }
-
-    #[test]
-    fn diff_merge_two_way_priority() {
-        let a = vec![
-            (1, active(10, 10)),
-            (3, active(30, 30)),
-            (5, deleted(Some(5))),
-        ];
-        let b = vec![
-            (2, active(20, 20)),
-            (3, active(300, 300)),
-            (4, active(40, 40)),
-            (5, active(50, 50)),
-        ];
-
-        let merged: Vec<_> = DiffMerge::new([a.as_slice(), b.as_slice()])
-            .map(|(key, entry)| (*key, entry.value().copied(), entry.loc()))
-            .collect();
-
-        assert_eq!(
-            merged,
-            vec![
-                (1, Some(10), Some(loc(10))),
-                (2, Some(20), Some(loc(20))),
-                (3, Some(30), Some(loc(30))),
-                (4, Some(40), Some(loc(40))),
-                (5, None, None),
-            ]
-        );
-    }
-
-    #[test]
-    fn diff_merge_single_stream() {
-        let a = vec![(1, active(10, 10)), (3, active(30, 30))];
-
-        let merged: Vec<_> = DiffMerge::new([a.as_slice()])
-            .map(|(key, entry)| (*key, entry.value().copied()))
-            .collect();
-
-        assert_eq!(merged, vec![(1, Some(10)), (3, Some(30))]);
     }
 
     #[test]
     fn diff_cursors_use_nearest_touch() {
-        let parent = vec![(2, active(20, 20)), (5, deleted(Some(5)))];
-        let grandparent = vec![
-            (2, active(200, 200)),
-            (4, active(40, 40)),
-            (5, active(50, 50)),
-        ];
+        let parent = vec![(2, active(20)), (5, deleted(Some(5)))];
+        let grandparent = vec![(2, active(200)), (4, active(40)), (5, active(50))];
         let mut cursors = DiffCursors::new([parent.as_slice(), grandparent.as_slice()]);
 
-        // Lookups are issued in ascending order, as they are from DiffMerge in apply_batch.
+        // Mutation keys arrive in ascending order.
         assert_eq!(cursors.resolve(&1).map(DiffEntry::loc), None);
         assert_eq!(cursors.resolve(&2).map(DiffEntry::loc), Some(Some(loc(20))));
         assert_eq!(cursors.resolve(&4).map(DiffEntry::loc), Some(Some(loc(40))));
@@ -5400,13 +5376,13 @@ pub(crate) mod tests {
 
     #[test]
     fn bitmap_scan_empty() {
-        let bitmap = shared_with(|_| {});
+        let bitmap = bitmap_with(|_| {});
         assert_eq!(next_candidate(&bitmap, loc(0), 0), None);
     }
 
     #[test]
     fn bitmap_scan_uncommitted_tail() {
-        let bitmap = shared_with(|_| {});
+        let bitmap = bitmap_with(|_| {});
         assert_eq!(next_candidate(&bitmap, loc(0), 3), Some(loc(0)));
         assert_eq!(next_candidate(&bitmap, loc(1), 3), Some(loc(1)));
         assert_eq!(next_candidate(&bitmap, loc(2), 3), Some(loc(2)));
@@ -5415,7 +5391,7 @@ pub(crate) mod tests {
 
     #[test]
     fn bitmap_scan_committed_region() {
-        let bitmap = shared_with(|bm| {
+        let bitmap = bitmap_with(|bm| {
             bm.extend_to(10);
             bm.set_bit(*loc(3), true);
             bm.set_bit(*loc(7), true);
@@ -5430,7 +5406,7 @@ pub(crate) mod tests {
 
     #[test]
     fn bitmap_scan_transitions_into_tail() {
-        let bitmap = shared_with(|bm| {
+        let bitmap = bitmap_with(|bm| {
             bm.extend_to(5);
             bm.set_bit(*loc(2), true);
         });
@@ -5443,7 +5419,7 @@ pub(crate) mod tests {
 
     #[test]
     fn bitmap_scan_after_prune() {
-        let bitmap = shared_with(|bm| {
+        let bitmap = bitmap_with(|bm| {
             bm.extend_to(BITMAP_CHUNK_BITS * 3);
             bm.set_bit(*loc(BITMAP_CHUNK_BITS * 2 + 5), true);
             bm.prune_to_bit(BITMAP_CHUNK_BITS * 2);
@@ -5461,7 +5437,7 @@ pub(crate) mod tests {
 
     #[test]
     fn bitmap_scan_after_truncate() {
-        let bitmap = shared_with(|bm| {
+        let bitmap = bitmap_with(|bm| {
             bm.extend_to(BITMAP_CHUNK_BITS * 2);
             bm.set_bit(*loc(BITMAP_CHUNK_BITS + 3), true);
             bm.truncate(BITMAP_CHUNK_BITS);
@@ -5479,11 +5455,11 @@ pub(crate) mod tests {
     /// and truncated bitmaps, every batch limit, and tips below the bitmap length.
     #[test]
     fn bitmap_fill_candidates_matches_oracle() {
-        let shapes: Vec<(&str, Shared<BITMAP_CHUNK_BYTES>)> = vec![
-            ("empty", shared_with(|_| {})),
+        let shapes: Vec<(&str, bitmap::Prunable<BITMAP_CHUNK_BYTES>)> = vec![
+            ("empty", bitmap_with(|_| {})),
             (
                 "committed_bits",
-                shared_with(|bm| {
+                bitmap_with(|bm| {
                     bm.extend_to(10);
                     bm.set_bit(3, true);
                     bm.set_bit(7, true);
@@ -5491,14 +5467,14 @@ pub(crate) mod tests {
             ),
             (
                 "transition_into_tail",
-                shared_with(|bm| {
+                bitmap_with(|bm| {
                     bm.extend_to(5);
                     bm.set_bit(2, true);
                 }),
             ),
             (
                 "pruned",
-                shared_with(|bm| {
+                bitmap_with(|bm| {
                     bm.extend_to(BITMAP_CHUNK_BITS * 3);
                     bm.set_bit(BITMAP_CHUNK_BITS * 2 + 5, true);
                     bm.prune_to_bit(BITMAP_CHUNK_BITS * 2);
@@ -5506,7 +5482,7 @@ pub(crate) mod tests {
             ),
             (
                 "truncated",
-                shared_with(|bm| {
+                bitmap_with(|bm| {
                     bm.extend_to(BITMAP_CHUNK_BITS * 2);
                     bm.set_bit(BITMAP_CHUNK_BITS + 3, true);
                     bm.truncate(BITMAP_CHUNK_BITS);
@@ -5552,7 +5528,53 @@ pub(crate) mod tests {
         }
     }
 
-    // Recreated keys replace their database locations when an unapplied chain is applied.
+    #[derive(Clone, Default)]
+    struct RecordingTranslator(Arc<Mutex<Vec<u8>>>);
+
+    impl Translator for RecordingTranslator {
+        type Key = u8;
+
+        fn transform(&self, key: &[u8]) -> u8 {
+            let prefix = OneCap.transform(key);
+            self.0.lock().push(prefix);
+            prefix
+        }
+    }
+
+    impl OrderedTranslator for RecordingTranslator {}
+
+    impl BuildHasher for RecordingTranslator {
+        type Hasher = <OneCap as BuildHasher>::Hasher;
+
+        fn build_hasher(&self) -> Self::Hasher {
+            OneCap.build_hasher()
+        }
+    }
+
+    #[test]
+    fn ordered_apply_visits_pending_updates_in_key_order() {
+        deterministic::Runner::default().start(|context| async move {
+            let cfg = fixed_db_config::<RecordingTranslator>("ordered-apply");
+            let visits = Arc::clone(&cfg.translator.0);
+            let db = OrderedFixedDb::<mmr::Family, _, _, _, Sha256, _, _>::init(context, cfg, None)
+                .await
+                .unwrap();
+
+            // Update existing keys with the floor held fixed to avoid link repairs and moves.
+            let put = |key, value| (Sha256::fill(key), Some(Sha256::fill(value)));
+            let db = hold(db, &[1, 2, 3, 4].map(|key| put(key, 0))).await;
+            let parent = hold_batch(&db, db.new_batch(), &[put(1, 1), put(3, 1)]).await;
+            let child = hold_batch(&db, parent.new_batch(), &[put(2, 2), put(4, 2)]).await;
+
+            // Separate passes over the parent and child would visit 1, 3, 2, 4.
+            visits.lock().clear();
+            let db = db.apply_batch(child).await.unwrap();
+            assert_eq!(*visits.lock(), [1, 2, 3, 4]);
+            db.destroy().await.unwrap();
+        });
+    }
+
+    // Recreating a deleted key must leave a single live location.
     // Fresh and recreated keys share key order. Absent deletes do not change the batch.
     macro_rules! recreated_keys_apply_pending_chain_test {
         ($name:ident, $db:ident) => {
@@ -5589,7 +5611,7 @@ pub(crate) mod tests {
                         let db = db.apply_batch(seed).await.unwrap();
 
                         // The nearest ancestor deletes a key that an older ancestor updated
-                        // or created. Its recreation must retain the original committed base.
+                        // or created. The child then recreates it alongside two new keys.
                         let grandparent = db
                             .new_batch()
                             .write(key(2), Some(value(20)))
@@ -5597,7 +5619,7 @@ pub(crate) mod tests {
                             .await
                             .unwrap();
                         let parent = grandparent
-                            .new_batch::<Sha256>()
+                            .new_batch()
                             .write(key(2), None)
                             .write(key(6), None)
                             .merkleize(&db)
@@ -5605,7 +5627,7 @@ pub(crate) mod tests {
                             .unwrap();
                         let creates = || {
                             parent
-                                .new_batch::<Sha256>()
+                                .new_batch()
                                 .write(key(4), Some(value(34)))
                                 .write(key(2), Some(value(32)))
                                 .write(key(0), Some(value(30)))
@@ -5627,8 +5649,22 @@ pub(crate) mod tests {
                         );
                         assert!(!ops.iter().any(OperationTrait::is_delete));
 
-                        // Apply the entire chain at once, because applying the deletion first
-                        // would remove the key's database location and mask a lost base location.
+                        // The grandparent replaces the seed, the parent deletes the
+                        // grandparent's write, and each child create starts from absence.
+                        let put = lookup_sorted(&grandparent.diff, &key(2)).unwrap();
+                        let delete = lookup_sorted(&parent.diff, &key(2)).unwrap();
+                        assert_eq!(put.parent_loc(), base_loc);
+                        assert!(put.loc().is_some());
+                        assert_eq!(delete.parent_loc(), put.loc());
+                        assert_eq!(delete.loc(), None);
+                        for i in [0, 2, 4] {
+                            assert_eq!(
+                                lookup_sorted(&child.diff, &key(i)).unwrap().parent_loc(),
+                                None
+                            );
+                        }
+
+                        // Applying the whole chain must retire both superseded locations.
                         let db = db.apply_batch(Arc::clone(&child)).await.unwrap();
                         for i in [0, 2, 4] {
                             assert_eq!(db.get(&key(i)).await.unwrap(), Some(value(30 + i)));
@@ -5642,10 +5678,7 @@ pub(crate) mod tests {
                         if let Some(base_loc) = base_loc {
                             assert!(!db.bitmap.get_bit(*base_loc));
                         }
-                        for (i, expected_base) in [(0, None), (2, base_loc), (4, None)] {
-                            let entry = lookup_sorted(&child.diff, &key(i)).unwrap();
-                            assert_eq!(entry.base_old_loc(), expected_base);
-                        }
+                        assert!(!db.bitmap.get_bit(*put.loc().unwrap()));
                         db.destroy().await.unwrap();
                     }
                 });
@@ -5712,7 +5745,7 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
             let child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_b, Some(Sha256::hash(&[b"child-b"])))
                 .merkleize(&db)
                 .await
@@ -5885,7 +5918,7 @@ pub(crate) mod tests {
                 .unwrap();
 
             let pending = applied
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_update, Some(Sha256::hash(&[b"uncommitted-update"])))
                 .write(
                     key_recreate_then_delete,
@@ -5902,7 +5935,7 @@ pub(crate) mod tests {
 
             let final_update = Sha256::hash(&[b"child-update"]);
             let child = pending
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_update, Some(final_update))
                 .write(key_recreate_then_delete, None)
                 .merkleize(&db)
@@ -5910,8 +5943,7 @@ pub(crate) mod tests {
                 .unwrap();
             let expected_root = child.root();
 
-            // Apply only the first ancestor. Applying the child must combine applied
-            // fixups from that ancestor with the unapplied parent diff.
+            // Applying the child must skip the published ancestor and include the pending one.
             let db = db.apply_batch(applied).await.unwrap();
             let db = db.apply_batch(child).await.unwrap();
 
@@ -5982,7 +6014,7 @@ pub(crate) mod tests {
             let child_write = Sha256::hash(&[b"child-write"]);
             let build = |parent: &Arc<MerkleizedBatch<_, _, _, _>>| {
                 parent
-                    .new_batch::<Sha256>()
+                    .new_batch()
                     .write(cold, Some(child_write))
                     .write(hot, Some(child_write))
             };
@@ -6145,7 +6177,7 @@ pub(crate) mod tests {
 
             // A child of `loser` built before anything is applied reads and merkleizes normally.
             let child_write = Sha256::hash(&[b"child"]);
-            let build = || loser.new_batch::<Sha256>().write(cold, Some(child_write));
+            let build = || loser.new_batch().write(cold, Some(child_write));
             let before = build();
             assert_eq!(before.get(&hot, &db).await.unwrap(), Some(loser_write));
             assert_eq!(before.get(&winner_only, &db).await.unwrap(), None);
@@ -6223,7 +6255,7 @@ pub(crate) mod tests {
             assert_eq!(parent.get(&key, &db).await.unwrap(), Some(parent_write));
             let child_write = Sha256::hash(&[b"child"]);
             let child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key, Some(child_write))
                 .merkleize(&db)
                 .await
@@ -6287,17 +6319,9 @@ pub(crate) mod tests {
                 .merkleize(&db)
                 .await
                 .unwrap();
-            let (staged_expand, _) = loser
-                .new_batch::<Sha256>()
-                .stage(&[&hot], &db)
-                .await
-                .unwrap();
-            let (staged_merkleize, _) = loser
-                .new_batch::<Sha256>()
-                .stage(&[&hot], &db)
-                .await
-                .unwrap();
-            let idle = loser.new_batch::<Sha256>();
+            let (staged_expand, _) = loser.new_batch().stage(&[&hot], &db).await.unwrap();
+            let (staged_merkleize, _) = loser.new_batch().stage(&[&hot], &db).await.unwrap();
+            let idle = loser.new_batch();
 
             let db = db.apply_batch(winner).await.unwrap();
 
@@ -6369,7 +6393,7 @@ pub(crate) mod tests {
                 Err(crate::qmdb::Error::StaleRead)
             ));
             assert!(matches!(
-                loser.new_batch::<Sha256>().merkleize(&db).await,
+                loser.new_batch().merkleize(&db).await,
                 Err(crate::qmdb::Error::StaleBatch)
             ));
 
@@ -6427,8 +6451,8 @@ pub(crate) mod tests {
     }
 
     /// Reads stay exact after the ancestor batches are dropped, because merkleization retains
-    /// their diffs. Every ancestor write, including a delete, must resolve from a retained diff,
-    /// since the database has applied none of them.
+    /// their diffs and operations. Every ancestor write, including a delete, must resolve from a
+    /// retained diff, since the database has applied none of them.
     #[test]
     fn dropped_ancestor_reads_stay_exact() {
         let runner = deterministic::Runner::default();
@@ -6474,18 +6498,18 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
             let b = a
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_b, Some(value_b))
                 .merkleize(&db)
                 .await
                 .unwrap();
             let c = b
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_c, Some(value_c))
                 .merkleize(&db)
                 .await
                 .unwrap();
-            let child = c.new_batch::<Sha256>();
+            let child = c.new_batch();
             drop(a);
             drop(b);
 
@@ -6512,8 +6536,9 @@ pub(crate) mod tests {
             assert_eq!(c.get_many(&keys, &db).await.unwrap(), expected);
             assert_eq!(child.get_many(&keys, &db).await.unwrap(), expected);
 
-            // Staging and expansion also read retained diffs. Merkleizing returns `StaleBatch`
-            // until the dropped ancestors are applied, because it needs their operations.
+            // Staging and expansion also read the retained diffs and operations. Merkleizing
+            // returns `StaleBatch` until the dropped ancestors are applied, because it reaches
+            // ancestors through weak links, which fail once their handles are dropped.
             let (staged, values) = child.stage(&keys, &db).await.unwrap();
             assert_eq!(values, expected);
             let (staged, _, values) = staged.expand(&keys, &db).await.unwrap();
@@ -6524,10 +6549,10 @@ pub(crate) mod tests {
                 Err(crate::qmdb::Error::StaleBatch)
             ));
             assert!(matches!(
-                c.new_batch::<Sha256>().merkleize(&db).await,
+                c.new_batch().merkleize(&db).await,
                 Err(crate::qmdb::Error::StaleBatch)
             ));
-            let child = c.new_batch::<Sha256>();
+            let child = c.new_batch();
 
             // Applying the chain lands the same values the reads reported.
             let db = db.apply_batch(c).await.unwrap();
@@ -6541,6 +6566,320 @@ pub(crate) mod tests {
             db.destroy().await.unwrap();
         });
     }
+
+    /// Holds the floor and drops the handles it owns when merkleization asks for its limits. By
+    /// then the batch has collected its ancestors, and it has yet to merkleize its journal batch.
+    pub(crate) struct ReleaseAtLimits<T>(pub(crate) Cell<Vec<T>>);
+
+    impl<F: Family, K, V, T> Policy<F, K, V> for ReleaseAtLimits<T> {
+        fn evicts(&self) -> bool {
+            false
+        }
+
+        fn limits(&self, _: usize) -> Limits {
+            drop(self.0.take());
+            Limits {
+                entries: 0,
+                skips: 0,
+            }
+        }
+
+        /// Not called with zero `entries`.
+        fn decide<'a>(&mut self, entry: Entry<'a, F, K, V>) -> Decision<'a, V> {
+            entry.stop()
+        }
+    }
+
+    /// A batch retains the operations of every ancestor whose diff it retains, even when the last
+    /// other handles to those ancestors are dropped while it is merkleized.
+    #[test]
+    fn ancestors_dropped_during_merkleize_keep_their_operations() {
+        deterministic::Runner::default().start(|context| async move {
+            let config = fixed_db_config::<OneCap>("dropped-during-merkleize");
+            let db = AnyUnordered::init(context, config, None).await.unwrap();
+            let key = |i: u8| Sha256::hash(&[&[b'k', i]]);
+            let value = |i: u8| Sha256::hash(&[&[b'v', i]]);
+
+            // A three-level unapplied chain and its child. Each batch writes its own key.
+            let a = db
+                .new_batch()
+                .write(key(0), Some(value(0)))
+                .merkleize_with(&db, &mut Hold)
+                .await
+                .unwrap();
+            let b = a
+                .new_batch()
+                .write(key(1), Some(value(1)))
+                .merkleize_with(&db, &mut Hold)
+                .await
+                .unwrap();
+            let c = b
+                .new_batch()
+                .write(key(2), Some(value(2)))
+                .merkleize_with(&db, &mut Hold)
+                .await
+                .unwrap();
+            let child = c.new_batch().write(key(3), Some(value(3)));
+            let chain = [&a, &b, &c].map(Arc::downgrade);
+
+            // The policy owns the only handles to the chain and drops them during merkleization.
+            let mut policy = ReleaseAtLimits(Cell::new(vec![a, b, c]));
+            let leaf = child.merkleize_with(&db, &mut policy).await.unwrap();
+            assert!(chain.iter().all(|batch| batch.upgrade().is_none()));
+
+            // The leaf retains all three diffs and the operations their entries name.
+            assert_eq!(leaf.ancestor_diffs.len(), 3);
+            assert_eq!(leaf.journal_batch.ancestor_items.len(), 3);
+            let keys: Vec<_> = (0..4).map(key).collect();
+            let expected: Vec<_> = (0..4).map(|i| Some(value(i))).collect();
+            assert_eq!(leaf.get_many(&keys, &db).await.unwrap(), expected);
+            let (_, values) = leaf.new_batch().stage(&keys, &db).await.unwrap();
+            assert_eq!(values, expected);
+
+            // Applying the leaf applies the dropped ancestors from the operations it retains.
+            let db = db.apply_batch(leaf).await.unwrap();
+            assert_eq!(db.get_many(&keys).await.unwrap(), expected);
+            db.destroy().await.unwrap();
+        });
+    }
+
+    /// For every active entry of every diff `batch` retains, assert that the update the entry
+    /// names has the entry's key and the value that key had after the diff's own batch. `states`
+    /// maps each batch's tip to the keys and values after it.
+    fn assert_entries_name_their_updates<F, H, U, S>(
+        batch: &MerkleizedBatch<F, H, U, S>,
+        states: &BTreeMap<Location<F>, BTreeMap<U::Key, U::Value>>,
+    ) where
+        F: Family,
+        H: Hasher,
+        U: update::Update<Value: PartialEq + Debug>,
+        S: Strategy,
+    {
+        let diffs = iter::once(&batch.diff).chain(&batch.ancestor_diffs);
+        let tips = iter::once(&batch.bounds.tip).chain(&batch.bounds.ancestors);
+        for (diff, tip) in diffs.zip(tips) {
+            let state = &states[&tip.size];
+            for (key, entry) in diff.iter() {
+                if let Some(loc) = entry.loc() {
+                    let update = batch.update_at(loc);
+                    assert_eq!(update.key(), key, "wrong update at {loc}");
+                    assert_eq!(Some(update.value()), state.get(key), "wrong value at {loc}");
+                }
+            }
+        }
+    }
+
+    /// Assert that `batch` returns the next and the previous `live` key of each of `keys`.
+    async fn assert_neighbors(
+        batch: &MerkleizedBatch<
+            mmr::Family,
+            Sha256,
+            update::Ordered<sha256::Digest, FixedEncoding<sha256::Digest>>,
+            Sequential,
+        >,
+        db: &AnyOrdered,
+        live: &BTreeMap<sha256::Digest, sha256::Digest>,
+        keys: &[sha256::Digest],
+    ) {
+        for key in keys {
+            let next = live.keys().find(|candidate| *candidate > key).copied();
+            let prev = live.keys().rfind(|candidate| *candidate < key).copied();
+            assert_eq!(batch.get_next_key(key, db).await.unwrap(), next);
+            assert_eq!(batch.get_prev_key(key, db).await.unwrap(), prev);
+        }
+    }
+
+    /// What happens to the oldest batch of the chain before the leaf is merkleized.
+    #[derive(Clone, Copy)]
+    enum Oldest {
+        /// It stays unapplied and held.
+        Pending,
+        /// It is applied and kept only as a detached clone, so the leaf retains its operations
+        /// but not its diff.
+        Detached,
+        /// It is applied and still held, so reads still consult its diff.
+        Applied,
+    }
+
+    /// Reads through the leaf of each chain shape take each value from the update its diff entry
+    /// names. `$neighbors` and `$links` check an ordered database's neighbor reads and links.
+    macro_rules! retained_updates_serve_reads {
+        ($name:ident, $db:ty $(, $neighbors:ident, $links:ident)?) => {
+            #[test]
+            fn $name() {
+                async fn run<P>(context: deterministic::Context, mut policy: P)
+                where
+                    P: Policy<mmr::Family, sha256::Digest, sha256::Digest>,
+                {
+                    type TestDb = $db;
+                    let key = |i: u8| Sha256::hash(&[&[b'k', i]]);
+                    let value = |batch: u8, i: u8| Sha256::hash(&[&[b'v', batch, i]]);
+                    let keys: Vec<_> = (0..14).map(key).collect();
+
+                    // Each batch's writes, as a key and whether the write is a put. Later
+                    // batches rewrite keys of earlier ones, delete a key an earlier batch
+                    // created and recreate one it deleted. Only the oldest batch writes key 13.
+                    // The last batch is the leaf the reads go through.
+                    let batches: [&[(u8, bool)]; 6] = [
+                        &[(0, true), (1, true), (2, false), (10, true), (13, true)],
+                        &[(0, true), (11, true)],
+                        &[],
+                        &[(10, false), (2, true), (3, true)],
+                        &[(1, true)],
+                        &[(0, true), (12, true), (4, false)],
+                    ];
+
+                    for (name, view, oldest, cloned) in [
+                        ("direct", false, Oldest::Pending, false),
+                        ("direct_detached", false, Oldest::Detached, false),
+                        ("direct_applied", false, Oldest::Applied, false),
+                        ("direct_cloned", false, Oldest::Pending, true),
+                        ("view", true, Oldest::Pending, false),
+                        ("view_detached", true, Oldest::Detached, false),
+                        ("view_applied", true, Oldest::Applied, false),
+                    ] {
+                        let config = fixed_db_config::<OneCap>(name);
+                        let mut db = TestDb::init(context.child(name), config, None)
+                            .await
+                            .unwrap();
+
+                        // Seed the database with keys the chain rewrites, deletes and never
+                        // writes.
+                        let mut live = BTreeMap::new();
+                        let seed = (0..8).fold(db.new_batch(), |batch, i| {
+                            live.insert(key(i), value(0, i));
+                            batch.write(key(i), Some(value(0, i)))
+                        });
+                        let seed = seed.merkleize_with(&db, &mut policy).await.unwrap();
+                        db = db.apply_batch(seed).await.unwrap();
+
+                        // The keys and values after each batch of the chain, by the batch's tip.
+                        let mut states = BTreeMap::new();
+                        let mut held = Vec::new();
+                        if view {
+                            let root = db.to_batch();
+                            states.insert(root.bounds.tip.size, live.clone());
+                            held.push(root);
+                        }
+                        let mut detached = None;
+                        for (n, writes) in (1u8..).zip(batches) {
+                            // Before the leaf is built, apply the oldest batch as `oldest` says.
+                            if usize::from(n) == batches.len() {
+                                match oldest {
+                                    Oldest::Pending => {}
+                                    Oldest::Detached => {
+                                        let first = held.remove(usize::from(view));
+                                        db = db.apply_batch(Arc::clone(&first)).await.unwrap();
+                                        detached = Some(Arc::new((*first).clone()));
+                                    }
+                                    Oldest::Applied => {
+                                        let first = Arc::clone(&held[usize::from(view)]);
+                                        db = db.apply_batch(first).await.unwrap();
+                                    }
+                                }
+                            }
+                            let batch = held.last().map_or_else(
+                                || db.new_batch(),
+                                |parent| parent.new_batch(),
+                            );
+                            let batch = writes.iter().fold(batch, |batch, &(i, put)| {
+                                if put {
+                                    live.insert(key(i), value(n, i));
+                                } else {
+                                    live.remove(&key(i));
+                                }
+                                batch.write(key(i), put.then(|| value(n, i)))
+                            });
+                            let batch = batch.merkleize_with(&db, &mut policy).await.unwrap();
+                            states.insert(batch.bounds.tip.size, live.clone());
+
+                            // A clone replaces the fourth batch, so the fifth is built on the
+                            // clone. The clone shares the original's diff and operations and
+                            // keeps its link to the third batch.
+                            if cloned && n == 4 {
+                                held.push(Arc::new((*batch).clone()));
+                            } else {
+                                held.push(batch);
+                            }
+                        }
+                        let leaf = held.pop().unwrap();
+
+                        // The batch from `to_batch` has a diff and no operations. The detached
+                        // clone's operations stay retained without its diff.
+                        let diffs = leaf.ancestor_diffs.len();
+                        let chunks = leaf.journal_batch.ancestor_items.len();
+                        assert_eq!(diffs, leaf.bounds.ancestors.len());
+                        match (view, oldest) {
+                            (false, Oldest::Pending | Oldest::Applied) => {
+                                assert_eq!(chunks, diffs)
+                            }
+                            (true, Oldest::Pending | Oldest::Applied) => {
+                                assert_eq!(chunks + 1, diffs)
+                            }
+                            (_, Oldest::Detached) => assert_eq!(chunks, diffs + 1),
+                        }
+
+                        // Reads stay exact with every handle held, after the held handles are
+                        // dropped, and after the leaf is applied.
+                        let expected: Vec<_> =
+                            keys.iter().map(|key| live.get(key).copied()).collect();
+                        for phase in 0..3 {
+                            if phase == 1 {
+                                held.clear();
+                            } else if phase == 2 {
+                                db = db.apply_batch(Arc::clone(&leaf)).await.unwrap();
+                            }
+                            for batch in held.iter().chain(&detached).chain([&leaf]) {
+                                assert_entries_name_their_updates(batch, &states);
+                            }
+
+                            // While the handles are held, reads consult every retained diff,
+                            // including an applied oldest batch's.
+                            if phase == 0 {
+                                assert_eq!(leaf.read_diffs(db.bounds().end).count(), diffs + 1);
+                            }
+                            let child = leaf.new_batch();
+                            for (k, v) in keys.iter().zip(&expected) {
+                                assert_eq!(leaf.get(k, &db).await.unwrap(), *v);
+                                assert_eq!(child.get(k, &db).await.unwrap(), *v);
+                            }
+                            assert_eq!(leaf.get_many(&keys, &db).await.unwrap(), expected);
+                            assert_eq!(child.get_many(&keys, &db).await.unwrap(), expected);
+                            let (staged, values) = child.stage(&keys, &db).await.unwrap();
+                            assert_eq!(values, expected);
+                            let (_, _, values) = staged.expand(&keys, &db).await.unwrap();
+                            assert_eq!(values, expected);
+                            $($neighbors(&leaf, &db, &live, &keys).await;)?
+                        }
+
+                        // The applied chain leaves exactly the live values, and an ordered
+                        // database links each live key to the next.
+                        assert_eq!(db.get_many(&keys).await.unwrap(), expected);
+                        $(
+                            let absent: Vec<_> = keys
+                                .iter()
+                                .filter(|key| !live.contains_key(*key))
+                                .copied()
+                                .collect();
+                            $links(&db, &live, &absent).await;
+                        )?
+                        db.destroy().await.unwrap();
+                    }
+                }
+
+                deterministic::Runner::default().start(|context| run(context, Hold));
+                deterministic::Runner::default().start(|context| run(context, Proportional));
+            }
+        };
+    }
+
+    retained_updates_serve_reads!(retained_updates_serve_reads_unordered, AnyUnordered);
+    retained_updates_serve_reads!(
+        retained_updates_serve_reads_ordered,
+        AnyOrdered,
+        assert_neighbors,
+        assert_links
+    );
 
     /// After an applied ancestor is dropped and the database is reinitialized at the chain's
     /// recorded database boundary, retained diffs keep reads through the chain exact, while
@@ -6580,7 +6919,7 @@ pub(crate) mod tests {
                     .await
                     .unwrap();
                 let b = a
-                    .new_batch::<Sha256>()
+                    .new_batch()
                     .write(key(101), Some(Sha256::fill(101)))
                     .merkleize(&db)
                     .await
@@ -6593,9 +6932,7 @@ pub(crate) mod tests {
 
                 // Retained diffs keep reads exact after the database returns to the chain's
                 // recorded boundary.
-                let child = b
-                    .new_batch::<Sha256>()
-                    .write(key(102), Some(Sha256::fill(102)));
+                let child = b.new_batch().write(key(102), Some(Sha256::fill(102)));
                 assert_eq!(
                     child.get(&key(100), &db).await.unwrap(),
                     Some(Sha256::fill(100))
@@ -6616,7 +6953,7 @@ pub(crate) mod tests {
                     Err(crate::qmdb::Error::StaleBatch)
                 ));
                 assert!(matches!(
-                    b.new_batch::<Sha256>()
+                    b.new_batch()
                         .write(key(102), Some(Sha256::fill(102)))
                         .merkleize(&db)
                         .await,
@@ -6632,13 +6969,13 @@ pub(crate) mod tests {
                     .await
                     .unwrap();
                 let control_b = control_a
-                    .new_batch::<Sha256>()
+                    .new_batch()
                     .write(key(101), Some(Sha256::fill(101)))
                     .merkleize(&db)
                     .await
                     .unwrap();
                 control_b
-                    .new_batch::<Sha256>()
+                    .new_batch()
                     .write(key(102), Some(Sha256::fill(102)))
                     .merkleize(&db)
                     .await
@@ -6678,7 +7015,7 @@ pub(crate) mod tests {
             let db = db.apply_batch(Arc::clone(&batch)).await.unwrap();
 
             assert_eq!(batch.get(&hot, &db).await.unwrap(), Some(write));
-            let child = batch.new_batch::<Sha256>();
+            let child = batch.new_batch();
             assert_eq!(child.get(&hot, &db).await.unwrap(), Some(write));
             child.merkleize(&db).await.unwrap();
 
@@ -6728,7 +7065,7 @@ pub(crate) mod tests {
                 Err(crate::qmdb::Error::StaleBatch)
             ));
             let child = batch
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(hot, Some(Sha256::hash(&[b"child"])))
                 .merkleize(&db)
                 .await
@@ -6855,7 +7192,7 @@ pub(crate) mod tests {
             // Two identical children built before the apply, writing enough fresh keys that
             // their merkleize merges deep over the database's Merkle nodes.
             let build = |parent: &Arc<MerkleizedBatch<_, _, _, _>>| {
-                let mut child = parent.new_batch::<Sha256>();
+                let mut child = parent.new_batch();
                 for i in 100..200u8 {
                     child = child.write(key(i), Some(Sha256::fill(i)));
                 }
@@ -7094,7 +7431,7 @@ pub(crate) mod tests {
         Operation<F, U>: Codec,
     {
         /// The location each staged read slot resolved to, or `None` for an unresolved slot.
-        pub(crate) fn resolved_locs(&self) -> Vec<Option<StagedLoc<F>>> {
+        pub(crate) fn resolved_locs(&self) -> Vec<Option<Location<F>>> {
             self.resolutions
                 .iter()
                 .map(|resolution| resolution.as_ref().map(|(sloc, _)| *sloc))
@@ -7135,11 +7472,11 @@ pub(crate) mod tests {
                 db.new_batch(),
                 vec![k0, k1, k0, k2, k1, k3],
                 vec![
-                    Some((committed(30), ())),
-                    Some((committed(10), ())),
-                    Some((committed(30), ())),
-                    Some((committed(40), ())),
-                    Some((committed(10), ())),
+                    Some((loc(30), ())),
+                    Some((loc(10), ())),
+                    Some((loc(30), ())),
+                    Some((loc(40), ())),
+                    Some((loc(10), ())),
                     None,
                 ],
             );
@@ -7159,10 +7496,7 @@ pub(crate) mod tests {
 
             assert_eq!(
                 staged_updates,
-                vec![
-                    (k1, committed(10), (), None),
-                    (k0, committed(30), (), Some(new0))
-                ]
+                vec![(k1, loc(10), (), None), (k0, loc(30), (), Some(new0))]
             );
             assert_eq!(batch.mutations.len(), 2);
             assert_eq!(batch.mutations.get(&k2), Some(&Some(upsert)));
@@ -7209,10 +7543,10 @@ pub(crate) mod tests {
             let mut staged_keys = keys.clone();
             staged_keys.extend(keys.iter().cloned());
             staged_keys.push(overlapped);
-            let mut resolutions: Vec<Option<(StagedLoc<mmr::Family>, ())>> = (0..2 * n)
-                .map(|slot| Some((committed(1_000 + (slot % n) as u64), ())))
+            let mut resolutions: Vec<Option<(Location<mmr::Family>, ())>> = (0..2 * n)
+                .map(|slot| Some((loc(1_000 + (slot % n) as u64), ())))
                 .collect();
-            resolutions.push(Some((committed(502), ())));
+            resolutions.push(Some((loc(502), ())));
 
             let staged = staged_with::<mmr::Family, Sha256, TestUpdate, Sequential>(
                 db.new_batch(),
@@ -7236,7 +7570,7 @@ pub(crate) mod tests {
                 .map(|i| {
                     (
                         keys[i],
-                        committed(1_000 + Widen::widen(i)),
+                        loc(1_000 + Widen::widen(i)),
                         (),
                         Some(new_values[i]),
                     )
@@ -7336,9 +7670,9 @@ pub(crate) mod tests {
                 db.new_batch(),
                 vec![delete_key, update_a, update_b],
                 vec![
-                    Some((committed(11), next_delete)),
-                    Some((committed(30), next_a)),
-                    Some((committed(7), next_b)),
+                    Some((loc(11), next_delete)),
+                    Some((loc(30), next_a)),
+                    Some((loc(7), next_b)),
                 ],
             );
 
@@ -7351,9 +7685,9 @@ pub(crate) mod tests {
             assert_eq!(
                 staged_updates,
                 vec![
-                    (update_b, committed(7), next_b, Some(value_b)),
-                    (delete_key, committed(11), next_delete, None),
-                    (update_a, committed(30), next_a, Some(value_a)),
+                    (update_b, loc(7), next_b, Some(value_b)),
+                    (delete_key, loc(11), next_delete, None),
+                    (update_a, loc(30), next_a, Some(value_a)),
                 ]
             );
             assert_eq!(batch.mutations.len(), 1);
@@ -7469,7 +7803,7 @@ pub(crate) mod tests {
                         }
                         let grandparent = grandparent.merkleize(&db).await.unwrap();
 
-                        let mut parent = grandparent.new_batch::<Sha256>();
+                        let mut parent = grandparent.new_batch();
                         for i in 50..60u64 {
                             parent = parent.write(key(i), Some(val(i + 2_000)));
                         }
@@ -7477,7 +7811,7 @@ pub(crate) mod tests {
 
                         let child = if staged_read {
                             let keys: Vec<_> = suffixes.iter().map(|suffix| key(*suffix)).collect();
-                            let child = parent.new_batch::<Sha256>();
+                            let child = parent.new_batch();
                             // Stage a prefix before the ancestor commit and expand with the rest after
                             // it, so one staged handle holds cache entries resolved against both
                             // committed states.
@@ -7505,7 +7839,7 @@ pub(crate) mod tests {
                                 .await
                                 .unwrap()
                         } else {
-                            let mut child = parent.new_batch::<Sha256>();
+                            let mut child = parent.new_batch();
                             db = db.apply_batch(grandparent).await.unwrap();
                             db = db.commit().await.unwrap();
                             for suffix in &suffixes {
@@ -7601,7 +7935,7 @@ pub(crate) mod tests {
                 .unwrap();
 
             // A child of the parent reads the parent as an ancestor.
-            let child = parent.new_batch::<Sha256>();
+            let child = parent.new_batch();
             let (_mutations, _metadata, merkleizer) = child.into_parts();
 
             let mut committed = [
@@ -7680,7 +8014,7 @@ pub(crate) mod tests {
             // Without the ancestor-diff location guard, the stale index entry for key_a can
             // consume key_a's mutation before the actual ancestor location.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_a, Some(colliding_digest(0xDD, 1)))
                 .write(key_b, Some(colliding_digest(0xDD, 0)))
                 .merkleize(&db)
@@ -7756,7 +8090,7 @@ pub(crate) mod tests {
             // Build the child while the parent is still pending, then rebuild
             // the same logical child after committing the parent.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_a, Some(colliding_digest(0xDD, 1)))
                 .write(key_b, Some(colliding_digest(0xDD, 0)))
                 .merkleize(&db)
@@ -7828,7 +8162,7 @@ pub(crate) mod tests {
             let key_b = colliding_digest(0x03, 0);
             let val_b = colliding_digest(0x03, 1);
             let batch_b = batch_a
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_b, Some(val_b))
                 .merkleize(&db)
                 .await
@@ -7855,9 +8189,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn sequential_commit_fixes_base_old_loc() {
-        // Build DB -> A -> B where both touch the same key K.
-        // Commit A, then apply B. Verify base_old_loc is adjusted.
+    fn sequential_commit_preserves_parent_location() {
         let runner = deterministic::Runner::default();
         runner.start(|context| async move {
             type TestDb = UnorderedFixedDb<
@@ -7870,7 +8202,7 @@ pub(crate) mod tests {
                 Sequential,
             >;
 
-            let config = fixed_db_config::<OneCap>("seq-commit-base-old-loc");
+            let config = fixed_db_config::<OneCap>("seq-commit-parent");
             let db = TestDb::init(context, config, None).await.unwrap();
 
             // Seed an initial key so we have an existing entry.
@@ -7892,7 +8224,7 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
 
-            // A's diff should have base_old_loc pointing to the seed's location.
+            // B must replace A's update whether or not A has been committed.
             let a_entry = lookup_sorted(batch_a.diff.as_slice(), &key).unwrap();
             let a_loc = a_entry.loc();
             assert!(a_loc.is_some());
@@ -7900,14 +8232,18 @@ pub(crate) mod tests {
             // Build batch B as child of A, also updating the same key.
             let val_b = colliding_digest(0x10, 3);
             let batch_b = batch_a
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key, Some(val_b))
                 .merkleize(&db)
                 .await
                 .unwrap();
 
-            // Commit A. The base_old_loc fixup is deferred to apply_batch,
-            // which reads A's diff by reference.
+            assert_eq!(
+                lookup_sorted(&batch_b.diff, &key).unwrap().parent_loc(),
+                a_loc
+            );
+
+            // Publish the parent on its own.
             let db = db.apply_batch(batch_a).await.unwrap();
             let db = db.commit().await.unwrap();
 
@@ -7969,7 +8305,7 @@ pub(crate) mod tests {
             let key_b = colliding_digest(0x22, 0);
             let val_b = colliding_digest(0x22, 1);
             let batch_b = batch_a
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_b, Some(val_b))
                 .merkleize(&db)
                 .await
@@ -7977,7 +8313,7 @@ pub(crate) mod tests {
             let key_c = colliding_digest(0x23, 0);
             let val_c = colliding_digest(0x23, 1);
             let batch_c = batch_a
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(key_c, Some(val_c))
                 .merkleize(&db)
                 .await
@@ -8037,7 +8373,7 @@ pub(crate) mod tests {
 
             // Parent: 1 key.
             let parent = grandparent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(colliding_digest(0x03, 0), Some(colliding_digest(0x03, 1)))
                 .merkleize(&db)
                 .await
@@ -8045,7 +8381,7 @@ pub(crate) mod tests {
 
             // Child: 1 key.
             let child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(colliding_digest(0x04, 0), Some(colliding_digest(0x04, 1)))
                 .merkleize(&db)
                 .await
@@ -8114,7 +8450,7 @@ pub(crate) mod tests {
             // Child (unapplied parent): re-create K0 and write a new colliding key K29.
             let k29 = colliding_digest(0xAA, 29);
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(k0, Some(colliding_digest(0xCC, 0)))
                 .write(k29, Some(colliding_digest(0xCC, 29)))
                 .merkleize(&db)
@@ -8185,7 +8521,7 @@ pub(crate) mod tests {
 
             // Child (unapplied parent): re-create k0 and write a new colliding key k29.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(k0, Some(colliding_digest(0xCC, 0)))
                 .write(k29, Some(colliding_digest(0xCC, 29)))
                 .merkleize(&db)
@@ -8257,7 +8593,7 @@ pub(crate) mod tests {
 
             // Child (unapplied parent): delete k0 again and update the colliding sibling k6.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(k0, None)
                 .write(k6, Some(colliding_digest(0xCC, 6)))
                 .merkleize(&db)
@@ -8327,7 +8663,7 @@ pub(crate) mod tests {
 
             // Child: re-create the parent-deleted key and create in buckets 1 and 0.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(colliding_digest(3, 31), Some(v(3)))
                 .write(colliding_digest(1, 20), Some(v(4)))
                 .write(colliding_digest(0, 0), Some(v(5)))
@@ -8419,7 +8755,7 @@ pub(crate) mod tests {
             // location into the classifier's read set), re-create the deleted key, and
             // create keys whose predecessor searches consult the candidate sets.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(colliding_digest(3, 10), Some(v(4)))
                 .write(colliding_digest(3, 31), Some(v(5)))
                 .write(colliding_digest(1, 20), Some(v(6)))
@@ -8506,7 +8842,7 @@ pub(crate) mod tests {
             // new smallest key so the wraparound predecessor search consults the
             // candidate set.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(colliding_digest(3, 7), Some(v(5)))
                 .write(colliding_digest(3, 31), Some(v(6)))
                 .write(colliding_digest(0, 0), Some(v(7)))
@@ -8584,7 +8920,7 @@ pub(crate) mod tests {
             // Child (unapplied parent): delete both again and create the colliding k29,
             // whose bucket scan reintroduces both stale committed locations.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(k0, None)
                 .write(k6, None)
                 .write(k29, Some(colliding_digest(0xCC, 29)))
@@ -8658,7 +8994,7 @@ pub(crate) mod tests {
             // Child: overwrite only existing keys. Its bucket scan encounters the deleted
             // key's stale committed op alongside keys created or rewritten by the parent.
             let pending_child = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(colliding_digest(0, 0), Some(v(5)))
                 .write(colliding_digest(1, 9), Some(v(6)))
                 .write(colliding_digest(3, 10), Some(v(7)))
@@ -8701,26 +9037,59 @@ pub(crate) mod tests {
         });
     }
 
-    /// Resolves pending reads against two ancestor diffs on `strategy` and checks the results.
-    ///
-    /// The nearest diff holding a key wins, a deletion resolves its key to `None` even when an
-    /// older diff holds a value, and a key absent from both diffs stays unresolved. Slots without
-    /// a pending read stay untouched, and `on_hit` sees the hits in pending order.
+    #[test]
+    fn read_diff_matches_binary_search() {
+        // Include short keys that collide under zero padding and a dense shared prefix.
+        let mut keys = vec![vec![], vec![0], vec![0, 0], vec![255], vec![255, 255]];
+        keys.extend((0..1024u32).map(|i| i.to_be_bytes().to_vec()));
+        keys.extend((0..4096u16).map(|i| (i << 4).to_be_bytes().to_vec()));
+        keys.sort_unstable();
+        keys.dedup();
+        let entries: DiffVec<_, mmr::Family> = keys
+            .into_iter()
+            .enumerate()
+            .map(|(i, key)| (key, active(i as u64)))
+            .collect();
+
+        // The first 1024 keys all have the same two leading bytes after padding.
+        assert!(ReadDiff::new(&entries[..1024], 1024).offsets.is_empty());
+
+        // Dense and sparse reads must find the same operation for every key.
+        for probes in [1, entries.len()] {
+            let diff = ReadDiff::new(&entries, probes);
+            assert_eq!(diff.offsets.is_empty(), probes == 1);
+            for (i, (key, _)) in entries.iter().enumerate() {
+                assert_eq!(diff.get(key).unwrap().loc(), Some(loc(i as u64)));
+            }
+
+            // Check misses inside populated buckets and at the end of the key space.
+            for key in [
+                vec![0, 0, 255],
+                vec![0, 1],
+                vec![254, 255],
+                vec![255, 255, 0],
+            ] {
+                assert!(diff.get(&key).is_none());
+            }
+        }
+    }
+
+    /// Compare each output slot and the ordered database misses across batch shapes.
     fn check_pending_resolution(strategy: &Explorer) {
-        let active = |value: u64| DiffEntry::<mmr::Family, u64>::Active {
-            value,
+        // The nearest update wins. Deleting a key shadows all older updates.
+        let active = |value: u64| DiffEntry::<mmr::Family>::Active {
             loc: Location::new(value),
-            base_old_loc: None,
+            parent_loc: Some(Location::new(value + 1)),
         };
-        let deleted = || DiffEntry::<mmr::Family, u64>::Deleted { base_old_loc: None };
-        let near = vec![(1u64, deleted()), (2, active(20)), (5, active(50))];
-        let far = vec![
-            (1u64, active(10)),
-            (2, active(200)),
-            (3, active(30)),
-            (8, deleted()),
+        let deleted = || DiffEntry::<mmr::Family>::Deleted { parent_loc: None };
+        let near = [([1], deleted()), ([2], active(20)), ([5], active(50))];
+        let far = [
+            ([1], active(10)),
+            ([2], active(200)),
+            ([3], active(30)),
+            ([8], deleted()),
         ];
-        let expected = |key: u64| match key {
+        let expected = |[key]: [u8; 1]| match key {
             1 | 8 => Some(None),
             2 => Some(Some(20)),
             3 => Some(Some(30)),
@@ -8728,51 +9097,64 @@ pub(crate) mod tests {
             _ => None,
         };
 
-        // Pending reads occupy the odd slots, so the even ones must come back untouched.
-        let keys = [9u64, 1, 2, 1, 4, 0, 8, 3, 9, 5, 6];
-        for len in [0, 1, 2, 3, 7, 11] {
-            let pending: Vec<PendingRead<'_, u64>> = keys[..len]
-                .iter()
-                .enumerate()
-                .map(|(i, key)| (2 * i + 1, key))
-                .collect();
-            let mut resolved = vec![false; 2 * len + 1];
-            let mut results = vec![Some(u64::MAX); 2 * len + 1];
-            let mut hits = Vec::new();
-            resolve_pending_from_diffs(
-                &pending,
-                &[&near, &far],
+        // Interleave local hits with repeated ancestor reads, deletions and misses.
+        let keys = [9u8, 1, 2, 1, 4, 0, 8, 3, 9, 5, 6, 2, 3].map(|k| [k]);
+        let local = |[key]: &[u8; 1]| match key {
+            0 => Some(Some(100)),
+            5 => Some(None),
+            _ => None,
+        };
+        for len in [0, 1, 2, 3, 7, keys.len()] {
+            let keys = &keys[..len];
+            let diffs = [ReadDiff::new(&near, len), ReadDiff::new(&far, len)];
+            let mut staged = vec![None; len];
+            let (values, pending) = resolve_reads(
+                keys,
+                local,
+                &diffs,
                 strategy,
-                &mut resolved,
-                &mut results,
-                |slot, entry| hits.push((slot, entry.value().copied())),
+                Some(&mut staged),
+                |loc, slot| {
+                    *slot.unwrap() = Some(*loc);
+                    *loc
+                },
             );
 
-            let mut expected_hits = Vec::new();
-            for (slot, key) in &pending {
-                let value = expected(**key);
-                assert_eq!(
-                    resolved[*slot],
-                    value.is_some(),
-                    "slot {slot} of {len} reads must resolve exactly when a diff holds its key"
-                );
-                assert_eq!(
-                    results[*slot],
-                    value.unwrap_or(Some(u64::MAX)),
-                    "slot {slot} of {len} reads must hold the nearest diff's value or be untouched"
-                );
-                if let Some(value) = value {
-                    expected_hits.push((*slot, value));
+            // Only ancestor updates record a location. Local hits and deletions skip the DB.
+            let mut misses = Vec::new();
+            for (slot, key) in keys.iter().enumerate() {
+                let from_diff = if local(key).is_none() {
+                    expected(*key)
+                } else {
+                    None
+                };
+                let resolved = local(key).or(from_diff);
+                if resolved.is_none() {
+                    misses.push((slot, *key));
                 }
+                assert_eq!(values[slot], resolved.flatten());
+                assert_eq!(staged[slot], from_diff.flatten());
             }
-            for slot in (0..=2 * len).step_by(2) {
-                assert!(!resolved[slot]);
-                assert_eq!(results[slot], Some(u64::MAX));
-            }
-            assert_eq!(
-                hits, expected_hits,
-                "on_hit must see every hit of {len} reads in pending order"
+
+            // A read without staging must return the same hits and ordered misses.
+            let (read, unstaged) = resolve_reads(
+                keys,
+                local,
+                &diffs,
+                strategy,
+                None::<&mut [()]>,
+                |loc, _| *loc,
             );
+            assert_eq!(read, values);
+            for unresolved in [pending, unstaged] {
+                assert_eq!(
+                    unresolved
+                        .iter()
+                        .map(|p| (p.slot, *p.key))
+                        .collect::<Vec<_>>(),
+                    misses
+                );
+            }
         }
     }
 
@@ -8837,9 +9219,7 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
 
-            let child = parent
-                .new_batch::<Sha256>()
-                .write(key_batch, Some(val_batch));
+            let child = parent.new_batch().write(key_batch, Some(val_batch));
             let results = child
                 .get_many(&[&key_batch, &key_parent, &key_db, &key_missing], &db)
                 .await
@@ -8940,7 +9320,7 @@ pub(crate) mod tests {
                         let start = || {
                             parent
                                 .as_ref()
-                                .map_or_else(|| db.new_batch(), |p| p.new_batch::<Sha256>())
+                                .map_or_else(|| db.new_batch(), |p| p.new_batch())
                         };
 
                         // Stage an update of a0, which collides with the evicted a1, and a delete
@@ -9122,8 +9502,7 @@ pub(crate) mod tests {
     /// it decides.
     async fn compact_matches_scripted_keep<D>(db: D)
     where
-        D: DbAny<Family = mmr::Family, Key = sha256::Digest, Value = sha256::Digest>
-            + crate::qmdb::any::test::Inspect<mmr::Family>,
+        D: crate::qmdb::any::test::Inspect<mmr::Family>,
         Operation<mmr::Family, <D as crate::qmdb::any::test::Inspect<mmr::Family>>::Update>:
             commonware_codec::Codec,
     {
@@ -9252,11 +9631,7 @@ pub(crate) mod tests {
                 from,
                 visited: Vec::new(),
             };
-            let (batch, _) = parent
-                .new_batch::<Sha256>()
-                .stage(&keys[..0], &db)
-                .await
-                .unwrap();
+            let (batch, _) = parent.new_batch().stage(&keys[..0], &db).await.unwrap();
             let staged = batch
                 .merkleize_with(Vec::new(), vec![(created, value)], &db, &mut policy)
                 .await
@@ -9266,7 +9641,7 @@ pub(crate) mod tests {
                 visited: Vec::new(),
             };
             let direct = parent
-                .new_batch::<Sha256>()
+                .new_batch()
                 .write(created, value)
                 .merkleize_with(&db, &mut twin)
                 .await
@@ -9419,10 +9794,8 @@ pub(crate) mod tests {
         });
     }
 
-    /// A staged read through a reachable, already applied grandparent records the grandparent's
-    /// diff entry rather than a database location, so the child supersedes the key's location at
-    /// the chain's recorded boundary. A bounded reinitialization returns the database to that
-    /// boundary, where the grandparent is unapplied again, and the child applies there.
+    /// Reopening at the seed restores an earlier tip. Applying the child
+    /// must replay the grandparent before replacing the grandparent's write.
     macro_rules! staged_read_through_reachable_applied_grandparent {
         ($name:ident, $db:ty) => {
             #[test]
@@ -9456,7 +9829,7 @@ pub(crate) mod tests {
                         .await
                         .unwrap();
                     let parent = grandparent
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(other, Some(v(12)))
                         .merkleize_with(&db, &mut Hold)
                         .await
@@ -9465,31 +9838,26 @@ pub(crate) mod tests {
                     let db = db.apply_batch(Arc::clone(&grandparent)).await.unwrap();
 
                     // Stage the key with the grandparent applied but still held, then merkleize.
-                    let (staged, values) = parent.new_batch::<Sha256>().stage(&[&key], &db).await.unwrap();
+                    let (staged, values) = parent.new_batch().stage(&[&key], &db).await.unwrap();
                     assert_eq!(values, vec![Some(v(11))]);
-                    let grandparent_loc = lookup_sorted(grandparent.diff.as_slice(), &key).unwrap().loc().unwrap();
-                    assert!(
-                        matches!(
-                            staged.resolutions[0],
-                            Some((StagedLoc::Ancestor { loc, .. }, _)) if loc == grandparent_loc
-                        ),
-                        "a read through a reachable applied ancestor must resolve from its diff: {:?}",
-                        staged.resolutions[0].as_ref().map(|(sloc, _)| *sloc)
-                    );
+                    let write = lookup_sorted(&grandparent.diff, &key).unwrap();
+                    let grandparent_loc = write.loc().unwrap();
+                    assert_eq!(staged.resolved_locs(), [Some(grandparent_loc)]);
                     let child = staged
                         .merkleize(vec![Slot::Put(v(21))], vec![], &db)
                         .await
                         .unwrap();
                     let entry = lookup_sorted(child.diff.as_slice(), &key).unwrap();
-                    let seeded = lookup_sorted(grandparent.diff.as_slice(), &key).unwrap().base_old_loc();
-                    assert!(seeded.is_some_and(|loc| loc < boundary));
-                    assert_eq!(entry.base_old_loc(), seeded, "the child must supersede the seeded location");
+                    assert!(write.parent_loc().is_some_and(|loc| loc < boundary));
+                    assert_eq!(entry.parent_loc(), Some(grandparent_loc));
 
                     // Return the database to the chain's recorded boundary and apply the child
                     // there. That applies the grandparent and the parent as well.
                     let db = db.commit().await.unwrap();
                     drop(db);
-                    let db = TestDb::init(context.child("reinit"), config, Some(boundary)).await.unwrap();
+                    let db = TestDb::init(context.child("reinit"), config, Some(boundary))
+                        .await
+                        .unwrap();
                     assert_eq!(db.bounds().end, boundary);
                     assert_eq!(child.get(&key, &db).await.unwrap(), Some(v(21)));
                     let db = db.apply_batch(child).await.unwrap();
@@ -9548,7 +9916,7 @@ pub(crate) mod tests {
                         .await
                         .unwrap();
                     let parent = grandparent
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(other, Some(v(12)))
                         .merkleize_with(&db, &mut Hold)
                         .await
@@ -9558,11 +9926,7 @@ pub(crate) mod tests {
 
                     // Stage the key through the held grandparent, then drop the grandparent and
                     // expand the same key from the unchanged database.
-                    let (staged, _) = parent
-                        .new_batch::<Sha256>()
-                        .stage(&[&key], &db)
-                        .await
-                        .unwrap();
+                    let (staged, _) = parent.new_batch().stage(&[&key], &db).await.unwrap();
                     let size = db.bounds().end;
                     let grandparent_loc = lookup_sorted(grandparent.diff.as_slice(), &key)
                         .and_then(DiffEntry::loc)
@@ -9571,18 +9935,7 @@ pub(crate) mod tests {
                     let (staged, _, values) = staged.expand(&[&key], &db).await.unwrap();
                     assert_eq!(values, vec![Some(v(11))]);
                     assert_eq!(db.bounds().end, size);
-                    assert!(
-                        matches!(
-                            staged.resolutions[0],
-                            Some((StagedLoc::Ancestor { loc, .. }, _)) if loc == grandparent_loc
-                        ),
-                        "the staged slot must resolve in the grandparent's diff"
-                    );
-                    assert_eq!(
-                        staged.resolutions[1].as_ref().map(|(sloc, _)| *sloc),
-                        Some(StagedLoc::Committed(grandparent_loc)),
-                        "the expanded slot must resolve at the grandparent's database location"
-                    );
+                    assert_eq!(staged.resolved_locs(), [Some(grandparent_loc); 2]);
                     assert_eq!(
                         staged.resolutions[0].as_ref().map(|(_, cached)| cached),
                         staged.resolutions[1].as_ref().map(|(_, cached)| cached),
@@ -9593,7 +9946,7 @@ pub(crate) mod tests {
                     // deletes it, and the later write wins. For the ordered kind the delete relinks
                     // the key's predecessor through the cached successor.
                     let expected = parent
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(key, Some(v(21)))
                         .write(key, None)
                         .merkleize_with(&db, &mut Hold)
@@ -9665,7 +10018,7 @@ pub(crate) mod tests {
                         .await
                         .unwrap();
                     let parent = grandparent
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(other, Some(v(12)))
                         .merkleize_with(&db, &mut Hold)
                         .await
@@ -9677,25 +10030,12 @@ pub(crate) mod tests {
 
                     // Drop the unapplied grandparent and stage the key through its retained diff.
                     drop(grandparent);
-                    let (staged, values) = parent
-                        .new_batch::<Sha256>()
-                        .stage(&[&key], &db)
-                        .await
-                        .unwrap();
+                    let (staged, values) = parent.new_batch().stage(&[&key], &db).await.unwrap();
                     assert_eq!(values, vec![Some(v(11))]);
+                    assert_eq!(staged.resolved_locs(), [Some(grandparent_loc)]);
                     assert!(
                         matches!(
-                            staged.resolutions[0],
-                            Some((StagedLoc::Ancestor { loc, .. }, _)) if loc == grandparent_loc
-                        ),
-                        "a read through a dropped unapplied ancestor must resolve from its diff"
-                    );
-                    assert!(
-                        matches!(
-                            parent
-                                .new_batch::<Sha256>()
-                                .merkleize_with(&db, &mut Hold)
-                                .await,
+                            parent.new_batch().merkleize_with(&db, &mut Hold).await,
                             Err(crate::qmdb::Error::StaleBatch)
                         ),
                         "a child must not merkleize while a dropped ancestor is unapplied"
@@ -9706,11 +10046,7 @@ pub(crate) mod tests {
                     let db = db.apply_batch(Arc::clone(&parent)).await.unwrap();
                     let (staged, _, values) = staged.expand(&[&key], &db).await.unwrap();
                     assert_eq!(values, vec![Some(v(11))]);
-                    assert_eq!(
-                        staged.resolutions[1].as_ref().map(|(sloc, _)| *sloc),
-                        Some(StagedLoc::Committed(grandparent_loc)),
-                        "the expanded slot must resolve at the grandparent's database location"
-                    );
+                    assert_eq!(staged.resolved_locs(), [Some(grandparent_loc); 2]);
                     assert_eq!(
                         staged.resolutions[0].as_ref().map(|(_, cached)| cached),
                         staged.resolutions[1].as_ref().map(|(_, cached)| cached),
@@ -9720,7 +10056,7 @@ pub(crate) mod tests {
                     // Writing the key through both slots matches a plain batch that writes it
                     // twice, and the later write wins.
                     let expected = parent
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(key, Some(v(21)))
                         .write(key, Some(v(22)))
                         .merkleize_with(&db, &mut Hold)
@@ -9824,7 +10160,7 @@ pub(crate) mod tests {
                         ];
                         if depth == 2 {
                             let parent = ancestors[0]
-                                .new_batch::<Sha256>()
+                                .new_batch()
                                 .write(c0, Some(v(200)))
                                 .write(c5, Some(v(201)))
                                 .write(d0, None)
@@ -9857,7 +10193,7 @@ pub(crate) mod tests {
 
                         // The explicit path reads the keys, writes the slots in order, and applies
                         // the unstaged writes last.
-                        let mut explicit = tip.new_batch::<Sha256>();
+                        let mut explicit = tip.new_batch();
                         let explicit_values = explicit.get_many(&keys, &db).await.unwrap();
                         for (key, slot) in read_keys.iter().zip(&slots) {
                             if let Some(value) = slot.into_mutation() {
@@ -9873,13 +10209,13 @@ pub(crate) mod tests {
                         // ancestor's diff, a key only the database holds resolves there, and a
                         // deleted or missing key stays unresolved.
                         let (staged, staged_values) =
-                            tip.new_batch::<Sha256>().stage(&keys, &db).await.unwrap();
+                            tip.new_batch().stage(&keys, &db).await.unwrap();
                         let kinds: Vec<_> = staged
                             .resolutions
                             .iter()
                             .map(|resolution| match resolution {
-                                Some((StagedLoc::Ancestor { .. }, _)) => "ancestor",
-                                Some((StagedLoc::Committed(_), _)) => "committed",
+                                Some((loc, _)) if *loc >= db.bounds().end => "ancestor",
+                                Some(_) => "committed",
                                 None => "unresolved",
                             })
                             .collect();
@@ -9916,11 +10252,7 @@ pub(crate) mod tests {
                         swapped_keys.swap(0, 1);
                         let mut swapped_slots = slots.clone();
                         swapped_slots.swap(0, 1);
-                        let (swapped, _) = tip
-                            .new_batch::<Sha256>()
-                            .stage(&swapped_keys, &db)
-                            .await
-                            .unwrap();
+                        let (swapped, _) = tip.new_batch().stage(&swapped_keys, &db).await.unwrap();
                         let swapped = swapped
                             .merkleize(swapped_slots, unstaged.clone(), &db)
                             .await
@@ -9928,11 +10260,8 @@ pub(crate) mod tests {
 
                         // Staging a prefix and expanding with the rest must agree.
                         let split = 4;
-                        let (expanded, mut expanded_values) = tip
-                            .new_batch::<Sha256>()
-                            .stage(&keys[..split], &db)
-                            .await
-                            .unwrap();
+                        let (expanded, mut expanded_values) =
+                            tip.new_batch().stage(&keys[..split], &db).await.unwrap();
                         let (expanded, _, suffix_values) =
                             expanded.expand(&keys[split..], &db).await.unwrap();
                         expanded_values.extend(suffix_values);
@@ -9993,19 +10322,23 @@ pub(crate) mod tests {
         "ancestor"
     );
 
-    /// Apply consumes the dropped-prefix fixups in key order with a cursor that skips fixup keys
-    /// absent from the apply merge. `blocker` is written only by the dropped ancestor and by an
-    /// applied reachable ancestor, so it precedes the merge's keys in the fixup list without
-    /// appearing in the merge, and the later keys `created` (created by the dropped ancestor) and
-    /// `updated` (seeded, then updated by it) must still take their fixups.
-    macro_rules! apply_skips_fixups_for_keys_outside_the_merge {
+    /// Each key must replace the location left by its last writer, even
+    /// when that writer was applied and dropped before the tip was built.
+    ///
+    /// ```text
+    /// X (dropped) -> Y (applied) -> Z (pending) -> C (applied with Z)
+    /// blocker        blocker
+    /// created                       created
+    /// updated                       updated        own
+    /// ```
+    macro_rules! apply_after_dropped_prefix {
         ($name:ident, $db:ty) => {
             #[test]
             fn $name() {
                 let runner = deterministic::Runner::default();
                 runner.start(|context| async move {
                     type TestDb = $db;
-                    let config = fixed_db_config::<OneCap>("fixups-outside-merge");
+                    let config = fixed_db_config::<OneCap>("dropped-prefix");
                     let db = TestDb::init(context.child("db"), config.clone(), None)
                         .await
                         .unwrap();
@@ -10023,10 +10356,7 @@ pub(crate) mod tests {
                         .unwrap();
                     let db = db.apply_batch(seed).await.unwrap().commit().await.unwrap();
 
-                    // X (to be dropped) writes all three keys. Y rewrites only the blocker. Z
-                    // rewrites the other two. C, merkleized after X is applied and dropped, writes
-                    // a key of its own. Y, Z, and C hold the floor so no walk copies the blocker
-                    // into a diff that the apply merges.
+                    // Hold the floor to keep untouched keys out of later diffs.
                     let x = db
                         .new_batch()
                         .write(blocker, Some(v(10)))
@@ -10036,43 +10366,40 @@ pub(crate) mod tests {
                         .await
                         .unwrap();
                     let y = x
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(blocker, Some(v(20)))
                         .merkleize_with(&db, &mut Hold)
                         .await
                         .unwrap();
                     let z = y
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(created, Some(v(31)))
                         .write(updated, Some(v(32)))
                         .merkleize_with(&db, &mut Hold)
                         .await
                         .unwrap();
+
+                    // Z replaces X's writes even though Y sits between them.
+                    let x_created = lookup_sorted(&x.diff, &created).unwrap().loc().unwrap();
+                    let x_updated = lookup_sorted(&x.diff, &updated).unwrap().loc().unwrap();
+                    for (key, loc) in [(created, x_created), (updated, x_updated)] {
+                        assert_eq!(
+                            lookup_sorted(&z.diff, &key).unwrap().parent_loc(),
+                            Some(loc)
+                        );
+                    }
+
+                    // Publish the prefix and drop X before building C.
                     let db = db.apply_batch(x).await.unwrap();
                     let db = db.apply_batch(Arc::clone(&y)).await.unwrap();
                     let c = z
-                        .new_batch::<Sha256>()
+                        .new_batch()
                         .write(own, Some(v(40)))
                         .merkleize_with(&db, &mut Hold)
                         .await
                         .unwrap();
-                    let fixups: Vec<_> = c.ancestor_base_locs.iter().map(|(k, _)| *k).collect();
-                    assert_eq!(
-                        fixups,
-                        vec![blocker, created, updated],
-                        "fixup keys in key order"
-                    );
-                    assert!(
-                        lookup_sorted(z.diff.as_slice(), &blocker).is_none()
-                            && lookup_sorted(c.diff.as_slice(), &blocker).is_none(),
-                        "the blocker must be absent from the apply merge"
-                    );
-
-                    // Applying C at Y's tip merges C with Z. Every key must end at exactly one
-                    // index location, the location of its final write, with the superseded
-                    // locations of the dropped ancestor cleared from the activity bitmap.
-                    let x_created = c.ancestor_base_locs[1].1.unwrap();
-                    let x_updated = c.ancestor_base_locs[2].1.unwrap();
+                    assert!(lookup_sorted(&z.diff, &blocker).is_none());
+                    assert!(lookup_sorted(&c.diff, &blocker).is_none());
 
                     // The final location of a key is C's own entry when its floor walk or a
                     // link rewrite moved the key, else Z's write.
@@ -10120,12 +10447,6 @@ pub(crate) mod tests {
         };
     }
 
-    apply_skips_fixups_for_keys_outside_the_merge!(
-        apply_skips_fixups_for_keys_outside_the_merge_unordered,
-        AnyUnordered
-    );
-    apply_skips_fixups_for_keys_outside_the_merge!(
-        apply_skips_fixups_for_keys_outside_the_merge_ordered,
-        AnyOrdered
-    );
+    apply_after_dropped_prefix!(apply_after_dropped_prefix_unordered, AnyUnordered);
+    apply_after_dropped_prefix!(apply_after_dropped_prefix_ordered, AnyOrdered);
 }

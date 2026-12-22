@@ -28,12 +28,16 @@ pub mod storage;
 #[cfg(feature = "std")]
 pub mod verification;
 
+#[cfg(feature = "std")]
+use crate::Error as StorageError;
 use bytes::BufMut;
 use commonware_codec::{Buf, EncodeSize, Read, Write};
 use commonware_cryptography::Digest;
 use core::fmt::Debug;
 pub use location::{Location, LocationRangeExt};
 pub use position::Position;
+#[cfg(feature = "std")]
+pub(crate) use proof::WriteLeaf;
 pub use proof::{
     ElementPlan, MAX_PROOF_DIGESTS_PER_ELEMENT, Proof, RangePlan, multi_proof_positions,
 };
@@ -390,9 +394,9 @@ pub enum Error<F: Family> {
         actual: Position<F>,
     },
 
-    /// An unapplied ancestor batch was dropped before this batch was merkleized, so this batch
-    /// lacks that ancestor's changes. Keep an ancestor alive until it is applied or until the
-    /// descendants that will be applied have been merkleized.
+    /// An ancestor batch was dropped before this batch was merkleized, so this batch lacks that
+    /// ancestor's changes, and the structure has not applied them. Keep an ancestor alive until
+    /// the descendants that may be applied to a structure without it have been merkleized.
     #[error("ancestor dropped: expected size {expected}, actual size {actual}")]
     AncestorDropped {
         /// The size the structure would have after applying the batch and its ancestors.
@@ -439,4 +443,15 @@ pub enum Error<F: Family> {
     /// Bit offset is out of bounds.
     #[error("bit offset {0} out of bounds (size: {1})")]
     BitOutOfBounds(u64, u64),
+}
+
+#[cfg(feature = "std")]
+impl<F: Family> StorageError for Error<F> {
+    fn is_closed_or_aborted(&self) -> bool {
+        match self {
+            Self::Journal(err) => err.is_closed_or_aborted(),
+            Self::Metadata(err) => err.is_closed_or_aborted(),
+            _ => false,
+        }
+    }
 }

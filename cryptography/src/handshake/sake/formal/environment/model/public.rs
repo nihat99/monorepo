@@ -8,14 +8,11 @@
 //! about runs, over the terms of [`super::symbolic`].
 
 use super::super::{
-    super::super::{
-        exchange::{EphemeralPublicKey, SecretKey},
-        protocol,
-    },
+    super::super::{EphemeralPublicKey, SecretKey, X25519},
     rules,
 };
 use crate::{
-    PublicKey, Signature, Signer, Verifier,
+    Kem as _, PublicKey, Signature, Signer, Verifier,
     transcript::{Summary, Transcript},
 };
 use commonware_codec::{Buf, Encode, FixedSize, Read, ReadExt, Write};
@@ -45,6 +42,10 @@ pub(crate) struct Participant(pub(crate) u8);
 impl Signer for Participant {
     type Signature = Sig;
     type PublicKey = Key;
+
+    fn from_seed(seed: u64) -> Self {
+        Self(seed as u8)
+    }
 
     fn public_key(&self) -> Key {
         Key([self.0])
@@ -186,7 +187,7 @@ impl rules::Terms for Scheme {
     type Ephemeral = EphemeralPublicKey;
 
     fn time(&self, transcript: &mut Transcript, time_ms: u64) {
-        transcript.commit(time_ms.encode());
+        transcript.commit(time_ms.to_be_bytes().as_slice());
     }
 
     fn ephemeral(&self, transcript: &mut Transcript, key: &EphemeralPublicKey) {
@@ -207,7 +208,11 @@ impl rules::Exchange<Transcript, EphemeralPublicKey> for Scheme {
         secret: SecretKey,
         peer: &EphemeralPublicKey,
     ) -> bool {
-        protocol::commit_exchange(transcript, secret, peer)
+        let Some(shared) = X25519::decapsulate(secret, peer) else {
+            return false;
+        };
+        super::super::super::super::protocol::commit_shared(transcript, shared);
+        true
     }
 }
 
@@ -249,6 +254,6 @@ impl<P: PublicKey> rules::Peer<Transcript> for P {
 
 impl<R: CryptoRng> rules::Fresh<SecretKey> for R {
     fn draw(self) -> SecretKey {
-        SecretKey::new(self)
+        X25519::generate(self).0
     }
 }

@@ -1,7 +1,6 @@
 //! Buffers for reading and writing to [crate::Blob]s.
 
-use crate::WriteOptions;
-use futures::future::{BoxFuture, FutureExt as _, Shared};
+use crate::{SyncCompletion, WriteOptions};
 
 pub mod paged;
 mod read;
@@ -9,33 +8,7 @@ mod tip;
 mod write;
 
 pub use read::Read;
-pub use write::Write;
-
-/// A shared sync result.
-///
-/// Handles returned by [Completion::handle] are detached observers of the same shared result:
-/// dropping one neither cancels the underlying sync nor consumes its result, and every
-/// observer sees the same outcome.
-#[derive(Clone)]
-struct Completion(Shared<BoxFuture<'static, Result<(), crate::Error>>>);
-
-impl Completion {
-    /// Return a handle for the sync result.
-    fn handle(&self) -> crate::Handle<()> {
-        crate::Handle::from_future(self.0.clone())
-    }
-
-    /// Wait for the sync result.
-    async fn wait(&self) -> Result<(), crate::Error> {
-        self.0.clone().await
-    }
-}
-
-impl From<crate::Handle<()>> for Completion {
-    fn from(handle: crate::Handle<()>) -> Self {
-        Self(handle.boxed().shared())
-    }
-}
+pub use write::{Snapshot, Write};
 
 /// Tracks whether blob mutations still need a sync.
 ///
@@ -56,7 +29,7 @@ enum SyncState {
     // Unsynced mutations need a sync.
     Dirty,
     // A started sync is in flight or awaits observation.
-    Pending(Completion),
+    Pending(SyncCompletion),
 }
 
 impl SyncState {
@@ -70,7 +43,7 @@ impl SyncState {
         let Self::Pending(pending) = self else {
             return Ok(());
         };
-        pending.wait().await?;
+        pending.await?;
         *self = Self::Clean;
         Ok(())
     }
@@ -130,7 +103,7 @@ impl SyncState {
             Self::Clean => crate::Handle::ready(Ok(())),
             Self::Dirty => {
                 // Store a shared completion so repeated calls observe the same sync.
-                let pending = Completion::from(blob.start_sync().await);
+                let pending = blob.start_sync().await.share_sync();
                 let handle = pending.handle();
                 *self = Self::Pending(pending);
                 handle
@@ -221,6 +194,7 @@ mod tests {
         fn write(data: &mut Vec<u8>, offset: u64, buf: &[u8]) -> Result<(), Error> {
             let start = usize::try_from(offset).map_err(|_| Error::OffsetOverflow)?;
             let end = start.checked_add(buf.len()).ok_or(Error::OffsetOverflow)?;
+            std::alloc::Layout::array::<u8>(end).map_err(|_| Error::OffsetOverflow)?;
             if end > data.len() {
                 data.resize(end, 0);
             }
@@ -236,6 +210,7 @@ mod tests {
             len: usize,
             options: ReadOptions,
         ) -> Result<IoBufsMut, Error> {
+            crate::storage::read_offset(0, offset, len).ok_or(Error::OffsetOverflow)?;
             self.read_at_buf(offset, len, IoBufMut::with_capacity(len), options)
                 .await
         }
@@ -247,17 +222,22 @@ mod tests {
             buf: impl Into<IoBufsMut> + Send,
             _options: ReadOptions,
         ) -> Result<IoBufsMut, Error> {
-            let start = usize::try_from(offset).map_err(|_| Error::OffsetOverflow)?;
-            let end = start.checked_add(len).ok_or(Error::OffsetOverflow)?;
+            let mut out = buf.into();
+            assert!(out.capacity() >= len);
+            let start = crate::storage::read_offset(0, offset, len).ok_or(Error::OffsetOverflow)?;
+            // SAFETY: `len` bytes are filled by copy_from_slice below (zero bytes when empty).
+            unsafe { out.set_len(len) };
+            if len == 0 {
+                return Ok(out);
+            }
+            let start = usize::try_from(start).map_err(|_| Error::BlobInsufficientLength)?;
+            let end = start
+                .checked_add(len)
+                .ok_or(Error::BlobInsufficientLength)?;
             let state = self.state.lock();
             if end > state.data.len() {
                 return Err(Error::BlobInsufficientLength);
             }
-
-            let mut out = buf.into();
-            assert!(out.capacity() >= len);
-            // SAFETY: `len` bytes are filled by copy_from_slice below.
-            unsafe { out.set_len(len) };
             out.copy_from_slice(&state.data[start..end]);
             Ok(out)
         }
@@ -268,7 +248,20 @@ mod tests {
             buf: impl Into<IoBufs> + Send,
             options: WriteOptions,
         ) -> Result<(), Error> {
-            let buf = buf.into().coalesce();
+            let buf = buf.into();
+            if offset > i64::MAX as u64 {
+                return Err(Error::OffsetOverflow);
+            }
+            if buf.is_empty() {
+                return Ok(());
+            }
+            let end = offset
+                .checked_add(buf.len() as u64)
+                .filter(|end| *end <= i64::MAX as u64)
+                .ok_or(Error::OffsetOverflow)?;
+            let end = usize::try_from(end).map_err(|_| Error::OffsetOverflow)?;
+            std::alloc::Layout::array::<u8>(end).map_err(|_| Error::OffsetOverflow)?;
+            let buf = buf.coalesce();
             let mut state = self.state.lock();
             Self::write(&mut state.data, offset, buf.as_ref())?;
             state.writes += 1;
@@ -289,7 +282,11 @@ mod tests {
         }
 
         async fn resize(&self, len: u64) -> Result<(), Error> {
+            if len > i64::MAX as u64 {
+                return Err(Error::OffsetOverflow);
+            }
             let len = usize::try_from(len).map_err(|_| Error::OffsetOverflow)?;
+            std::alloc::Layout::array::<u8>(len).map_err(|_| Error::OffsetOverflow)?;
             self.state.lock().data.resize(len, 0);
             Ok(())
         }
@@ -944,6 +941,44 @@ mod tests {
     }
 
     #[test_traced]
+    fn test_write_snapshot_waits_for_flush_and_stays_bounded() {
+        let executor = deterministic::Runner::default();
+        executor.start(|context| async move {
+            let (blob, size) = context.open("partition", b"write_snapshot").await.unwrap();
+            let mut writer = Write::new(std::sync::Arc::new(blob), size, NZUsize!(8));
+            writer = writer.write_at(0, b"hello").await.unwrap();
+            assert!(
+                writer.try_snapshot().is_none(),
+                "buffered bytes block a snapshot"
+            );
+            writer = writer.sync().await.unwrap();
+            let snapshot = writer
+                .try_snapshot()
+                .expect("flushed bytes allow a snapshot");
+            assert_eq!(snapshot.size(), 5);
+
+            writer = writer.write_at(5, b"xy").await.unwrap();
+            assert!(writer.try_snapshot().is_none());
+            writer = writer.sync().await.unwrap();
+            let read = snapshot
+                .read_at(0, 5, ReadOptions::default())
+                .await
+                .unwrap()
+                .coalesce();
+            assert_eq!(read.as_ref(), b"hello");
+            assert!(matches!(
+                snapshot.read_at(4, 2, ReadOptions::default()).await,
+                Err(Error::BlobInsufficientLength)
+            ));
+            assert!(matches!(
+                snapshot.read_at(u64::MAX, 1, ReadOptions::default()).await,
+                Err(Error::OffsetOverflow)
+            ));
+            assert_eq!(writer.try_snapshot().unwrap().size(), 7);
+        });
+    }
+
+    #[test_traced]
     fn test_write_multiple_flushes() {
         let executor = deterministic::Runner::default();
         executor.start(|context| async move {
@@ -1279,17 +1314,42 @@ mod tests {
     }
 
     #[test_traced]
-    fn test_write_zero_length_read_past_eof_errors() {
+    fn test_write_zero_length_read_past_eof_succeeds() {
         let executor = deterministic::Runner::default();
         executor.start(|context| async move {
             let (blob, size) = context.open("partition", b"zero_len_probe").await.unwrap();
-            let mut writer = Write::new(blob, size, NZUsize!(8));
+            let mut writer = Write::new(Arc::new(blob), size, NZUsize!(8));
             writer = writer.write_at(0, b"abc").await.unwrap();
 
-            let empty = writer.read_at(3, 0).await.unwrap();
-            assert!(empty.is_empty());
+            // A zero-length read succeeds at every offset, including past the end.
+            for offset in [0, 3, 4, i64::MAX as u64 + 1, u64::MAX] {
+                let empty = writer.read_at(offset, 0).await.unwrap();
+                assert!(empty.is_empty(), "offset={offset}");
+            }
 
-            let err = writer.read_at(4, 0).await.unwrap_err();
+            // A nonempty read past the end still fails.
+            let err = writer.read_at(3, 1).await.unwrap_err();
+            assert!(matches!(err, Error::BlobInsufficientLength));
+
+            // A snapshot over the synced prefix follows the same rule.
+            writer = writer.sync().await.unwrap();
+            let snapshot = writer.try_snapshot().unwrap();
+            for offset in [0, 3, 4, i64::MAX as u64 + 1] {
+                let empty = snapshot
+                    .read_at(offset, 0, ReadOptions::default())
+                    .await
+                    .unwrap();
+                assert!(empty.is_empty(), "snapshot offset={offset}");
+            }
+            let err = snapshot
+                .read_at(u64::MAX, 0, ReadOptions::default())
+                .await
+                .unwrap_err();
+            assert!(matches!(err, Error::OffsetOverflow));
+            let err = snapshot
+                .read_at(3, 1, ReadOptions::default())
+                .await
+                .unwrap_err();
             assert!(matches!(err, Error::BlobInsufficientLength));
         });
     }

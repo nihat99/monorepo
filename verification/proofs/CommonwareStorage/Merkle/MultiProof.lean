@@ -24,7 +24,7 @@ open commonware_storage.merkle.proof
 local notation "NI" => merkle.proof.FamilyNodes.Insts.Commonware_storageMerkleProofElementNodes
 
 set_option allowUnsafeReducibility true in
-attribute [local reducible] merkle.location.Location merkle.position.Position
+attribute [local reducible] merkle.location.Location merkle.position.Position alloc.vec.into_iter.IntoIter
 
 variable {F H D E PT NT PHT : Type _}
 variable {FI : merkle.Family F PT NT PHT} {HI : merkle.hasher.Hasher H F D PT NT PHT}
@@ -153,16 +153,17 @@ theorem multi_inputs.some {DI : commonware_cryptography.Digest D}
     (hps : merkle.proof.multi_proof_positions FI proof.leaves S = ok (.Ok ps))
     (hlen : ps.length = proof.digests.length) :
     merkle.proof.Proof.multi_inputs FI DI AE proof els ⦃ o => ∃ L X Q, o = some (L, X, Q) ∧
-      L.val = els.val.map (fun x => x.1.1) ∧ X.val = els.val.map (fun x => elemF ae x.2) ∧
+      L.val = els.val.map (fun x => x.1.1) ∧
+      X.val = els.val.map (fun x => elemF (leafBytes_blanket ae) x.2) ∧
       Q.val = ps.val.map (fun x => x.1) ⦄ := by
-  unfold merkle.proof.Proof.multi_inputs
+  unfold merkle.proof.Proof.multi_inputs merkle.proof.Proof.multi_positions
   step as ⟨i, hi, hi0⟩
   step as ⟨m, hm⟩
   step as ⟨locations, hlen', hlocs⟩
   have hlv : locations.val = els.val.map Prod.fst := by
     rw [hlocs Prod.fst (by
       intro ⟨a, e⟩ _
-      simp [merkle.proof.Proof.multi_inputs.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationELocation.call_mut]),
+      simp [merkle.proof.Proof.multi_positions.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationELocation.call_mut]),
       hm, hi, hi0, List.drop_zero]
   have hd : alloc.vec.Vec.deref locations = S := Slice.ext _ _ (by rw [deref_val, hlv, hS])
   simp only [hd, hps, Std.bind_ok]
@@ -172,43 +173,40 @@ theorem multi_inputs.some {DI : commonware_cryptography.Digest D}
     simp only [alloc.vec.Vec.len_val]
     exact hlen
   simp only [hne, Bool.false_eq_true, ite_false]
-  step as ⟨i3, h3, h30⟩
-  step as ⟨m1, hm1⟩
-  step as ⟨loc1, hl1, hloc1⟩
-  any_goals (intro ⟨a, u⟩ _; exact ⟨a, by
-    simp [merkle.proof.Proof.multi_inputs.closure_1.Insts.CoreOpsFunctionFnMutTupleShared0LocationU64.call_mut,
-      merkle.location.Location.Insts.CoreOpsDerefDerefU64.deref]⟩)
+  obtain ⟨loc1, hloc1_eq, hloc1⟩ := spec_exists (((core.iter.traits.iterator.Iterator.Yields.vecIntoIter locations).map
+    (fInst := P.Insts.CoreOpsFunctionFnMutTupleLocationU64 FI)
+    (merkle.location.Location.as_u64 FI) (fun x => x.1) (by
+      intro ⟨a, u⟩ _
+      simp [P.Insts.CoreOpsFunctionFnMutTupleLocationU64.call_mut,
+        merkle.location.Location.as_u64])).collect (by
+    rw [List.length_map]; exact locations.property))
   have hlv1 : loc1.val = els.val.map (fun x => x.1.1) := by
-    rw [hloc1 (fun x => x.1) (by
-      intro ⟨a, u⟩ _
-      simp [merkle.proof.Proof.multi_inputs.closure_1.Insts.CoreOpsFunctionFnMutTupleShared0LocationU64.call_mut,
-        merkle.location.Location.Insts.CoreOpsDerefDerefU64.deref]),
-      hm1, h3, h30, List.drop_zero, hS, List.map_map]
-    rfl
-  step as ⟨i4, h4, h40⟩
-  step as ⟨m2, hm2⟩
-  step as ⟨pos1, hp1, hpos1⟩
-  any_goals (intro ⟨a, u⟩ _; exact ⟨a, by
-    simp [merkle.proof.Proof.multi_inputs.closure_2.Insts.CoreOpsFunctionFnMutTupleShared0PositionU64.call_mut,
-      merkle.position.Position.Insts.CoreOpsDerefDerefU64.deref]⟩)
-  have hq : pos1.val = ps.val.map (fun x => x.1) := by
-    rw [hpos1 (fun x => x.1) (by
-      intro ⟨a, u⟩ _
-      simp [merkle.proof.Proof.multi_inputs.closure_2.Insts.CoreOpsFunctionFnMutTupleShared0PositionU64.call_mut,
-        merkle.position.Position.Insts.CoreOpsDerefDerefU64.deref]),
-      hm2, h4, h40, List.drop_zero, deref_val]
-  step as ⟨m3, hm3⟩
-  step as ⟨sel, hs1, hsel⟩
-  any_goals (intro ⟨a, e⟩ _; obtain ⟨s, hs⟩ := ae e; exact ⟨s, by
-    simp [merkle.proof.Proof.multi_inputs.closure_3.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8.call_mut,
-      hs]⟩)
-  have hsv : sel.val = els.val.map (fun x => elemF ae x.2) := by
-    rw [hsel (fun x => elemF ae x.2) (by
+    rw [hloc1, hlv, List.map_map]; rfl
+  obtain ⟨pos1, hpos1_eq, hpos1⟩ := spec_exists (((core.iter.traits.iterator.Iterator.Yields.vecIntoIter ps).map
+    (fInst := P.Insts.CoreOpsFunctionFnMutTuplePositionU64 FI)
+    (merkle.position.Position.as_u64 FI) (fun x => x.1) (by
+      intro ⟨b, u⟩ _
+      simp [P.Insts.CoreOpsFunctionFnMutTuplePositionU64.call_mut,
+        merkle.position.Position.as_u64])).collect (by
+    rw [List.length_map]; exact ps.property))
+  have hq : pos1.val = ps.val.map (fun x => x.1) := hpos1
+  simp only [alloc.vec.IntoIteratorVec.into_iter,
+    core.iter.traits.iterator.Iterator.map.default]
+  dsimp only [alloc.vec.into_iter.IntoIter]
+  simp only [Std.bind_ok, hloc1_eq, hpos1_eq, core.option.Option.Insts.CoreOpsTry_traitTry.branch_some]
+  step as ⟨i5, hi5, hi50⟩
+  obtain ⟨sel, hsel_eq, hsel⟩ := spec_exists (((core.iter.traits.iterator.Iterator.Yields.sliceIter i5).map
+    (fInst := merkle.proof.Proof.multi_inputs.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8 FI DI AE)
+    () (fun x => elemF (leafBytes_blanket ae) x.2) (by
       intro ⟨a, e⟩ _
-      have he : AE.as_ref e = ok (elemF ae e) := Classical.choose_spec (ae e)
-      simp [merkle.proof.Proof.multi_inputs.closure_3.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8.call_mut,
-        he]),
-      hm3, hi, hi0, List.drop_zero]
+      have he : AE.as_ref e = ok (elemF (leafBytes_blanket ae) e) := by
+        rw [elemF_blanket]; exact Classical.choose_spec (ae e)
+      simp [merkle.proof.Proof.multi_inputs.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairLocationEShared1SliceU8.call_mut,
+        he])).collect (by
+    rw [List.length_map, hi5, hi50, List.drop_zero]; exact els.property))
+  have hsv : sel.val = els.val.map (fun x => elemF (leafBytes_blanket ae) x.2) := by
+    rw [hsel, hi5, hi50, List.drop_zero]
+  simp only [hsel_eq, Std.bind_ok, Std.WP.spec_ok]
   exact ⟨_, _, _, rfl, hlv1, hsv, hq⟩
 
 /-- On nonempty elements, `verify_multi_inclusion` accepts when `Proof::multi_inputs` returns
@@ -222,7 +220,8 @@ theorem verify_multi_inclusion.accepts (ret : Returns FI HI)
     (hmi : merkle.proof.Proof.multi_inputs FI HI.commonware_cryptographyDigestInst AE proof els =
       ok (some (L, X, Q)))
     (hmr : merkle.proof.multi.multi_root (NI FI HI)
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8))
+      (merkle.proof.LeafBytes.Blanket
+        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice Std.U8)))
       HI.commonware_cryptographyDigestInst.commonware_utilssequenceArrayInst.coreconvertAsRefSelfSliceU8Inst
       { hasher, family := () } proof.leaves.1 proof.inactive_peaks
       { locations := L.deref, elements := X.deref, positions := Q.deref,

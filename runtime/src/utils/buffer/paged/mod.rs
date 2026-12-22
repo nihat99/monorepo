@@ -48,11 +48,11 @@
 //! is called _partial_. All pages in a blob are full except for the very last page, which can be
 //! full or partial. A partial page's durable prefix remains recoverable while it is rewritten.
 
-use crate::{Blob, BufMut, Error, IoBuf, IoBufMut, ReadOptions};
+use crate::{Blob, BufMut, Error, IoBuf, ReadOptions};
 #[cfg(any(test, feature = "test-utils"))]
 use crate::{Storage, WriteOptions};
 use commonware_codec::{Buf, Copying, EncodeFixed, FixedSize, Read as CodecRead, ReadExt, Write};
-use commonware_cryptography::{Crc32, crc32};
+use commonware_cryptography_crc::{self as crc32, Crc32};
 use std::num::NonZeroU16;
 
 mod cache;
@@ -65,6 +65,17 @@ mod writer;
 pub use cache::CacheRef;
 pub use read::Replay;
 pub use sealed::Sealed;
+
+/// A failed [Sealed::warm] and the progress it made before returning.
+#[derive(Debug, thiserror::Error)]
+#[error("page cache warm failed after reading {pages_read} pages")]
+pub struct WarmError {
+    /// Valid pages read by this warm's own batch, excluding joined reads.
+    pub pages_read: usize,
+    /// The error reported by the warm.
+    pub source: Error,
+}
+
 use tracing::{debug, error};
 pub use writer::{Append, Recovering, Recovery, Writer};
 
@@ -187,7 +198,8 @@ pub async fn corrupt_page(
     blob.sync().await.unwrap();
 }
 
-/// Ensure every requested range lies within the blob's size.
+/// Ensure every requested range lies within the blob's size. An empty range lies within it at
+/// every offset.
 ///
 /// # Panics
 ///
@@ -213,7 +225,7 @@ fn validate_read_ranges(
                 "ranges must be sorted and non-overlapping"
             );
         }
-        if end > size {
+        if len != 0 && end > size {
             return Err(Error::BlobInsufficientLength);
         }
         previous_end = Some(end);
@@ -239,11 +251,11 @@ fn physical_page(page_num: u64, page_size: u64) -> Result<(u64, usize), Error> {
 }
 
 /// Validate a physical page read from a blob and return its logical bytes and validated checksum.
-fn validate_physical_page(page: IoBufMut) -> Result<(IoBuf, ActiveChecksum), Error> {
+fn validate_physical_page(page: IoBuf) -> Result<(IoBuf, ActiveChecksum), Error> {
     let Some(checksum) = Checksum::validate_page(page.as_ref()) else {
         return Err(Error::InvalidChecksum);
     };
-    Ok((page.freeze().slice(..usize::from(checksum.len)), checksum))
+    Ok((page.slice(..usize::from(checksum.len)), checksum))
 }
 
 /// Read the designated page and return both its logical bytes and validated checksum.
@@ -255,7 +267,7 @@ async fn get_page_with_checksum_from_blob(
 ) -> Result<(IoBuf, ActiveChecksum), Error> {
     let (start, len) = physical_page(page_num, page_size)?;
     let page = blob.read_at(start, len, read_options).await?.coalesce();
-    validate_physical_page(page)
+    validate_physical_page(page.freeze())
 }
 
 /// One of a page footer's two CRC slots, laid out back to back after the page data.
@@ -423,7 +435,7 @@ impl Checksum {
     /// Encode a whole checksum slot (`[len: u16][crc: u32]`) in its storage representation.
     ///
     /// A page footer holds two slots; recovery treats the one with the larger `len` as
-    /// authoritative. A `len` of 0 is never authoritative.
+    /// authoritative. A `len` of 0 is never valid.
     fn slot_bytes(len: u16, crc: u32) -> [u8; CHECKSUM_SLOT_SIZE] {
         let mut bytes = [0; CHECKSUM_SLOT_SIZE];
         let mut buf = bytes.as_mut_slice();

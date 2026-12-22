@@ -4,7 +4,7 @@
 
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::super::{
-    super::{exchange::EphemeralPublicKey, protocol::Version},
+    super::protocol::Version,
     environment::model::public::Sig,
 };
 use super::{
@@ -15,7 +15,7 @@ use super::{
     attacker::{Recipe, Schedule},
 };
 #[cfg(any(test, feature = "fuzz", lawful))]
-use crate::transcript::Summary;
+use crate::{transcript::Summary, x25519::EphemeralPublicKey};
 
 /// An honest dialer and listener in one namespace and version, each with its identity, clock,
 /// window and ephemeral secret: the input of `listener_rejects_other_version`.
@@ -281,6 +281,10 @@ pub(crate) struct Peer {
     pub(crate) local: u8,
     /// The participant that the peer expects at the other end.
     pub(crate) remote: u8,
+    /// The name the peer goes by.
+    pub(crate) local_name: Vec<u8>,
+    /// The name the peer expects at the other end.
+    pub(crate) peer_name: Vec<u8>,
 }
 
 /// The fields of a `Syn`, as the attacker sends them.
