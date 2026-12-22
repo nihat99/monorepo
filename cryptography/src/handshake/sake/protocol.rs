@@ -62,7 +62,7 @@ impl Version {
     }
 
     /// Returns whether a peer's own identity is committed before it signs [Syn].
-    const fn binds_identity_before_syn(self) -> bool {
+    pub(super) const fn binds_identity_before_syn(self) -> bool {
         match self {
             Self::V0 => false,
             Self::V1 => true,
@@ -74,9 +74,9 @@ impl Version {
 /// Contains the dialer's timestamp, ephemeral key, and transcript signature.
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Syn<S: Signature> {
-    time_ms: u64,
-    epk: EphemeralPublicKey,
-    sig: S,
+    pub(super) time_ms: u64,
+    pub(super) epk: EphemeralPublicKey,
+    pub(super) sig: S,
 }
 
 impl<S: Signature> FixedSize for Syn<S> {
@@ -121,10 +121,10 @@ where
 /// Contains the listener's timestamp, ephemeral key, transcript signature, and confirmation tag.
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct SynAck<S: Signature> {
-    time_ms: u64,
-    epk: EphemeralPublicKey,
-    sig: S,
-    confirmation: Summary,
+    pub(super) time_ms: u64,
+    pub(super) epk: EphemeralPublicKey,
+    pub(super) sig: S,
+    pub(super) confirmation: Summary,
 }
 
 impl<S: Signature> FixedSize for SynAck<S> {
@@ -173,7 +173,7 @@ where
 #[cfg_attr(test, derive(PartialEq))]
 #[cfg_attr(feature = "arbitrary", derive(Debug, arbitrary::Arbitrary))]
 pub struct Ack {
-    confirmation: Summary,
+    pub(super) confirmation: Summary,
 }
 
 impl FixedSize for Ack {
@@ -199,27 +199,27 @@ impl Read for Ack {
 /// State maintained by the dialer during handshake.
 /// Tracks ephemeral secret, peer identity, and protocol transcript.
 pub struct DialState<P> {
-    esk: SecretKey,
-    peer_identity: P,
-    transcript: Transcript,
-    ok_timestamps: Range<u64>,
+    pub(super) esk: SecretKey,
+    pub(super) peer_identity: P,
+    pub(super) transcript: Transcript,
+    pub(super) ok_timestamps: Range<u64>,
 }
 
 /// State maintained by the listener during handshake.
 /// Retains the secret transcript until the dialer's confirmation is verified.
 pub struct ListenState {
-    transcript: Transcript,
+    pub(super) transcript: Transcript,
 }
 
 /// Inputs that start a dialer or listener: the namespace, timing bounds, identities, and
 /// [Version].
 pub struct Context<S, P> {
-    version: Version,
-    transcript: Transcript,
-    current_time: u64,
-    ok_timestamps: Range<u64>,
-    my_identity: S,
-    peer_identity: P,
+    pub(super) version: Version,
+    pub(super) transcript: Transcript,
+    pub(super) current_time: u64,
+    pub(super) ok_timestamps: Range<u64>,
+    pub(super) my_identity: S,
+    pub(super) peer_identity: P,
 }
 
 impl<S, P> Context<S, P> {
@@ -250,6 +250,22 @@ impl<S, P> Context<S, P> {
     }
 }
 
+/// Commits the shared secret of `secret` and `peer` to `transcript`, returning `false` if the
+/// exchange is non-contributory.
+pub(super) fn commit_exchange(
+    transcript: &mut Transcript,
+    secret: SecretKey,
+    peer: &EphemeralPublicKey,
+) -> bool {
+    let Some(shared) = secret.exchange(peer) else {
+        return false;
+    };
+    shared
+        .secret
+        .expose(|secret| transcript.commit(secret.as_ref()));
+    true
+}
+
 /// Initiates a handshake as the dialer.
 /// Returns the dialer state and the first message to send.
 pub fn dial_start<S: Signer, P: PublicKey>(
@@ -268,19 +284,18 @@ pub fn dial_start<S: Signer, P: PublicKey>(
     // Generate an ephemeral key and commit the timestamp and listener identity.
     let esk = SecretKey::new(rng);
     let epk = esk.public();
-    let dialer_identity = my_identity.public_key().encode();
-    transcript
-        .commit(current_time.encode())
-        .commit(peer_identity.encode());
+    transcript.commit(current_time.encode());
+    transcript.commit(peer_identity.encode());
 
     // V1 commits the dialer identity before signing so the [Syn] signature covers it. V0 commits it
     // after.
     if version.binds_identity_before_syn() {
-        transcript.commit(&dialer_identity[..]);
+        transcript.commit(my_identity.public_key().encode());
     }
-    let sig = transcript.commit(epk.encode()).sign(&my_identity);
+    transcript.commit(epk.encode());
+    let sig = transcript.sign(&my_identity);
     if !version.binds_identity_before_syn() {
-        transcript.commit(dialer_identity);
+        transcript.commit(my_identity.public_key().encode());
     }
     (
         DialState {
@@ -315,21 +330,16 @@ pub fn dial_end<P: PublicKey>(
     if !ok_timestamps.contains(&msg.time_ms) {
         return Err(Error::InvalidTimestamp(msg.time_ms, ok_timestamps));
     }
-    if !transcript
-        .commit(msg.time_ms.encode())
-        .commit(msg.epk.encode())
-        .verify(&peer_identity, &msg.sig)
-    {
+    transcript.commit(msg.time_ms.encode());
+    transcript.commit(msg.epk.encode());
+    if !transcript.verify(&peer_identity, &msg.sig) {
         return Err(Error::InvalidSignature);
     }
 
     // Commit the shared secret, then derive the confirmations from the transcript.
-    let Some(shared) = esk.exchange(&msg.epk) else {
+    if !commit_exchange(&mut transcript, esk, &msg.epk) {
         return Err(Error::InvalidEphemeralKey);
-    };
-    shared
-        .secret
-        .expose(|secret| transcript.commit(secret.as_ref()));
+    }
     let confirmation_l2d = transcript.fork(LABEL_CONFIRMATION_L2D).summarize();
     let confirmation_d2l = transcript.fork(LABEL_CONFIRMATION_D2L).summarize();
 
@@ -366,41 +376,33 @@ pub fn listen_start<S: Signer, P: PublicKey>(
     if !ok_timestamps.contains(&msg.time_ms) {
         return Err(Error::InvalidTimestamp(msg.time_ms, ok_timestamps));
     }
-    let dialer_identity = peer_identity.encode();
-    transcript
-        .commit(msg.time_ms.encode())
-        .commit(my_identity.public_key().encode());
+    transcript.commit(msg.time_ms.encode());
+    transcript.commit(my_identity.public_key().encode());
 
     // Commit the dialer identity where the dialer did: before verifying the [Syn] signature under
     // V1 and after under V0.
     if version.binds_identity_before_syn() {
-        transcript.commit(&dialer_identity[..]);
+        transcript.commit(peer_identity.encode());
     }
-    if !transcript
-        .commit(msg.epk.encode())
-        .verify(&peer_identity, &msg.sig)
-    {
+    transcript.commit(msg.epk.encode());
+    if !transcript.verify(&peer_identity, &msg.sig) {
         return Err(Error::InvalidSignature);
     }
     if !version.binds_identity_before_syn() {
-        transcript.commit(dialer_identity);
+        transcript.commit(peer_identity.encode());
     }
 
     // Sign the listener's timestamp and ephemeral key.
     let esk = SecretKey::new(rng);
     let epk = esk.public();
-    let sig = transcript
-        .commit(current_time.encode())
-        .commit(epk.encode())
-        .sign(&my_identity);
+    transcript.commit(current_time.encode());
+    transcript.commit(epk.encode());
+    let sig = transcript.sign(&my_identity);
 
     // Commit the shared secret and derive the confirmation the dialer must match.
-    let Some(shared) = esk.exchange(&msg.epk) else {
+    if !commit_exchange(&mut transcript, esk, &msg.epk) {
         return Err(Error::InvalidEphemeralKey);
-    };
-    shared
-        .secret
-        .expose(|secret| transcript.commit(secret.as_ref()));
+    }
     let confirmation_l2d = transcript.fork(LABEL_CONFIRMATION_L2D).summarize();
 
     Ok((

@@ -85,6 +85,14 @@ pub use error::Error;
 
 mod exchange;
 
+// The formal module is fuzz glue like crate::fuzz, so it is as unstable. verification/sake
+// extracts it from this crate with `--cfg lawful`.
+commonware_macros::stability_scope!(ALPHA, cfg(any(test, feature = "fuzz", lawful)) {
+    mod formal;
+    #[cfg(feature = "fuzz")]
+    pub use formal::fuzz as fuzz_formal;
+});
+
 mod protocol;
 pub use protocol::{
     Ack, Context, DialState, ListenState, Syn, SynAck, Version, dial_end, dial_start, listen_end,

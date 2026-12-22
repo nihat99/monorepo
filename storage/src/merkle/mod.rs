@@ -13,13 +13,15 @@ pub mod hasher;
 mod persisted;
 #[cfg(feature = "std")]
 pub use persisted::{compact, full};
+#[cfg(any(feature = "fuzzing", lawful))]
+pub mod formal;
 mod location;
 pub mod mem;
 pub mod mmb;
 pub mod mmr;
 pub mod path;
 mod position;
-mod proof;
+pub(crate) mod proof;
 mod read;
 #[cfg(feature = "std")]
 pub mod storage;

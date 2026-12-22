@@ -111,6 +111,13 @@ pub type LogWalsh = [GfElement; GF_ORDER];
 /// [`Scalar`]: crate::reed_solomon::engine::Scalar
 pub type Mul16 = [[[GfElement; 16]; 4]; GF_ORDER];
 
+/// Multiplication lookups of one multiplier for the [`Scalar`] engine.
+///
+/// Entry `[i][x]` is the product of `x << (4 * i)` and the multiplier.
+///
+/// [`Scalar`]: crate::reed_solomon::engine::Scalar
+pub type Mul16Entry = [[GfElement; 16]; 4];
+
 /// Used by all [`Engine`] implementations for FFT and IFFT.
 ///
 /// Holds the logarithms of the butterfly coefficients. A `GF_MODULUS` entry encodes a zero
@@ -131,13 +138,13 @@ pub struct ExpLog {
 pub fn get_exp_log() -> &'static ExpLog {
     #[cfg(feature = "std")]
     {
-        static EXP_LOG: LazyLock<ExpLog> = LazyLock::new(initialize_exp_log);
+        static EXP_LOG: LazyLock<ExpLog> = LazyLock::new(new_exp_log);
         &EXP_LOG
     }
     #[cfg(not(feature = "std"))]
     {
         static EXP_LOG: OnceBox<ExpLog> = OnceBox::new();
-        EXP_LOG.get_or_init(|| Box::new(initialize_exp_log()))
+        EXP_LOG.get_or_init(|| Box::new(new_exp_log()))
     }
 }
 
@@ -238,7 +245,7 @@ pub fn get_skew() -> &'static Skew {
 
 /// Multiply `x` by `exp[log_m]` using [`Exp`] and [`Log`] tables.
 #[inline(always)]
-pub fn mul(x: GfElement, log_m: GfElement, exp: &Exp, log: &Log) -> GfElement {
+pub const fn mul(x: GfElement, log_m: GfElement, exp: &Exp, log: &Log) -> GfElement {
     if x == 0 {
         0
     } else {
@@ -246,52 +253,98 @@ pub fn mul(x: GfElement, log_m: GfElement, exp: &Exp, log: &Log) -> GfElement {
     }
 }
 
-/// Builds the [`Exp`] and [`Log`] tables for elements expressed in the [`CANTOR_BASIS`].
-fn initialize_exp_log() -> ExpLog {
-    let mut exp = Box::new([0; GF_ORDER]);
-    let mut log = Box::new([0; GF_ORDER]);
-
-    // Generate the LFSR table.
+/// Writes to `exp` the discrete logarithm of every polynomial: `exp[x^i mod GF_POLYNOMIAL] = i`
+/// for `i` in `0..GF_MODULUS`, from a linear-feedback shift register, and `GF_MODULUS` for zero.
+const fn fill_polynomial_logarithms(exp: &mut Exp) {
     let mut state = 1;
-    for i in 0..GF_MODULUS {
+    let mut i = 0;
+    while i < GF_MODULUS {
         exp[state] = i;
         state <<= 1;
         if state >= GF_ORDER {
             state ^= GF_POLYNOMIAL;
         }
+        i += 1;
     }
     exp[0] = GF_MODULUS;
+}
+
+/// Writes to `log` the polynomial of every element: the XOR of `CANTOR_BASIS[i]` over the set
+/// bits `i` of its index.
+const fn fill_cantor_polynomials(log: &mut Log) {
+    log[0] = 0;
+    let mut i = 0;
+    while i < GF_BITS {
+        let basis = CANTOR_BASIS[i];
+        let width = 1usize << i;
+        let mut j = 0;
+        while j < width {
+            log[j + width] = log[j] ^ basis;
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+/// Replaces each polynomial in `log` by its logarithm in `exp`.
+const fn fill_logarithms(exp: &Exp, log: &mut Log) {
+    let mut i = 0;
+    while i < GF_ORDER {
+        let polynomial = log[i];
+        log[i] = exp[polynomial as usize];
+        i += 1;
+    }
+}
+
+/// Overwrites `exp` with the inverse of `log`.
+const fn fill_exponentials(exp: &mut Exp, log: &Log) {
+    let mut i = 0;
+    while i < GF_ORDER {
+        exp[log[i] as usize] = i as GfElement;
+        i += 1;
+    }
+    exp[GF_MODULUS as usize] = exp[0];
+}
+
+/// Fills the [`Exp`] and [`Log`] tables for elements expressed in the [`CANTOR_BASIS`].
+///
+/// Every entry of both tables is overwritten.
+pub(crate) const fn fill_exp_log(exp: &mut Exp, log: &mut Log) {
+    // Generate the LFSR table.
+    fill_polynomial_logarithms(exp);
 
     // Convert to the Cantor basis.
-    log[0] = 0;
-    for (i, basis) in CANTOR_BASIS.iter().copied().enumerate().take(GF_BITS) {
-        let width = 1usize << i;
-        for j in 0..width {
-            log[j + width] = log[j] ^ basis;
-        }
-    }
-    for value in log.iter_mut() {
-        *value = exp[*value as usize];
-    }
-    for (i, value) in log.iter().copied().enumerate() {
-        exp[value as usize] = i as GfElement;
-    }
+    fill_cantor_polynomials(log);
+    fill_logarithms(exp, log);
+    fill_exponentials(exp, log);
+}
 
-    exp[GF_MODULUS as usize] = exp[0];
-
+/// Builds the [`Exp`] and [`Log`] tables for elements expressed in the [`CANTOR_BASIS`].
+pub(crate) fn new_exp_log() -> ExpLog {
+    let mut exp = Box::new([0; GF_ORDER]);
+    let mut log = Box::new([0; GF_ORDER]);
+    fill_exp_log(&mut exp, &mut log);
     ExpLog { exp, log }
+}
+
+/// Builds the [`Mul16Entry`] of the element with logarithm `log_m` from [`Exp`] and [`Log`].
+pub(crate) const fn mul16_entry(log_m: GfElement, exp: &Exp, log: &Log) -> Mul16Entry {
+    let mut lut = [[0; 16]; 4];
+    let mut i = 0;
+    while i < 16 {
+        lut[0][i] = mul(i as GfElement, log_m, exp, log);
+        lut[1][i] = mul((i << 4) as GfElement, log_m, exp, log);
+        lut[2][i] = mul((i << 8) as GfElement, log_m, exp, log);
+        lut[3][i] = mul((i << 12) as GfElement, log_m, exp, log);
+        i += 1;
+    }
+    lut
 }
 
 /// Builds [`LogWalsh`], the FWHT of [`Log`] with entry zero replaced by zero.
 fn initialize_log_walsh() -> Box<LogWalsh> {
-    let log = get_exp_log().log.as_slice();
-
     let mut log_walsh: Box<LogWalsh> = Box::new([0; GF_ORDER]);
-
-    log_walsh.copy_from_slice(log);
-    log_walsh[0] = 0;
-    fwht::fwht(log_walsh.as_mut(), GF_ORDER);
-
+    fwht::fill_log_walsh(log_walsh.as_mut(), &get_exp_log().log);
     log_walsh
 }
 
@@ -300,17 +353,7 @@ fn initialize_log_walsh() -> Box<LogWalsh> {
 ///
 /// `n` must be a power of two no larger than `GF_ORDER`.
 fn initialize_short_log_walsh(n: usize) -> Vec<GfElement> {
-    let log = &get_exp_log().log;
-    let mut kernel = log[..n].to_vec();
-    kernel[0] = 0;
-    fwht::fwht(&mut kernel, n);
-
-    // Scale by n^-1 = GF_ORDER / n modulo GF_MODULUS. Multiplying by 2^j modulo 2^16 - 1
-    // rotates left by j bits, so the scale is a right rotation by log2(n).
-    for factor in &mut kernel {
-        *factor = factor.rotate_right(n.trailing_zeros());
-    }
-    kernel
+    fwht::new_log_walsh(n, &get_exp_log().log)
 }
 
 /// Builds [`Mul16`] from [`Exp`] and [`Log`].
@@ -320,20 +363,7 @@ fn initialize_mul16() -> Box<Mul16> {
     let mut mul16 = vec![[[0; 16]; 4]; GF_ORDER];
 
     for log_m in 0..=GF_MODULUS {
-        let lut = &mut mul16[log_m as usize];
-        let [row0, row1, row2, row3] = lut;
-        for (i, (((x0, x1), x2), x3)) in row0
-            .iter_mut()
-            .zip(row1.iter_mut())
-            .zip(row2.iter_mut())
-            .zip(row3.iter_mut())
-            .enumerate()
-        {
-            *x0 = mul(i as GfElement, log_m, exp, log);
-            *x1 = mul((i << 4) as GfElement, log_m, exp, log);
-            *x2 = mul((i << 8) as GfElement, log_m, exp, log);
-            *x3 = mul((i << 12) as GfElement, log_m, exp, log);
-        }
+        mul16[log_m as usize] = mul16_entry(log_m, exp, log);
     }
 
     mul16.into_boxed_slice().try_into().unwrap()
@@ -435,45 +465,87 @@ fn initialize_mul_gfni() -> Box<MulGfni> {
 /// Builds [`Skew`], the logarithms of the FFT butterfly coefficients.
 ///
 /// A zero coefficient is stored as `GF_MODULUS`, the logarithm [`Log`] assigns to zero.
-fn initialize_skew() -> Box<Skew> {
-    let exp = &get_exp_log().exp;
-    let log = &get_exp_log().log;
+/// Writes to `basis` the elements of the Cantor basis after the first: entry `i` is
+/// `1 << (i + 1)`.
+const fn fill_skew_basis(basis: &mut [GfElement; GF_BITS - 1]) {
+    let mut i = 0;
+    while i < GF_BITS - 1 {
+        basis[i] = 1 << (i + 1);
+        i += 1;
+    }
+}
 
+/// Writes to `skew` the coefficients of layer `m`, as elements: entry `j + 2^m - 1`, for `j` a
+/// multiple of `2^(m + 1)`, is the XOR of `basis[i]` over the set bits `i + 1` of `j`.
+const fn fill_skew_layer(skew: &mut Skew, basis: &[GfElement; GF_BITS - 1], m: usize) {
+    let step: usize = 1 << (m + 1);
+
+    skew[(1 << m) - 1] = 0;
+
+    let mut i = m;
+    while i < GF_BITS - 1 {
+        let s: usize = 1 << (i + 1);
+        let mut j = (1 << m) - 1;
+        while j < s {
+            skew[j + s] = skew[j] ^ basis[i];
+            j += step;
+        }
+        i += 1;
+    }
+}
+
+/// Replaces each `basis[i]` after entry `m` by `basis[i] * (basis[i] + 1)`, divided by the same
+/// product for `basis[m]`. Entry `m` is left holding the logarithm of that divisor's inverse.
+const fn advance_skew_basis(basis: &mut [GfElement; GF_BITS - 1], m: usize, exp: &Exp, log: &Log) {
+    let product = mul(basis[m], log[(basis[m] ^ 1) as usize], exp, log);
+    basis[m] = GF_MODULUS - log[product as usize];
+
+    let mut i = m + 1;
+    while i < GF_BITS - 1 {
+        let sum = utils::add_mod(log[(basis[i] ^ 1) as usize], basis[m]);
+        basis[i] = mul(basis[i], sum, exp, log);
+        i += 1;
+    }
+}
+
+/// Replaces each element in `skew` by its logarithm.
+const fn fill_skew_logarithms(skew: &mut Skew, log: &Log) {
+    let mut i = 0;
+    while i < GF_MODULUS as usize {
+        let element = skew[i];
+        skew[i] = log[element as usize];
+        i += 1;
+    }
+}
+
+/// Fills [`Skew`], the logarithms of the FFT butterfly coefficients, from [`Exp`] and [`Log`].
+///
+/// A zero coefficient is stored as `GF_MODULUS`, the logarithm [`Log`] assigns to zero. Entry
+/// `GF_ORDER / 2 - 1` is only read, so `skew` must start zeroed.
+pub(crate) const fn fill_skew(skew: &mut Skew, exp: &Exp, log: &Log) {
+    let mut basis = [0; GF_BITS - 1];
+    fill_skew_basis(&mut basis);
+
+    let mut m = 0;
+    while m < GF_BITS - 1 {
+        fill_skew_layer(skew, &basis, m);
+        advance_skew_basis(&mut basis, m, exp, log);
+        m += 1;
+    }
+
+    fill_skew_logarithms(skew, log);
+}
+
+/// Builds [`Skew`] from [`Exp`] and [`Log`].
+pub(crate) fn new_skew(exp: &Exp, log: &Log) -> Box<Skew> {
     let mut skew = Box::new([0; GF_MODULUS as usize]);
-
-    let mut temp = [0; GF_BITS - 1];
-
-    for (i, value) in temp.iter_mut().enumerate() {
-        *value = 1 << (i + 1);
-    }
-
-    for m in 0..GF_BITS - 1 {
-        let step: usize = 1 << (m + 1);
-
-        skew[(1 << m) - 1] = 0;
-
-        for (i, temp_i) in temp.iter().copied().enumerate().skip(m) {
-            let s: usize = 1 << (i + 1);
-            let mut j = (1 << m) - 1;
-            while j < s {
-                skew[j + s] = skew[j] ^ temp_i;
-                j += step;
-            }
-        }
-
-        temp[m] = GF_MODULUS - log[mul(temp[m], log[(temp[m] ^ 1) as usize], exp, log) as usize];
-
-        for i in m + 1..GF_BITS - 1 {
-            let sum = utils::add_mod(log[(temp[i] ^ 1) as usize], temp[m]);
-            temp[i] = mul(temp[i], sum, exp, log);
-        }
-    }
-
-    for value in skew.iter_mut() {
-        *value = log[*value as usize];
-    }
-
+    fill_skew(&mut skew, exp, log);
     skew
+}
+
+fn initialize_skew() -> Box<Skew> {
+    let tables = get_exp_log();
+    new_skew(&tables.exp, &tables.log)
 }
 
 #[cfg(test)]

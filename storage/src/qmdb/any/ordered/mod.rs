@@ -369,8 +369,9 @@ impl<K: Key, S: Send> Neighbors<K, S> {
 /// # Panics
 ///
 /// Panics if `possible_next` is empty.
-fn find_next_key<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
-    let idx = possible_next.partition_point(|k| k <= key);
+pub(crate) fn find_next_key<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
+    let key = key.clone();
+    let idx = possible_next.partition_point(move |k| k <= &key);
     if idx < possible_next.len() {
         return possible_next[idx].clone();
     }

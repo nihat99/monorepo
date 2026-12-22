@@ -1,0 +1,56 @@
+//! What Merkle verification guarantees, stated in Rust and proved in Lean.
+//!
+//! Production verifies ranges, a single element included, with `proof/range.rs` and multi-proofs
+//! with `proof/multi.rs`; the public verifiers `Proof::verify_range_inclusion` and
+//! `Proof::verify_multi_inclusion` of `proof.rs` run them. `verification/merkle` extracts
+//! `commonware-storage` from this module's claims to Lean with Charon and Aeneas and proves that
+//! every function of `claims` returns `true` on every input, for every implementation of its
+//! traits (`Nodes`, or `Family` and `Hasher`, and `AsRef<[u8]>` for elements) and of the
+//! traits they require (such as the `Digest` of a `Hasher` and the iterator of `Family::peaks`)
+//! whose functions return.
+//! Digests are compared by their bytes, so nothing is assumed about their `==`, and the hash is
+//! not assumed collision resistant.
+//!
+//! The module is split by how much review each part needs:
+//!
+//! - `claims`: the claims, their inputs in `claims::inputs`, and in `claims::terms` what they
+//!   are stated in, such as what a collision is. An auditor reads all of it.
+//! - `claims::attacker`: the openings and proofs the adversary sends, which bound what the
+//!   binding claims quantify over. An auditor reads all of it.
+//! - `environment`: what the claims run on. Its `environment::model` is the honest structure,
+//!   which production computes in code that is not extracted, and the trusted shape of a peak;
+//!   the completeness claims are stated over it, so an auditor reads it too. Its
+//!   `environment::extract` holds the searches that find the collisions the claims report, which
+//!   need no review: a claim returns `true` only if `is_collision` accepts what they find.
+//!
+//! With the `fuzzing` feature, `fuzz` runs the claims on production's MMR and MMB, and `tests`
+//! runs them in unit tests. The claims hold for every geometry, so they cover every Merkle family.
+
+// Explicit matches and loops keep the code in the subset Aeneas translates.
+#![allow(
+    clippy::option_if_let_else,
+    clippy::question_mark,
+    clippy::manual_map,
+    clippy::len_zero
+)]
+// cargo lawful compiles this module with cfg(lawful) for its claims alone, without the tests
+// and the fuzzer that call the rest.
+#![cfg_attr(lawful, allow(dead_code))]
+
+#[path = "formal/claims.rs"]
+pub(crate) mod claims;
+#[path = "formal/environment.rs"]
+pub(crate) mod environment;
+#[cfg(feature = "fuzzing")]
+#[path = "formal/fuzz.rs"]
+mod fuzz;
+#[cfg(all(test, feature = "fuzzing"))]
+#[path = "formal/tests.rs"]
+mod tests;
+
+#[cfg(feature = "fuzzing")]
+pub use fuzz::{
+    Claim, check, check_multi_verifier, check_range_verifier, multi_binding_claims,
+    multi_completeness_applies, multi_completeness_claim, range_claims, range_completeness_applies,
+    range_completeness_claim,
+};

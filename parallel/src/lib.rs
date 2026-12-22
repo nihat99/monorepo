@@ -1400,6 +1400,23 @@ commonware_macros::stability_scope!(BETA {
                 .fold(identity(), |acc, item| fold_op(acc, &mut init_val, item))
         }
 
+        // A loop over the items, not `fold_init` and `Iterator::fold`, keeps this function in
+        // the subset that verification/parallel extracts.
+        fn fold<I, R, ID, F, RD>(&self, iter: I, identity: ID, fold_op: F, _reduce_op: RD) -> R
+        where
+            I: IntoIterator<IntoIter: Send, Item: Send> + Send,
+            R: Send,
+            ID: Fn() -> R + Send + Sync,
+            F: Fn(R, I::Item) -> R + Send + Sync,
+            RD: Fn(R, R) -> R + Send + Sync,
+        {
+            let mut acc = identity();
+            for item in iter {
+                acc = fold_op(acc, item);
+            }
+            acc
+        }
+
         fn try_fold<I, R, E, ID, F, RD>(
             &self,
             iter: I,
@@ -2361,6 +2378,12 @@ commonware_macros::stability_scope!(ALPHA {
 
     #[cfg(any(test, feature = "fuzz"))]
     pub mod fuzz;
+});
+
+// The formal module states claims that verification/parallel extracts from this crate with
+// `--cfg lawful` and proves in Lean.
+commonware_macros::stability_scope!(ALPHA, cfg(any(test, lawful)) {
+    mod formal;
 });
 
 #[cfg(test)]

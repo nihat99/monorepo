@@ -56,11 +56,11 @@ pub use self::{engine_avx2::Avx2, engine_avx512::Avx512};
 pub use self::{
     engine_default::DefaultEngine, engine_naive::Naive, engine_scalar::Scalar, shards::ShardsRefMut,
 };
-pub(crate) use utils::{fft_skew_end, formal_derivative, ifft_skew_end, xor_within};
+pub(crate) use utils::{formal_derivative, xor_within};
 
 mod engine_default;
 mod engine_naive;
-mod engine_scalar;
+pub(crate) mod engine_scalar;
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 mod engine_avx2;
@@ -70,8 +70,9 @@ mod engine_avx512;
 #[cfg(target_arch = "aarch64")]
 mod engine_neon;
 
-mod fwht;
+pub(crate) mod fwht;
 mod shards;
+pub(crate) mod transform;
 
 pub mod tables;
 pub mod utils;
@@ -93,6 +94,9 @@ pub const GF_POLYNOMIAL: usize = 0x1002D;
 /// [`Engine`] methods process shard buffers as arrays of this size.
 /// Input shards may span multiple chunks. Any partial final chunk is padded
 /// during processing and returned at the original shard length.
+///
+/// A chunk holds `SHARD_CHUNK_BYTES / 2` elements: byte `i` is the low byte of element `i` and
+/// byte `i + SHARD_CHUNK_BYTES / 2` is its high byte.
 pub const SHARD_CHUNK_BYTES: usize = 64;
 
 /// Cantor basis used by the additive FFT over GF(2^16).
@@ -103,6 +107,13 @@ pub const CANTOR_BASIS: [GfElement; GF_BITS] = [
 
 /// Galois field element expressed in the [`CANTOR_BASIS`].
 pub type GfElement = u16;
+
+/// Element `i` of a chunk: its low byte is byte `i` and its high byte is byte
+/// `i + SHARD_CHUNK_BYTES / 2`.
+#[inline(always)]
+pub(crate) const fn element(chunk: &[u8; SHARD_CHUNK_BYTES], i: usize) -> GfElement {
+    chunk[i] as GfElement | ((chunk[i + SHARD_CHUNK_BYTES / 2] as GfElement) << 8)
+}
 
 /// Trait for compute-intensive low-level algorithms needed
 /// for Reed-Solomon encoding/decoding.
@@ -189,13 +200,11 @@ fn validate_transform(
     truncated_size: usize,
     skew_delta: usize,
 ) {
-    assert!(size.is_power_of_two() && size <= GF_ORDER);
-    assert!(truncated_size <= size);
-    assert!(pos <= data.len() && size <= data.len() - pos);
-
-    // Butterflies read skew entries up to `size + skew_delta - 2`, and `Skew` has
-    // `GF_ORDER - 1` entries. A size-one transform has no butterflies.
-    assert!(size == 1 || skew_delta <= GF_ORDER - size);
+    assert!(
+        transform::transform_fits(data.len(), pos, size, truncated_size, skew_delta),
+        "transform of {size} shards at {pos} of {}, truncated to {truncated_size}, at skew {skew_delta}",
+        data.len()
+    );
 }
 
 #[cfg(test)]

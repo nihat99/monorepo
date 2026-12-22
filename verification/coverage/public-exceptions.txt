@@ -1,0 +1,30 @@
+# Claims that call no public library function of production (verification/README.md, "Claims"),
+# as lines `target claim reason`. The reason starts the text that the claim's doc comment gives
+# after `Public entrypoint: ... (not called`. verification/coverage/public.sh fails if a claim
+# that calls no public library function is missing here, or if a listed claim calls one, no
+# longer exists, or has no such doc comment.
+
+qmdb walk_keeps_floor they are async and read the log and the activity bitmap from storage
+
+# The 16 symbolic/hashed SAKE claims are bridged to handshake::sake::{dial_start, listen_start,
+# dial_end, listen_end} by the 4 proved refinement claims in public-refinements.txt.
+
+# These reach `engine::tables::mul` only through the model's one-element engine (`Elements` and
+# `ElementWork` of environment/model), which the frontier does not enter.
+reed_solomon decode_high_restores_erasures Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon decode_low_restores_erasures Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon encode_high_evaluates_codeword_polynomial Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon encode_high_is_linear as for `encode_high_evaluates_codeword_polynomial`
+reed_solomon encode_low_evaluates_codeword_polynomial Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
+reed_solomon encode_low_is_linear as for `encode_low_evaluates_codeword_polynomial`
+
+coding check_binds the claim was stated when the extraction could not translate `Strategy`
+coding decode_commits_canonically `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decode_ignores_order `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decode_rejects_duplicates `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decode_rejects_other_commitments `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decodes_agree `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding decoding_is_all_or_nothing `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding encoded_shards_check `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding encoded_shards_decode `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+coding forged_codeword_fails `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
