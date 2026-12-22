@@ -30,7 +30,7 @@ pub(crate) const DERIVE_KEY_MATERIAL: u32 = 64;
 
 /// The quarter round `G`: mixes two words of the message into a column or a diagonal.
 #[allow(clippy::many_single_char_names)]
-fn g(v: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize, x: u32, y: u32) {
+const fn g(v: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize, x: u32, y: u32) {
     v[a] = v[a].wrapping_add(v[b]).wrapping_add(x);
     v[d] = (v[d] ^ v[a]).rotate_right(16);
     v[c] = v[c].wrapping_add(v[d]);
@@ -42,7 +42,7 @@ fn g(v: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize, x: u32, y: u32) 
 }
 
 /// One round: the four columns, then the four diagonals.
-fn round(v: &mut [u32; 16], m: &[u32; 16]) {
+const fn round(v: &mut [u32; 16], m: &[u32; 16]) {
     g(v, 0, 4, 8, 12, m[0], m[1]);
     g(v, 1, 5, 9, 13, m[2], m[3]);
     g(v, 2, 6, 10, 14, m[4], m[5]);
@@ -54,7 +54,7 @@ fn round(v: &mut [u32; 16], m: &[u32; 16]) {
 }
 
 /// The message of the next round.
-fn permute(m: &[u32; 16]) -> [u32; 16] {
+const fn permute(m: &[u32; 16]) -> [u32; 16] {
     let mut next = [0; 16];
     let mut i = 0;
     while i < 16 {
@@ -65,7 +65,7 @@ fn permute(m: &[u32; 16]) -> [u32; 16] {
 }
 
 /// The little-endian words of a block, whose missing bytes are zero.
-fn words(bytes: &[u8]) -> [u32; 16] {
+const fn words(bytes: &[u8]) -> [u32; 16] {
     let mut block = [0; BLOCK];
     let mut i = 0;
     while i < bytes.len() {
@@ -87,7 +87,7 @@ fn words(bytes: &[u8]) -> [u32; 16] {
 }
 
 /// The compression function, truncated to the eight words of a chaining value (section 2.2).
-fn compress(cv: &[u32; 8], block: &[u8], counter: u64, flags: u32) -> [u32; 8] {
+const fn compress(cv: &[u32; 8], block: &[u8], counter: u64, flags: u32) -> [u32; 8] {
     let mut m = words(block);
     let mut v = [
         cv[0],
@@ -127,7 +127,7 @@ fn compress(cv: &[u32; 8], block: &[u8], counter: u64, flags: u32) -> [u32; 8] {
 }
 
 /// The little-endian bytes of a chaining value.
-fn cv_bytes(cv: &[u32; 8]) -> [u8; 32] {
+const fn cv_bytes(cv: &[u32; 8]) -> [u8; 32] {
     let mut bytes = [0; 32];
     let mut i = 0;
     while i < 8 {
@@ -142,7 +142,7 @@ fn cv_bytes(cv: &[u32; 8]) -> [u8; 32] {
 }
 
 /// The eight little-endian words of a key.
-pub(crate) fn key_words(key: &[u8; 32]) -> [u32; 8] {
+pub(crate) const fn key_words(key: &[u8; 32]) -> [u32; 8] {
     let words = words(key);
     [
         words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7],
@@ -168,7 +168,7 @@ fn chunk(key: &[u32; 8], input: &[u8], counter: u64, flags: u32, root: u32) -> [
 }
 
 /// An inner node (section 2.5): compresses the chaining values of its children.
-pub(crate) fn parent(
+pub(crate) const fn parent(
     key: &[u32; 8],
     left: &[u8; 32],
     right: &[u8; 32],
@@ -187,7 +187,7 @@ pub(crate) fn parent(
 
 /// Bytes in the left subtree of `len > CHUNK` bytes: the largest power of two of chunks that
 /// leaves at least one byte for the right (section 2.1).
-pub(crate) fn left_len(len: usize) -> usize {
+pub(crate) const fn left_len(len: usize) -> usize {
     let mut left = CHUNK;
     while left < len - left {
         left *= 2;

@@ -209,7 +209,8 @@ check-production-diff:
 # Run the claims against production, including the in-process fuzz tests.
 test-formal:
     cargo test --locked -p commonware-storage --features fuzzing --lib -- merkle::formal index::formal qmdb::floor::formal qmdb::current::ordered::formal qmdb::formal
-    cargo test --locked -p commonware-cryptography --lib -- handshake::sake reed_solomon::formal
+    cargo test --locked -p commonware-cryptography --lib -- handshake::sake reed_solomon::formal blake3::tree::formal
+    cargo test --locked -p commonware-cryptography-blake3 --lib formal
     cargo test --locked -p commonware-coding --lib reed_solomon
     cargo test --locked -p commonware-parallel --lib formal
 

@@ -34,6 +34,8 @@ each module of claims. The proof libraries import the extraction as `<Lib>.Gen.F
 | [sake public](../cryptography/src/handshake/sake/formal/PUBLIC.md) | What SAKE's public steps accept, and when the listener draws its secret, for every BLAKE3 and X25519 that returns. |
 | [parallel](../parallel/src/formal/README.md) | That `Sequential`'s `fold` passes no result of `reduce_op` to `fold_op` and drops, repeats or reorders no item. |
 | [coding](../coding/src/reed_solomon/formal/README.md) | The commitment and decode guarantees of the Reed-Solomon coding scheme, for every hash, vector commitment and MDS code. |
+| [blake3](../cryptography/blake3/src/formal/README.md) | That one-shot, keyed, streaming and subtree hashing of the standalone BLAKE3 crate, on the portable backend, returns what a short definition of BLAKE3 returns. |
+| [blake3 tree](../cryptography/src/blake3/tree/formal/README.md) | That splitting BLAKE3 trees across a strategy at any boundaries does not change a digest. |
 | [reed solomon](../cryptography/src/reed_solomon/formal/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, the `Scalar` engine's chunk primitives, and MDS recovery of both rates on shards of one field element. |
 
 `#check_claims` fails unless every function of a `formal::claims` module has a theorem
@@ -90,7 +92,7 @@ the same rules, which `just check-formal-layout` checks:
    named for what they hold: `environment/model.rs` declares `model/symbolic.rs` and
    `model/trace.rs`, never `model_trace.rs`.
 4. Every file is declared by its parent as `#[path = "<parent>/<name>.rs"] mod <name>;`, so its
-   name is its module's name.
+   name is its module's name. Only the model of another formal module can be shared by its path.
 5. Names are snake_case.
 6. A formal module compiles with `cfg(lawful)`, which cargo lawful sets, and no feature: the
    `#[cfg]` of `mod formal;` (or of the `stability_scope!` around it) and of an import from a

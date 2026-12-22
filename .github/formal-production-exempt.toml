@@ -9,4 +9,9 @@ crates = [
 ]
 
 # Single files exempt from the check, with a reason as a comment.
-files = []
+files = [
+  # Their code is in macros, inside of which the check does not see the items gated behind
+  # cfg(lawful).
+  "simd/src/dispatch.rs",
+  "simd/src/emulated/common.rs",
+]

@@ -17,20 +17,24 @@ pub struct KeyedHashIsBlake3 {
     pub message: Vec<u8>,
 }
 
-/// The input of [`super::hash_parts_is_blake3`].
-pub struct HashPartsIsBlake3 {
-    /// The parts of the message, in order.
-    pub parts: Vec<Vec<u8>>,
-}
-
 /// The input of [`super::streaming_is_blake3`].
 pub struct StreamingIsBlake3 {
     /// The argument of each `update`, in order.
     pub updates: Vec<Vec<u8>>,
 }
 
-/// The input of [`super::hash_many_is_blake3`].
-pub struct HashManyIsBlake3 {
-    /// The messages of the batch, in order.
-    pub messages: Vec<Vec<u8>>,
+/// The input of [`super::subtree_is_blake3`].
+pub struct SubtreeIsBlake3 {
+    /// The bytes of the subtree.
+    pub bytes: Vec<u8>,
+    /// Where they start in the message.
+    pub offset: u64,
+}
+
+/// The input of [`super::merge_is_blake3`].
+pub struct MergeIsBlake3 {
+    /// The chaining value of the left subtree.
+    pub left: [u8; 32],
+    /// The chaining value of the right subtree.
+    pub right: [u8; 32],
 }

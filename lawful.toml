@@ -7,12 +7,14 @@
 # It writes the extraction to target/lawful, never to the repository. What it derives (the
 # release, the Charon options that make the extraction go through) it keeps there too.
 
-version = "0.17.0"
+version = "0.17.1"
 
-# The build of Charon and Aeneas: the vicsn fork's prod-reductions branch (aeneas b3d1b856,
-# Lean std models 59db5128, charon 49fae35e), adding size_of, shift-assign/bit ops,
-# RangeToInclusive SliceIndex, Iterator::fold, and recoverable join-collapse on shared-enum borrows.
-release = "build-b3d1b856-prod-reductions.local"
+# The build of Charon and Aeneas: the vicsn forks' formal-blake3 branches (aeneas 5db9828d, Lean
+# std models 6ed0d162, charon 1b07cf0c). Over the prod-reductions branch they translate large unrolled
+# bodies in reasonable time, join shared with mutable loans in loops, read the length of slice
+# patterns, leave out unused implementations of dependencies, hide the trait methods that --exclude
+# names, and model as_chunks, flatten, drain, concat and others.
+release = "build-5db9828d-formal-blake3.local"
 
 # The proofs: those of a package are the Lean library ../aeneas-models/proofs/<Lib>, such as
 # CommonwareStorage.
@@ -25,7 +27,7 @@ aeneas = []
 [coverage]
 exceptions = "formal/public-exceptions.txt"
 refinements = "formal/public-refinements.txt"
-packages = ["commonware-codec"]
+packages = ["commonware-codec", "commonware-parallel"]
 
 # Safe-Rust models of third-party crates (bytes::Buf / BufMut).
 [models]
@@ -148,6 +150,56 @@ charon = [
   "--opaque=commonware_codec::error::Error",
   "--opaque={impl core::fmt::Debug for _}",
   "--opaque={impl core::fmt::Display for _}",
+  # Splitting BLAKE3 trees across a strategy (blake3::tree::formal). The items at mutable borrows are
+  # monomorphized. The batches of a strategy do not name it, as its implementation makes them.
+  "--monomorphize-mut=except-types",
+  "--remove-unused-clauses-of=commonware_parallel::Batches",
+  "--remove-unused-clauses-of=commonware_parallel::_::from_ranges",
+  "--hide-traits=commonware_cryptography::Digest",
+  "--include=blake3::CHUNK_LEN",
+  "--include=commonware_cryptography::blake3::tree",
+  "--include=commonware_cryptography::blake3::Digest",
+  "--include=commonware_cryptography::blake3::_::clone",
+  "--include=commonware_cryptography::hash_batches",
+  "--include=commonware_parallel::Batches",
+  "--include=commonware_parallel::_::run_batches",
+  "--include=commonware_parallel::_::map_collect_vec",
+  "--include=commonware_parallel::_::is_whole",
+  "--include=commonware_parallel::_::whole",
+  "--include=commonware_parallel::_::from_ranges",
+  # The bodies of these functions of the standard library are extracted like any other.
+  "--include=core::iter::adapters::peekable",
+  "--include=core::iter::traits::iterator::Iterator::peekable",
+  "--include=core::iter::sources::once",
+  "--include=core::iter::traits::iterator::Iterator::flatten",
+  "--include=core::ops::range::_::is_empty",
+  "--include=core::ops::range::_::clone",
+  "--include=core::ops::function::impls",
+  "--include=alloc::vec::_::as_ref",
+  # Methods that no claim calls, whose signatures Aeneas rejects or which make traits recursive.
+  "--exclude=commonware_parallel::Strategy::spawn",
+  "--exclude=commonware_parallel::Strategy::block_on",
+  "--exclude=commonware_parallel::Strategy::run",
+  "--exclude=commonware_parallel::Strategy::try_run",
+  "--exclude=commonware_parallel::Strategy::try_run_batches",
+  "--exclude=commonware_parallel::Strategy::run_tiles",
+  "--exclude=commonware_parallel::Strategy::fold_init",
+  "--exclude=commonware_parallel::Strategy::fold",
+  "--exclude=commonware_parallel::Strategy::try_fold",
+  "--exclude=commonware_parallel::Strategy::try_map_collect_vec",
+  "--exclude=commonware_parallel::Strategy::map_init_collect_vec",
+  "--exclude=commonware_parallel::Strategy::map_init_collect_vec_with_multiplier",
+  "--exclude=commonware_parallel::Strategy::map_collect_vec_with_multiplier",
+  "--exclude=commonware_parallel::Strategy::map_partition_collect_vec",
+  "--exclude=commonware_parallel::Strategy::join",
+  "--exclude=commonware_parallel::Strategy::sort_by",
+  "--exclude=commonware_parallel::Strategy::sort_unstable_by",
+  "--exclude=commonware_cryptography::Hasher::hash_many",
+  "--exclude=commonware_cryptography::Hasher::hash_strided",
+  "--exclude=commonware_cryptography::Hasher::strided_layout",
+  "--exclude=commonware_cryptography::Hasher::strided_pair_layout",
+  "--exclude=commonware_cryptography::Hasher::hash_pair",
+  "--exclude=core::iter::traits::iterator::Iterator::try_fold",
 ]
 # Assumptions, audited: each function returns on every input and is deterministic. The claims
 # about the public steps hold for every BLAKE3 transcript and X25519 that return. Each pattern
@@ -209,7 +261,7 @@ charon = [
   "--hide-traits=commonware_simd::core::X86V4C",
   "--hide-traits=commonware_simd::core::Neon",
   "--hide-traits=commonware_simd::core::ArmV9",
-  "--include=core::result::{impl core::result::Result<_, _>}::unwrap",
+  "--include=core::result::_::unwrap",
   "--include=commonware_simd::dispatch::*",
   "--include=commonware_simd::core::*",
   # Of the scalar backend, the kernels compute with the registers of four words only.

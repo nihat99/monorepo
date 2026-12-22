@@ -27,7 +27,8 @@ Rules
    environment/model.rs (never environment_model.rs).
 4. Every file is declared by its parent as #[path = "<parent>/<name>.rs"] mod <name>;, so a
    file's name is its module's name. No mod.rs, no undeclared file, and no file module without
-   #[path].
+   #[path]. A formal module may share the model of another one: the path of model.rs may lead to
+   the environment/model.rs of another formal/ directory.
 5. Names are snake_case.
 6. cargo lawful compiles a formal module with cfg(lawful): a #[cfg(...)] on the declaration of a
    formal module (mod formal;) or of an import from one (use ...formal...;, other than its fuzz
@@ -108,6 +109,16 @@ class Checker:
     def report(self, path: Path, message: str):
         self.problems.append(f"{self.rel(path)}: {message}")
 
+    def shared_model(self, parent: Path, name: str, value: str) -> bool:
+        """Whether value leads from parent to the model, elsewhere, of another formal module."""
+        target = (parent.parent / value).resolve()
+        return (
+            name == "model"
+            and value.startswith("../")
+            and target.is_file()
+            and target.parts[-3:] == ("formal", "environment", "model.rs")
+        )
+
     def directory(self, parent: Path, directory: Path, where: str):
         """Check directory, whose files parent (the .rs file beside it) declares.
 
@@ -150,6 +161,8 @@ class Checker:
             expected = f"{directory.name}/{name}.rs"
             if value is None:
                 self.report(parent, f'mod {name}; needs #[path = "{expected}"]')
+            elif self.shared_model(parent, name, value):
+                declared.add(name)
             elif value != expected:
                 self.report(parent, f'mod {name} has #[path = "{value}"], expected "{expected}"')
             elif name in declared:

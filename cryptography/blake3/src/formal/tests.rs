@@ -2,11 +2,9 @@
 
 use super::{
     claims::{
-        hash_is_blake3, hash_many_is_blake3, hash_parts_is_blake3,
-        inputs::{
-            HashIsBlake3, HashManyIsBlake3, HashPartsIsBlake3, KeyedHashIsBlake3, StreamingIsBlake3,
-        },
-        keyed_hash_is_blake3, streaming_is_blake3,
+        hash_is_blake3,
+        inputs::{HashIsBlake3, KeyedHashIsBlake3, MergeIsBlake3, StreamingIsBlake3, SubtreeIsBlake3},
+        keyed_hash_is_blake3, merge_is_blake3, streaming_is_blake3, subtree_is_blake3,
     },
     environment::model,
 };
@@ -52,14 +50,23 @@ fn claims_hold() {
         }));
         for step in [1, 32, 1000, 1024, 5000] {
             let parts: Vec<_> = message.chunks(step).map(<[u8]>::to_vec).collect();
-            assert!(hash_parts_is_blake3(&HashPartsIsBlake3 {
-                parts: parts.clone()
-            }));
             assert!(streaming_is_blake3(&StreamingIsBlake3 { updates: parts }));
         }
     }
-    let messages = LENGTHS.into_iter().chain([64; 9]).chain([4096; 11]);
-    assert!(hash_many_is_blake3(&HashManyIsBlake3 {
-        messages: messages.map(message).collect()
+}
+
+#[test]
+fn subtree_claims_hold() {
+    for len in LENGTHS {
+        for chunk in [0, 1, 2, 8, 64, 1 << 32, 1 << 40, (1 << 54) - 128] {
+            assert!(subtree_is_blake3(&SubtreeIsBlake3 {
+                bytes: message(len),
+                offset: chunk * 1024,
+            }));
+        }
+    }
+    assert!(merge_is_blake3(&MergeIsBlake3 {
+        left: [3; 32],
+        right: [5; 32]
     }));
 }
