@@ -54,7 +54,7 @@ mod transcript;
 mod tree;
 
 pub use transcript::XofReader;
-pub use tree::{Backend, hash_across};
+pub use tree::{Backend, hash_across, hash_many};
 
 /// Re-export [blake3::Hasher] as `CoreBlake3` for external use if needed.
 pub type CoreBlake3 = blake3::Hasher;
@@ -117,14 +117,11 @@ impl Hasher for Blake3 {
         messages: &[M],
         strategy: &impl Strategy,
     ) -> Vec<Self::Digest> {
-        if let [message] = messages {
-            return Vec::from([Self::hash_across(&[message.as_ref()], strategy)]);
-        }
-
-        // Each message belongs to one batch. Hash it locally on the selected worker.
-        crate::hash_batches(messages, 1, strategy, |batch| {
-            batch.iter().map(|m| Self::hash(&[m.as_ref()])).collect()
-        })
+        hash_many::<Self, _>(
+            messages,
+            |batch| batch.iter().map(|m| Self::hash(&[m.as_ref()])).collect(),
+            strategy,
+        )
     }
 
     fn update(&mut self, message: &[u8]) -> &mut Self {
@@ -249,7 +246,7 @@ mod tests {
     use commonware_codec::{Copying, DecodeExt, Encode};
     use commonware_parallel::{
         Rayon,
-        mocks::{Explorer, explore},
+        mocks::{Explorer, explore, inline},
         rayon::{ThreadPoolBuilder, Yield},
     };
     use commonware_utils::{NZUsize, TestRng};
@@ -384,6 +381,26 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn hash_many_splits_large_messages() {
+        // Four equal batches split both long messages. Empty inputs sit on the cuts.
+        let strategy = Explorer::parallel(&inline(NZUsize!(4)));
+        let data = random(16 * CHUNK_LEN + 5, 9);
+        let messages = [&data[..0], &data, &[], &[], &data[1..], &[]];
+        let digests = hash_many::<Blake3, _>(
+            &messages,
+            |batch| {
+                assert!(batch.iter().all(|m| m.is_empty()));
+                batch.iter().map(|m| Blake3::hash(&[m])).collect()
+            },
+            &strategy,
+        );
+
+        // The two trees overlap in memory but have independent chunk counters.
+        let expected = messages.map(|m| Digest::from(blake3::hash(m)));
+        assert_eq!(digests, expected);
     }
 
     #[test]
