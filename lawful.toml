@@ -7,20 +7,25 @@
 # It writes the extraction to target/lawful, never to the repository. What it derives (the
 # release, the Charon options that make the extraction go through) it keeps there too.
 
-version = "0.14.0"
+version = "0.17.0"
 
-# The build of Charon and Aeneas: the vicsn fork's prod-reductions branch (aeneas 13a22627,
-# Lean std models 59db5128, charon de17e206), adding size_of, shift-assign/bit ops,
+# The build of Charon and Aeneas: the vicsn fork's prod-reductions branch (aeneas b3d1b856,
+# Lean std models 59db5128, charon 49fae35e), adding size_of, shift-assign/bit ops,
 # RangeToInclusive SliceIndex, Iterator::fold, and recoverable join-collapse on shared-enum borrows.
-release = "build-1aa1d9a-prod-reductions.local"
+release = "build-b3d1b856-prod-reductions.local"
 
-# The proofs: those of a package are the Lean library verification/proofs/<Lib>, such as
+# The proofs: those of a package are the Lean library ../aeneas-models/proofs/<Lib>, such as
 # CommonwareStorage.
-artifacts = "verification/proofs"
+artifacts = "../aeneas-models/proofs"
 
 # Options of Charon and Aeneas for every package; the tables [package.<name>] add their own.
 charon = []
 aeneas = []
+
+[coverage]
+exceptions = "formal/public-exceptions.txt"
+refinements = "formal/public-refinements.txt"
+packages = ["commonware-codec"]
 
 # Safe-Rust models of third-party crates (bytes::Buf / BufMut).
 [models]

@@ -2,7 +2,7 @@
 //!
 //! A strategy may split the items of a fold into segments and combine their results in any
 //! shape. `claims` states the one relation every shape must satisfy, and states it of
-//! production's [`Sequential`](crate::Sequential). `verification/parallel` extracts
+//! production's [`Sequential`](crate::Sequential). `cargo lawful` extracts
 //! `commonware-parallel` from this module's claims to Lean with Charon and Aeneas and proves that
 //! every function of `claims` returns `true` on every input.
 //!
@@ -15,7 +15,7 @@
 
 // Explicit matches keep the code in the subset Aeneas translates.
 #![allow(clippy::option_if_let_else, clippy::question_mark, clippy::manual_map)]
-// verification/parallel extracts the claims without the tests, their only callers.
+// cargo lawful extracts the claims without the tests, their only callers.
 #![cfg_attr(lawful, allow(dead_code))]
 
 // The crate links `alloc` itself only without `std`.

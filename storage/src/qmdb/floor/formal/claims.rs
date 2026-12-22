@@ -3,6 +3,8 @@
 //!
 //! The claim runs a driver, [`drive`], that calls the methods of [`Walk`] as `any`'s batch does,
 //! so it holds for every list of active updates, every stop point and every limit.
+//! The public batch and store methods that drive the walk are async and read storage.
+//! The driver supplies their decisions without assuming anything about storage.
 //!
 //! [`Walk`]: super::super::Walk
 
@@ -30,10 +32,8 @@ use terms::ascends;
 /// for every honest batch, and a `decide` that moved the floor past more than its update, limits
 /// that wrapped instead of saturating in `Walk::new`, or a `reachable` that counted differently
 /// from `reach` would break it.
-/// Public entrypoint: `qmdb::any::batch::UnmerkleizedBatch::merkleize` and `merkleize_with`, and
-/// `qmdb::store::Db::apply_batch`, which drive the walk (not called: they are async and read
-/// the log and the activity bitmap from storage; the claim runs `Walk` under the driver `drive`).
-/// Depends 50% on trusted code (statement 27%, assumptions 0%, plumbing 23%) of 99 lines.
+/// Public entrypoint: `<Location as Deref>::deref`, `Location::new`.
+/// Depends 42% on trusted code (statement 25%, assumptions 0%, plumbing 17%) of 132 lines.
 pub(crate) fn walk_keeps_floor<F: Family>(input: &inputs::WalkKeepsFloor) -> bool {
     let floor = input.floor;
     let tip = input.tip;

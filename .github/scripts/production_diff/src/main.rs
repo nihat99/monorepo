@@ -32,8 +32,7 @@ const EXEMPT: &str = ".github/formal-production-exempt.toml";
 
 /// Path components and file names that are not production code: formal modules, fuzz glue, tests
 /// and benchmarks, all of which sit behind a formal or test cfg on their `mod` declaration.
-const NOT_PRODUCTION_DIRS: &[&str] =
-    &["formal", "fuzz", "test", "tests", "benches", "verification"];
+const NOT_PRODUCTION_DIRS: &[&str] = &["formal", "fuzz", "test", "tests", "benches"];
 const NOT_PRODUCTION_FILES: &[&str] = &[
     "formal.rs",
     "fuzz.rs",

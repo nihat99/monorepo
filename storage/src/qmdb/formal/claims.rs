@@ -36,7 +36,7 @@ use terms::{fits, fixed_sizes, is_commit, prefix_conflict, same_operation};
 /// frame that left out the tag or the metadata's presence would break it, as an append's value
 /// could then read as a commit.
 /// Public entrypoint: `<Operation as Write>::write`, `Location::new`.
-/// Depends 65% on trusted code (statement 48%, assumptions 1%, plumbing 16%) of 115 lines.
+/// Depends 51% on trusted code (statement 31%, assumptions 1%, plumbing 19%) of 176 lines.
 pub(crate) fn variable_injective<F: Family>(input: &inputs::VariableInjective) -> bool {
     let a = &input.a;
     let b = &input.b;
@@ -60,7 +60,7 @@ pub(crate) fn variable_injective<F: Family>(input: &inputs::VariableInjective) -
 /// without metadata is padded with zeros, so a frame without a presence marker would give it the
 /// encoding of a commit with all-zero metadata.
 /// Public entrypoint: `<Operation as Write>::write`, `Location::new`.
-/// Depends 56% on trusted code (statement 38%, assumptions 1%, plumbing 17%) of 110 lines.
+/// Depends 46% on trusted code (statement 26%, assumptions 0%, plumbing 20%) of 166 lines.
 pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
     input: &inputs::FixedInjective,
 ) -> bool {
@@ -87,7 +87,7 @@ pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
 /// the bytes at a location is not enough, and the claim needs `variable_injective` to bind the
 /// operation.
 /// Public entrypoint: `<Operation as Write>::write`, `<Proof as ProofExt>::verify`, `Location::as_u64`, `Location::new`, `qmdb::hasher`.
-/// Depends 42% on trusted code (statement 13%, assumptions 0%, plumbing 29%) of 1127 lines.
+/// Depends 36% on trusted code (statement 11%, assumptions 0%, plumbing 25%) of 1367 lines.
 pub(crate) fn value_binding<F: Family, H: Hasher>(
     input: &inputs::ValueBinding<F, H::Digest>,
 ) -> bool {
@@ -181,7 +181,7 @@ pub(crate) fn value_binding<F: Family, H: Hasher>(
 /// Binding the bytes at one location does not cover it, as the two locations differ: it needs the
 /// root's commitment to the size.
 /// Public entrypoint: `<Operation as Write>::write`, `<Proof as ProofExt>::verify`, `Location::as_u64`, `Location::new`, `qmdb::hasher`.
-/// Depends 43% on trusted code (statement 15%, assumptions 0%, plumbing 28%) of 1150 lines.
+/// Depends 37% on trusted code (statement 12%, assumptions 0%, plumbing 25%) of 1390 lines.
 pub(crate) fn commit_binding<F: Family, H: Hasher>(
     input: &inputs::CommitBinding<F, H::Digest>,
 ) -> bool {

@@ -1,12 +1,12 @@
 //! What the Reed-Solomon scheme guarantees, stated in Rust and proved in Lean.
 //!
 //! Production encodes, checks and decodes through `rules.rs`, over an abstract erasure code and
-//! vector commitment. `verification/coding` compiles `rules.rs` and this module unchanged,
+//! vector commitment. `cargo lawful` compiles `rules.rs` and this module unchanged,
 //! extracts them to Lean with Aeneas and proves that every function of [`claims`] returns
 //! `true` on every input, for every implementation of its traits whose functions return.
 //!
 //! The module is split by how much review each part needs, in the layout every formal module
-//! follows (`verification/README.md`):
+//! follows (`formal/README.md`):
 //!
 //! - [`claims`]: the claims, each taking the model (or any `Backend`, for the claims that hold
 //!   on every one) and its input from [`claims::inputs`], and in [`claims::terms`] what they are

@@ -28,7 +28,7 @@ use terms::{active, linked};
 /// Every honest database is linked, and a verifier that omitted the `query == key` check, included
 /// `next` in the span, or treated every span as wrapping would accept an active key.
 /// Public entrypoint: `ExclusionProof::verify`.
-/// Depends 59% on trusted code (statement 59%, assumptions 0%, plumbing 0%) of 73 lines.
+/// Depends 69% on trusted code (statement 51%, assumptions 0%, plumbing 18%) of 121 lines.
 pub(crate) fn exclusion_sound<F: Graftable, V: ValueEncoding, D: Digest, H: Hasher<Digest = D>>(
     op_proof: OperationProof<F, D, [u8; 1]>,
     root: &D,
@@ -68,7 +68,7 @@ where
 /// above the largest without a proof, and one that treated every span as wrapping would let several
 /// updates claim the same key.
 /// Public entrypoint: `<Update as Clone>::clone`, `ExclusionProof::verify`.
-/// Depends 64% on trusted code (statement 51%, assumptions 0%, plumbing 13%) of 83 lines.
+/// Depends 76% on trusted code (statement 38%, assumptions 0%, plumbing 38%) of 154 lines.
 pub(crate) fn exclusion_complete<
     F: Graftable,
     V: ValueEncoding,

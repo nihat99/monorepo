@@ -2,7 +2,7 @@
 //!
 //! Production verifies ranges, a single element included, with `proof/range.rs` and multi-proofs
 //! with `proof/multi.rs`; the public verifiers `Proof::verify_range_inclusion` and
-//! `Proof::verify_multi_inclusion` of `proof.rs` run them. `verification/merkle` extracts
+//! `Proof::verify_multi_inclusion` of `proof.rs` run them. `cargo lawful` extracts
 //! `commonware-storage` from this module's claims to Lean with Charon and Aeneas and proves that
 //! every function of `claims` returns `true` on every input, for every implementation of its
 //! traits (`Nodes`, or `Family` and `Hasher`, and `AsRef<[u8]>` for elements) and of the

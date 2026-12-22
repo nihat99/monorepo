@@ -1,12 +1,8 @@
 //! What the SAKE handshake guarantees, stated in Rust and proved in Lean.
 //!
-//! Production runs every step of the handshake through `rules.rs`, over abstract transcripts,
-//! identities and key exchange. `verification/sake` compiles `rules.rs` and this module
-//! unchanged, extracts them to Lean with Aeneas and proves that every function of [`claims`]
-//! returns `true` on every input, for every implementation of its traits whose functions return.
-//! `verification/sake_public` extracts the claims about production's public steps of
-//! `protocol.rs` from `commonware-cryptography` itself, and proves them for every implementation
-//! of the BLAKE3, X25519 and codec functions they reach that returns.
+//! Cargo lawful extracts both the handshake model in `environment/rules.rs` and production's
+//! public steps in `protocol.rs`. Four refinement claims compare their results. The public
+//! claims assume the BLAKE3, X25519 and codec functions they reach return.
 //! The claims about single steps hold for every hash, and exhibit a collision where a hash with
 //! collisions could break them. The claims about runs run the steps on a symbolic instance of the
 //! traits, against an attacker who controls the network and the schedule and can compromise
@@ -44,7 +40,7 @@
     clippy::missing_const_for_fn,
     reason = "Claims and their harness run on arbitrary inputs, not at compile time."
 )]
-// verification/sake_public extracts the claims about production's public steps without the tests
+// cargo lawful extracts the claims about production's public steps without the tests
 // and the fuzz glue, the only callers of the rest of this module.
 #![cfg_attr(lawful, allow(dead_code))]
 

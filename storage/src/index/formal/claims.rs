@@ -30,8 +30,8 @@ use terms::{same_values, too_long};
 /// through `Iterator::next` of `Values` (which `Unordered::get` returns). `Unordered::get_mut` is
 /// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
 /// rejects as a type argument, so the claim runs the cursor on the harness's maps.
-/// Public entrypoint: `Cursor::insert`, `Cursor::next`, `Cursor::update`.
-/// Depends 36% on trusted code (statement 9%, assumptions 0%, plumbing 27%) of 196 lines.
+/// Public entrypoint: `<storage::ChainCursor as index::Cursor>::next`.
+/// Depends 37% on trusted code (statement 9%, assumptions 0%, plumbing 28%) of 195 lines.
 pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &inputs::Chain) -> bool {
     let head = input.head;
     if too_long(&input.chain) {
@@ -54,8 +54,8 @@ pub(crate) fn chain_visits<M: Tally + Copy + Send + Sync>(env: &M, input: &input
 /// through `Iterator::next` of `Values` (which `Unordered::get` returns). `Unordered::get_mut` is
 /// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
 /// rejects as a type argument, so the claim runs the cursor on the harness's maps.
-/// Public entrypoint: `Cursor::insert`, `Cursor::next`, `Cursor::update`.
-/// Depends 38% on trusted code (statement 10%, assumptions 0%, plumbing 28%) of 239 lines.
+/// Public entrypoint: `<storage::ChainCursor as index::Cursor>::next`, `<storage::ChainCursor as index::Cursor>::update`.
+/// Depends 38% on trusted code (statement 10%, assumptions 0%, plumbing 28%) of 238 lines.
 pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(
     env: &M,
     input: &inputs::UpdateReplaces,
@@ -84,8 +84,8 @@ pub(crate) fn update_replaces<M: Tally + Copy + Send + Sync>(
 /// through `Iterator::next` of `Values` (which `Unordered::get` returns). `Unordered::get_mut` is
 /// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
 /// rejects as a type argument, so the claim runs the cursor on the harness's maps.
-/// Public entrypoint: `Cursor::insert`, `Cursor::next`, `Cursor::update`.
-/// Depends 31% on trusted code (statement 8%, assumptions 0%, plumbing 23%) of 261 lines.
+/// Public entrypoint: `<storage::ChainCursor as index::Cursor>::insert`, `<storage::ChainCursor as index::Cursor>::next`.
+/// Depends 33% on trusted code (statement 9%, assumptions 0%, plumbing 24%) of 253 lines.
 pub(crate) fn insert_appends<M: Tally + Copy + Send + Sync>(
     env: &M,
     input: &inputs::InsertAppends,

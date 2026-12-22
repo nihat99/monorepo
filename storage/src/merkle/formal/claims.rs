@@ -44,7 +44,8 @@ use terms::{descends, is_collision, merkle_preconditions, reflexive, selects};
 /// a `range_root` that did not tie each element to its position would break it; so would a
 /// verifier that skipped `range_root`, passed it other arguments than the leaf count, inactive
 /// peaks, start and elements the caller gave, or ignored its error.
-/// Depends 53% on trusted code (statement 11%, assumptions 0%, plumbing 42%) of 1297 lines.
+/// Public entrypoint: `Location::as_u64`, `Proof::verify_range_inclusion`.
+/// Depends 54% on trusted code (statement 11%, assumptions 0%, plumbing 43%) of 1280 lines.
 pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::VerifyRangeBinding<F, H::Digest, E>,
@@ -143,7 +144,8 @@ pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// `verify_multi_inclusion`. A `multi_root` that did not tie each element to its location would
 /// break it, and so would a verifier that skipped `multi_root` or passed it other elements, leaf
 /// count or inactive peaks than the caller gave.
-/// Depends 48% on trusted code (statement 9%, assumptions 0%, plumbing 39%) of 1205 lines.
+/// Public entrypoint: `Location::as_u64`, `Proof::verify_multi_inclusion`.
+/// Depends 50% on trusted code (statement 9%, assumptions 0%, plumbing 41%) of 1195 lines.
 pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::VerifyMultiBinding<F, H::Digest, E>,
@@ -256,7 +258,8 @@ pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// every proof production builds fail. The hypotheses hold on production's MMR and MMB, which the
 /// fuzzer asserts with `multi_completeness_applies`, and the claim pins the root to the one
 /// `range_root` gives.
-/// Depends 14% on trusted code (statement 7%, assumptions 7%, plumbing 0%) of 1048 lines.
+/// Public entrypoint: `Location::as_u64`, `Proof::verify_multi_inclusion`.
+/// Depends 14% on trusted code (statement 7%, assumptions 7%, plumbing 0%) of 1007 lines.
 pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::MultiCompleteness<F, E>,
@@ -325,7 +328,8 @@ pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// siblings in another order. The hypotheses hold on production's MMR and MMB under both
 /// baggings, which the fuzzer and the tests assert with `range_completeness_applies`, and the
 /// claim pins the root to the one `range_root` gives.
-/// Depends 11% on trusted code (statement 8%, assumptions 3%, plumbing 0%) of 1007 lines.
+/// Public entrypoint: `<Position as Deref>::deref`, `Location::new`, `Proof::verify_element_inclusion`, `Proof::verify_range_inclusion`, `RangePlan::build`, `RangePlan::new`.
+/// Depends 11% on trusted code (statement 8%, assumptions 3%, plumbing 0%) of 961 lines.
 pub(crate) fn range_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     hasher: &H,
     input: &inputs::RangeCompleteness<E>,

@@ -3,7 +3,7 @@
 //! by element, and the encoding and decoding schedules of both rates are MDS on one element per
 //! shard.
 //!
-//! `verification/reed_solomon` compiles `engine/field.rs`, `engine/fwht.rs`,
+//! `cargo lawful` compiles `engine/tables.rs`, `engine/fwht.rs`,
 //! `engine/transform.rs`, `rate/schedule.rs` and this module unchanged, extracts them to Lean
 //! with Aeneas and proves that every function of [`claims`] returns `true` on every input.
 //!

@@ -110,7 +110,7 @@ mod error;
 pub use crate::x25519::{EphemeralPublicKey, SecretKey, X25519};
 pub use error::Error;
 
-// The formal module is fuzz glue like crate::fuzz, so it is as unstable. verification/sake
+// The formal module is fuzz glue like crate::fuzz, so it is as unstable. cargo lawful
 // extracts it from this crate with `--cfg lawful`.
 commonware_macros::stability_scope!(ALPHA, cfg(any(test, feature = "fuzz", lawful)) {
     mod formal;

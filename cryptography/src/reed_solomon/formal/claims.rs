@@ -134,12 +134,7 @@ pub fn chunk_mul_add_is_elementwise(input: &inputs::ChunkMulAddIsElementwise) ->
 /// originals or a wrong offset, and garbage after the originals cannot change them. Exactly one
 /// such polynomial exists (`codeword_exists` and `codeword_unique` in Lean), so the hypothesis
 /// holds for every input and the claim fixes each recovery shard.
-/// Public entrypoint: `reed_solomon::rate::HighRateEncoder::encode`, which runs `encode_high` on
-/// the shards of `add_original_shard`, and `reed_solomon::Encoder::encode` when `DefaultRate` picks
-/// the high rate (not called: Aeneas rejects the rate traits `Rate`, `RateEncoder` and
-/// `RateDecoder`, which name each other through associated types, and the engines' constructors,
-/// which read `LazyLock` statics of function pointers; and the proofs are about one element per
-/// shard, not the 64-byte chunks that `EngineWork` hands the engine).
+/// Public entrypoint: none (Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers).
 /// Depends 33% on trusted code (statement 5%, assumptions 28%, plumbing 0%) of 678 lines.
 pub fn encode_high_evaluates_codeword_polynomial(
     input: &inputs::EncodeHighEvaluatesCodewordPolynomial,
@@ -187,9 +182,7 @@ pub fn encode_high_evaluates_codeword_polynomial(
 /// with the existence of a codeword polynomial for every input, which is a Lean theorem and not a
 /// claim; this claim states linearity on production's outputs with no codeword hypothesis, so an
 /// encoder that added a constant or depended on its inputs in any nonlinear way would fail it.
-/// Public entrypoint: `reed_solomon::rate::HighRateEncoder::encode` and
-/// `reed_solomon::Encoder::encode` (not called: as for
-/// `encode_high_evaluates_codeword_polynomial`).
+/// Public entrypoint: none (as for `encode_high_evaluates_codeword_polynomial`).
 /// Depends 27% on trusted code (statement 4%, assumptions 21%, plumbing 2%) of 614 lines.
 pub fn encode_high_is_linear(input: &inputs::EncodeHighIsLinear) -> bool {
     let a = &input.a;
@@ -236,14 +229,8 @@ pub fn encode_high_is_linear(input: &inputs::EncodeHighIsLinear) -> bool {
 /// This is the MDS property: no choice of `original_count` received shards, and no leftover
 /// contents of the buffer, makes the decoder return a wrong original. Every honest run with enough
 /// shards meets the hypothesis, and the claim fixes each restored value.
-/// Public entrypoint: `reed_solomon::rate::HighRateDecoder::decode`, which runs `eval_erasures` and
-/// `decode_high` on the shards of `add_original_shard` and `add_recovery_shard`, and
-/// `reed_solomon::Decoder::decode` when `DefaultRate` picks the high rate (not called: Aeneas
-/// rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through
-/// associated types, and the engines' constructors, which read `LazyLock` statics of function
-/// pointers, and `eval_erasures` reads its Walsh kernel from such a static; and the proofs are
-/// about one element per shard, not the 64-byte chunks that `EngineWork` hands the engine).
-/// Depends 26% on trusted code (statement 7%, assumptions 16%, plumbing 3%) of 942 lines.
+/// Public entrypoint: none (Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers).
+/// Depends 26% on trusted code (statement 7%, assumptions 16%, plumbing 3%) of 926 lines.
 pub fn decode_high_restores_erasures(input: &inputs::DecodeHighRestoresErasures) -> bool {
     let work = &input.work;
     let original_count = input.original_count;
@@ -320,12 +307,7 @@ pub fn decode_high_restores_erasures(input: &inputs::DecodeHighRestoresErasures)
 /// shards that are not values of the codeword, such as a wrong chunk offset or unzeroed padding.
 /// Exactly one such polynomial exists (`codeword_exists` and `codeword_unique` in Lean), so the
 /// hypothesis holds for every input and the claim fixes each recovery shard.
-/// Public entrypoint: `reed_solomon::rate::LowRateEncoder::encode`, which runs `encode_low` on the
-/// shards of `add_original_shard`, and `reed_solomon::Encoder::encode` when `DefaultRate` picks the
-/// low rate (not called: Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`,
-/// which name each other through associated types, and the engines' constructors, which read
-/// `LazyLock` statics of function pointers; and the proofs are about one element per shard, not the
-/// 64-byte chunks that `EngineWork` hands the engine).
+/// Public entrypoint: none (Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers).
 /// Depends 33% on trusted code (statement 5%, assumptions 28%, plumbing 0%) of 668 lines.
 pub fn encode_low_evaluates_codeword_polynomial(
     input: &inputs::EncodeLowEvaluatesCodewordPolynomial,
@@ -371,8 +353,7 @@ pub fn encode_low_evaluates_codeword_polynomial(
 /// with the existence of a codeword polynomial for every input, which is a Lean theorem and not a
 /// claim; this claim states linearity on production's outputs with no codeword hypothesis, so an
 /// encoder that added a constant or depended on its inputs in any nonlinear way would fail it.
-/// Public entrypoint: `reed_solomon::rate::LowRateEncoder::encode` and
-/// `reed_solomon::Encoder::encode` (not called: as for `encode_low_evaluates_codeword_polynomial`).
+/// Public entrypoint: none (as for `encode_low_evaluates_codeword_polynomial`).
 /// Depends 27% on trusted code (statement 4%, assumptions 21%, plumbing 2%) of 611 lines.
 pub fn encode_low_is_linear(input: &inputs::EncodeLowIsLinear) -> bool {
     let a = &input.a;
@@ -421,14 +402,8 @@ pub fn encode_low_is_linear(input: &inputs::EncodeLowIsLinear) -> bool {
 /// contents of the buffer, makes the decoder return a wrong original. Every honest run with enough
 /// shards meets the hypothesis, it covers both paths of the erasure locator, and the claim fixes
 /// each restored value.
-/// Public entrypoint: `reed_solomon::rate::LowRateDecoder::decode`, which runs `with_erasures` and
-/// `decode_low` on the shards of `add_original_shard` and `add_recovery_shard`, and
-/// `reed_solomon::Decoder::decode` when `DefaultRate` picks the low rate (not called: Aeneas
-/// rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through
-/// associated types, and the engines' constructors, which read `LazyLock` statics of function
-/// pointers, and `with_erasures` reads its Walsh kernel from such a static; and the proofs are
-/// about one element per shard, not the 64-byte chunks that `EngineWork` hands the engine).
-/// Depends 26% on trusted code (statement 7%, assumptions 15%, plumbing 4%) of 1019 lines.
+/// Public entrypoint: none (Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers).
+/// Depends 27% on trusted code (statement 7%, assumptions 15%, plumbing 5%) of 1003 lines.
 pub fn decode_low_restores_erasures(input: &inputs::DecodeLowRestoresErasures) -> bool {
     let work = &input.work;
     let original_count = input.original_count;

@@ -4,7 +4,7 @@
 //!
 //! `listen_draws_after_verifying`, `listen_accepts_only` and `dial_accepts_only` call production's
 //! public steps in [`protocol`](super::super::protocol), with the signer, keys and random number
-//! generators of [`super::environment::model::public`]; `verification/sake_public` extracts them
+//! generators of [`super::environment::model::public`]; `cargo lawful` extracts them
 //! from `commonware-cryptography` and proves them for every BLAKE3, X25519 and codec function that
 //! returns. They are compiled only in `commonware-cryptography`. The other claims run the steps of
 //! [`rules`](super::environment::rules) that model the public steps: the claims about single steps on the
@@ -12,7 +12,7 @@
 //! the claim exhibits a collision instead; the claims about runs on the symbolic instance of
 //! [`super::environment::model::instance`], over the terms of
 //! [`super::environment::model::symbolic`], against the attacker of [`attacker`].
-//! `verification/sake` extracts these.
+//! `cargo lawful` extracts these.
 
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
@@ -50,11 +50,8 @@ use terms::{
 /// hash. The claims that limit what a step accepts hold for steps that reject everything; this one
 /// rules that out. It pins the result, two equal transcripts, not only that each step returns
 /// `Ok`.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: the statement is about
-/// transcripts, signatures or keys that are terms, while through the public functions BLAKE3 and
-/// X25519 are external functions of which a claim assumes only that they return; see the README).
-/// Depends 56% on trusted code (statement 21%, assumptions 35%, plumbing 0%) of 357 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 21%, assumptions 35%, plumbing 44%) of 357 lines.
 pub(crate) fn handshake_completes<H: Hash<Term>>(
     hash: &H,
     input: &inputs::HandshakeCompletes,
@@ -135,10 +132,8 @@ where
 /// another listener or with its own ephemeral key, as `unbound_keys_admit_man_in_the_middle` in
 /// `tests.rs` does. A transcript that leaves out any of these fields, as `Unbound` leaves out the
 /// keys, lets two such dialers sign alike without a collision.
-/// Public entrypoint: `handshake::sake::dial_start` (not called: the statement is about
-/// transcripts, signatures or keys that are terms, while through the public functions BLAKE3 and
-/// X25519 are external functions of which a claim assumes only that they return; see the README).
-/// Depends 77% on trusted code (statement 19%, assumptions 41%, plumbing 17%) of 191 lines.
+/// Public entrypoint: `handshake::sake::dial_start` (via `dial_start_matches_rules`).
+/// Depends 100% on trusted code (statement 19%, assumptions 41%, plumbing 40%) of 191 lines.
 pub(crate) fn dialer_signature_binds<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
     hash: &H,
     kex: &K,
@@ -173,10 +168,8 @@ where
 /// either key or move the answer to another handshake. A transcript that leaves out the `Syn`'s
 /// key, as `Unbound` does, lets two listeners that differ only in it sign alike without a
 /// collision.
-/// Public entrypoint: `handshake::sake::listen_start` (not called: the statement is about
-/// transcripts, signatures or keys that are terms, while through the public functions BLAKE3 and
-/// X25519 are external functions of which a claim assumes only that they return; see the README).
-/// Depends 74% on trusted code (statement 17%, assumptions 41%, plumbing 16%) of 259 lines.
+/// Public entrypoint: `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 17%, assumptions 41%, plumbing 42%) of 259 lines.
 pub(crate) fn listener_signature_binds<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
     hash: &H,
     kex: &K,
@@ -216,11 +209,8 @@ where
 /// participant's signature made in one role as that participant's signature in the other. Both
 /// roles sign under the same identity key and commit the same kinds of fields, so only the layout
 /// of the two transcripts keeps them apart.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start` (not called:
-/// the statement is about transcripts, signatures or keys that are terms, while through the public
-/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
-/// return; see the README).
-/// Depends 65% on trusted code (statement 11%, assumptions 33%, plumbing 21%) of 317 lines.
+/// Public entrypoint: `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 11%, assumptions 33%, plumbing 56%) of 317 lines.
 pub(crate) fn roles_sign_different_transcripts<
     H: Hash<Term>,
     K: Exchange<Term, Term, Secret = usize>,
@@ -251,11 +241,8 @@ where
 /// version. Every claim about runs holds vacuously if `execute` never lets a peer finish, for
 /// example if the model's actions were wired wrongly; this run shows that it does. It pins the four
 /// events and the shared transcript, not only that the run returns.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 76% on trusted code (statement 12%, assumptions 64%, plumbing 0%) of 646 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 12%, assumptions 64%, plumbing 24%) of 646 lines.
 pub(crate) fn handshake_reachable(input: &inputs::HandshakeReachable) -> bool {
     if !within(input.listener_start, input.listener_end, input.dialer_now)
         || !within(input.dialer_start, input.dialer_end, input.listener_now)
@@ -312,11 +299,8 @@ pub(crate) fn handshake_reachable(input: &inputs::HandshakeReachable) -> bool {
 /// key. An honest run meets its hypothesis (`handshake_reachable`), and a listener signature that
 /// does not cover the dialer's key breaks it (`unbound_keys_admit_man_in_the_middle` in
 /// `tests.rs`).
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 75% on trusted code (statement 9%, assumptions 66%, plumbing 0%) of 631 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 9%, assumptions 66%, plumbing 25%) of 631 lines.
 pub(crate) fn dialer_authentication(input: &inputs::AtTime) -> bool {
     if too_long(&input.schedule) {
         return true;
@@ -351,11 +335,8 @@ pub(crate) fn dialer_authentication(input: &inputs::AtTime) -> bool {
 /// rests on the dialer's signature. It rules out impersonating the dialer to a listener. Resting on
 /// the signature alone, it holds even when what a peer kept leaked, where
 /// `listener_key_confirmation` says nothing.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 76% on trusted code (statement 11%, assumptions 65%, plumbing 0%) of 640 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 11%, assumptions 65%, plumbing 24%) of 640 lines.
 pub(crate) fn listener_authentication(input: &inputs::AtTime) -> bool {
     if too_long(&input.schedule) {
         return true;
@@ -391,11 +372,8 @@ pub(crate) fn listener_authentication(input: &inputs::AtTime) -> bool {
 /// attacker that computes it reads and forges the dialer's traffic. The signatures alone do not
 /// give it: the secret comes from the exchange of ephemeral keys, which an attacker who later
 /// learns both identity keys still cannot compute.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 76% on trusted code (statement 13%, assumptions 63%, plumbing 0%) of 656 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 13%, assumptions 63%, plumbing 24%) of 656 lines.
 pub(crate) fn dialer_secrecy(input: &inputs::Secrecy) -> bool {
     if too_long(&input.schedule) {
         return true;
@@ -420,11 +398,8 @@ pub(crate) fn dialer_secrecy(input: &inputs::Secrecy) -> bool {
 /// leaked, at any time. As for `dialer_secrecy`, an attacker that computes the transcript reads and
 /// forges the listener's traffic. It is stated for every finish of a listener, whether or not its
 /// dialer finished, which `dialer_secrecy` does not reach.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 76% on trusted code (statement 13%, assumptions 63%, plumbing 0%) of 654 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 13%, assumptions 63%, plumbing 24%) of 654 lines.
 pub(crate) fn listener_secrecy(input: &inputs::Secrecy) -> bool {
     if too_long(&input.schedule) {
         return true;
@@ -450,11 +425,8 @@ pub(crate) fn listener_secrecy(input: &inputs::Secrecy) -> bool {
 /// dialer's `Ack`: the attacker can send that confirmation in any run, and no dialer finished with
 /// that transcript. It closes the gap `listener_authentication` leaves, where a replayed `Syn` gets
 /// a listener to answer.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 76% on trusted code (statement 13%, assumptions 63%, plumbing 0%) of 659 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 13%, assumptions 63%, plumbing 24%) of 659 lines.
 pub(crate) fn listener_key_confirmation(input: &inputs::AtTime) -> bool {
     if too_long(&input.schedule) {
         return true;
@@ -498,11 +470,8 @@ pub(crate) fn listener_key_confirmation(input: &inputs::AtTime) -> bool {
 /// finish with a key already in use. It holds because each session commits an ephemeral key of a
 /// fresh secret, even when the attacker replays every message; steps that reused a secret would
 /// break it.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 74% on trusted code (statement 4%, assumptions 70%, plumbing 0%) of 595 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 4%, assumptions 70%, plumbing 26%) of 595 lines.
 pub(crate) fn injective_agreement(input: &inputs::InjectiveAgreement) -> bool {
     if too_long(&input.schedule) {
         return true;
@@ -533,11 +502,8 @@ pub(crate) fn injective_agreement(input: &inputs::InjectiveAgreement) -> bool {
 /// `dial_end` and `listen_end` take it by value. It rules out recovering a finished session's key
 /// by compromising either peer later. A model whose last steps borrowed what was kept, leaving it
 /// in the session, would break it.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end`, `handshake::sake::listen_end` (not called: a run composes the steps
-/// over symbolic terms, and the public functions take BLAKE3 and X25519 values with no seam that
-/// instantiates them as terms; see the README).
-/// Depends 76% on trusted code (statement 14%, assumptions 62%, plumbing 0%) of 666 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_end` (via `listen_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 14%, assumptions 62%, plumbing 24%) of 666 lines.
 pub(crate) fn erasure(input: &inputs::Erasure) -> bool {
     if too_long(&input.schedule) {
         return true;
@@ -591,11 +557,8 @@ pub(crate) fn erasure(input: &inputs::Erasure) -> bool {
 /// whose peers run different versions, so the guarantees of each version describe only its own
 /// runs. Its hypothesis is met by every honest dialer, and both the committed version and the place
 /// of the dialer's identity keep the two transcripts apart.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start` (not called:
-/// the statement is about transcripts, signatures or keys that are terms, while through the public
-/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
-/// return; see the README).
-/// Depends 64% on trusted code (statement 21%, assumptions 35%, plumbing 8%) of 307 lines.
+/// Public entrypoint: `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 21%, assumptions 35%, plumbing 44%) of 307 lines.
 pub(crate) fn listener_rejects_other_version<
     H: Hash<Term>,
     K: Exchange<Term, Term, Secret = usize>,
@@ -668,11 +631,8 @@ where
 /// collide. With `listener_rejects_other_version` it rules out a handshake whose peers run
 /// different versions, in either direction. It covers every `Syn`, including one the attacker
 /// forged for the listener's version, not only the dialer's own.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start`,
-/// `handshake::sake::dial_end` (not called: the statement is about transcripts, signatures or keys
-/// that are terms, while through the public functions BLAKE3 and X25519 are external functions of
-/// which a claim assumes only that they return; see the README).
-/// Depends 57% on trusted code (statement 21%, assumptions 31%, plumbing 5%) of 338 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 21%, assumptions 31%, plumbing 48%) of 338 lines.
 pub(crate) fn dialer_rejects_other_version<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(
     hash: &H,
     kex: &K,
@@ -751,11 +711,8 @@ where
 /// attacker knows without any secret key, so accepting it hands the attacker the session key. It
 /// holds only because both steps reject when `exchange` fails; a step that ignored its result would
 /// break it.
-/// Public entrypoint: `handshake::sake::listen_start`, `handshake::sake::dial_end` (not called: the
-/// statement is about transcripts, signatures or keys that are terms, while through the public
-/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
-/// return; see the README).
-/// Depends 64% on trusted code (statement 18%, assumptions 44%, plumbing 2%) of 286 lines.
+/// Public entrypoint: `handshake::sake::dial_end` (via `dial_end_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 18%, assumptions 44%, plumbing 38%) of 286 lines.
 pub(crate) fn steps_reject_low_order<H: Hash<Term>>(
     hash: &H,
     input: &inputs::StepsRejectLowOrder<H::Digest>,
@@ -811,11 +768,8 @@ where
 /// accepted other bytes would commit a key the dialer never signed and end with a transcript the
 /// dialer does not compute. Since a re-encoded key gives the same secret, only the signature over
 /// the bytes stops it.
-/// Public entrypoint: `handshake::sake::dial_start`, `handshake::sake::listen_start` (not called:
-/// the statement is about transcripts, signatures or keys that are terms, while through the public
-/// functions BLAKE3 and X25519 are external functions of which a claim assumes only that they
-/// return; see the README).
-/// Depends 65% on trusted code (statement 23%, assumptions 34%, plumbing 8%) of 316 lines.
+/// Public entrypoint: `handshake::sake::dial_start` (via `dial_start_matches_rules`), `handshake::sake::listen_start` (via `listen_start_matches_rules`).
+/// Depends 100% on trusted code (statement 23%, assumptions 34%, plumbing 43%) of 316 lines.
 pub(crate) fn listener_rejects_reencoded_key<
     H: Hash<Term>,
     K: Exchange<Term, Term, Secret = usize>,
@@ -898,7 +852,8 @@ where
 /// stale `Syn` costs the listener no draw and no key generation, which bounds the work an attacker
 /// forces with `Syn`s it cannot sign. A listener that drew first, as `dial_start` does, reaches
 /// the panicking generator on every such `Syn` and breaks the claim.
-/// Depends 34% on trusted code (statement 2%, assumptions 25%, plumbing 7%) of 432 lines.
+/// Public entrypoint: `Context::new`, `Names::new`, `handshake::sake::listen_start`.
+/// Depends 38% on trusted code (statement 4%, assumptions 26%, plumbing 8%) of 424 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
     let first = protocol::listen_start(
@@ -925,7 +880,8 @@ pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
 /// implementation of the transcript, X25519 and codec functions it calls. It rules out a listener
 /// that answers a `Syn` of another identity or from outside its range. A step that skipped the
 /// range or verified against a key other than the expected dialer's would break it.
-/// Depends 30% on trusted code (statement 4%, assumptions 22%, plumbing 4%) of 408 lines.
+/// Public entrypoint: `Context::new`, `Names::new`, `handshake::sake::listen_start`.
+/// Depends 32% on trusted code (statement 4%, assumptions 24%, plumbing 4%) of 390 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
@@ -946,7 +902,8 @@ pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
 /// the range or verified against a key other than the expected listener's would break it. Unlike
 /// the claims about runs, it does not say which transcript the signature covers: the signatures
 /// here name only their signer, and the transcript is opaque.
-/// Depends 28% on trusted code (statement 4%, assumptions 20%, plumbing 4%) of 449 lines.
+/// Public entrypoint: `Context::new`, `Names::new`, `handshake::sake::dial_end`, `handshake::sake::dial_start`.
+/// Depends 30% on trusted code (statement 4%, assumptions 21%, plumbing 5%) of 441 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
     let dialer = &input.dialer;
@@ -964,6 +921,8 @@ pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
 /// peer context, production's public `dial_start` produces the same ephemeral key, transcript,
 /// peer identity, timestamp window, and `Syn` message as `rules::dial_start` instantiated with
 /// production's BLAKE3 transcript and X25519 key exchange.
+/// Public entrypoint: `Context::new`, `Names::new`, `Transcript::commit`, `handshake::sake::dial_start`.
+/// Depends 48% on trusted code (statement 5%, assumptions 30%, plumbing 13%) of 541 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
     let (state, msg) = protocol::dial_start(Zeros, public_context(peer), names(peer));
@@ -998,6 +957,8 @@ pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
 /// listener context and `Syn`, production's public `listen_start` produces the same secret
 /// transcript and `SynAck` (or the same rejection reason) as `rules::listen_start` instantiated
 /// with production's BLAKE3 transcript and X25519 key exchange.
+/// Public entrypoint: `Context::new`, `Names::new`, `Transcript::commit`, `handshake::sake::listen_start`.
+/// Depends 53% on trusted code (statement 7%, assumptions 27%, plumbing 19%) of 637 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
@@ -1048,6 +1009,8 @@ pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
 /// `dial_start`, on every `SynAck`, production's public `dial_end` produces the same `Ack`
 /// confirmation and final transcript (or the same rejection reason) as `rules::dial_end`
 /// instantiated with production's BLAKE3 transcript and X25519 key exchange.
+/// Public entrypoint: `Context::new`, `Names::new`, `handshake::sake::dial_end`, `handshake::sake::dial_start`.
+/// Depends 50% on trusted code (statement 6%, assumptions 25%, plumbing 19%) of 688 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
     let dialer = &input.dialer;
@@ -1094,6 +1057,8 @@ pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
 /// listener state and `Ack`, production's public `listen_end` produces the same final transcript
 /// (or rejects with `InvalidConfirmation`) as `rules::listen_end` instantiated with production's
 /// BLAKE3 transcript.
+/// Public entrypoint: `Context::new`, `handshake::sake::listen_end`.
+/// Depends 27% on trusted code (statement 7%, assumptions 7%, plumbing 13%) of 208 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_end_matches_rules(input: &inputs::ListenEnd) -> bool {
     let (_, transcript1, _, _, _, _) = public_context(&input.listener).into_parts();

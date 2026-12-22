@@ -15,8 +15,6 @@
 
 #[path = "model/instance.rs"]
 pub(crate) mod instance;
-// Compiled only in commonware-cryptography: verification/sake compiles rules.rs without
-// protocol.rs.
 #[cfg(any(test, feature = "fuzz", lawful))]
 #[path = "model/public.rs"]
 pub(crate) mod public;

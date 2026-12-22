@@ -21,6 +21,7 @@ use terms::{fold, identity, is_fold_tree, reduce};
 /// production and the term records every call they receive, so the term shows the calls
 /// production makes for every accumulator; an implementation that folded an item into a merged
 /// accumulator, or skipped the last item, would return a term that is no fold tree.
+/// Public entrypoint: `<Sequential as Strategy>::fold`.
 /// Depends 75% on trusted code (statement 75%, assumptions 0%, plumbing 0%) of 60 lines.
 pub(crate) fn sequential_fold_is_fold_tree(input: &inputs::SequentialFoldIsFoldTree) -> bool {
     let term = Sequential.fold(input.items.iter(), identity, fold, reduce);

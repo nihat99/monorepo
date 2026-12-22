@@ -1404,7 +1404,7 @@ commonware_macros::stability_scope!(BETA {
         }
 
         // A loop over the items, not `fold_init` and `Iterator::fold`, keeps this function in
-        // the subset that verification/parallel extracts.
+        // the subset that cargo lawful extracts.
         fn fold<I, R, ID, F, RD>(&self, iter: I, identity: ID, fold_op: F, _reduce_op: RD) -> R
         where
             I: IntoIterator<Item: Send>,
@@ -2469,7 +2469,7 @@ commonware_macros::stability_scope!(ALPHA {
     pub mod fuzz;
 });
 
-// The formal module states claims that verification/parallel extracts from this crate with
+// The formal module states claims that cargo lawful extracts from this crate with
 // `--cfg lawful` and proves in Lean.
 commonware_macros::stability_scope!(ALPHA, cfg(any(test, lawful)) {
     mod formal;

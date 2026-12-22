@@ -3,7 +3,7 @@
 //! Every key whose translated key is the same shares one chain: production's `Cursor` and `Values`
 //! (`chain.rs`) walk and change it. `environment::harness` runs them on one chain, held by the
 //! maps `Slot` and `Chains` in place of the index's hash or tree map, and `claims` states what
-//! holds. `verification/qmdb` extracts this module and `chain.rs` from this crate to
+//! holds. `cargo lawful` extracts this module and `chain.rs` from this crate to
 //! Lean with Charon and Aeneas and proves that every function of `claims` returns `true` on every input.
 //!
 //! The claims range over every chain, so over every way an adversary makes keys collide, and over

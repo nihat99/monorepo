@@ -1,7 +1,7 @@
 #![no_main]
 
 //! Runs the formally verified claims about the floor walk, the index chain and exclusion proofs
-//! (`verification/qmdb`) on production.
+//! (`cargo lawful`) on production.
 
 use arbitrary::Arbitrary;
 use commonware_storage::{

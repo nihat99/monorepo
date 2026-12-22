@@ -9,11 +9,11 @@ Check that formal modules follow one file layout.
 
 Background
 ----------
-A formal module states, in Rust, the claims that verification/ proves in Lean: a formal.rs
-beside the code under proof, with its files in formal/. A verification crate compiles it
-unchanged through #[path], and Aeneas names every extracted function after its module path, so
+A formal module states, in Rust, the claims that cargo lawful proves in Lean: a formal.rs
+beside the code under proof, with its files in formal/. cargo lawful extracts it
+from its crate, and Aeneas names every extracted function after its module path, so
 the layout is also how the proofs name what they prove. These rules keep every target organised
-the same way (see verification/README.md).
+the same way (see formal/README.md).
 
 Rules
 -----
@@ -27,7 +27,7 @@ Rules
    environment/model.rs (never environment_model.rs).
 4. Every file is declared by its parent as #[path = "<parent>/<name>.rs"] mod <name>;, so a
    file's name is its module's name. No mod.rs, no undeclared file, and no file module without
-   #[path] (the verification crates need it).
+   #[path].
 5. Names are snake_case.
 6. cargo lawful compiles a formal module with cfg(lawful): a #[cfg(...)] on the declaration of a
    formal module (mod formal;) or of an import from one (use ...formal...;, other than its fuzz
@@ -38,7 +38,7 @@ Rules
    (#![cfg_attr(lawful, allow(dead_code))]): cargo lawful compiles it for the claims alone,
    without the tests and the fuzzer that call the rest, and the workspace denies warnings.
 8. Every function listed under `-abstract-externals` in `lawful.toml` is documented in a row
-   of the `## What is not proved` table of a `verification/*/README.md`.
+   of the `## What is not proved` table of a `formal/*.md`.
 
 Usage
 -----
@@ -77,12 +77,12 @@ def git(root: Path, *args: str) -> str:
 
 
 def source_files(root: Path) -> list[Path]:
-    """Rust files that git tracks or would track, outside verification/."""
+    """Rust files that git tracks or would track."""
     out = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--", "*.rs")
     return [
         root / line
         for line in out.splitlines()
-        if not line.startswith("verification/") and (root / line).is_file()
+        if (root / line).is_file()
     ]
 
 
@@ -117,6 +117,8 @@ class Checker:
         roles = ", ".join(ROLES)
         files = {}
         for entry in sorted(directory.iterdir()):
+            if top and entry.is_file() and entry.suffix == ".md":
+                continue
             misplaced = entry.stem == "attacker" and where != ATTACKER
             if misplaced:
                 self.report(entry, f"the attacker belongs in {ATTACKER}/attacker.rs")
@@ -225,13 +227,10 @@ def abstract_externals(lawful_toml: Path) -> list[tuple[str, str]]:
     return found
 
 
-def documented_gaps(root: Path) -> str:
-    """Concatenate all table rows under '## What is not proved' in verification/*/README.md."""
-    verification = root / "verification"
-    if not verification.is_dir():
-        return ""
+def documented_gaps(directories: set[Path]) -> str:
+    """Read the gap tables beside the claims, including separate public-step guides."""
     rows: list[str] = []
-    for readme in sorted(verification.glob("*/README.md")):
+    for readme in sorted(p for directory in directories for p in directory.glob("*.md")):
         in_section = False
         for line in readme.read_text().splitlines():
             if line.startswith("## "):
@@ -242,17 +241,17 @@ def documented_gaps(root: Path) -> str:
     return "\n".join(rows)
 
 
-def check_abstract_externals(checker: Checker, root: Path):
+def check_abstract_externals(checker: Checker, root: Path, directories: set[Path]):
     """Rule 8: every -abstract-externals pattern in lawful.toml is documented under
-    '## What is not proved' in a verification/*/README.md."""
+    '## What is not proved' in a formal/*.md."""
     lawful_toml = root / "lawful.toml"
-    gaps = documented_gaps(root)
+    gaps = documented_gaps(directories)
     for pkg, pattern in abstract_externals(lawful_toml):
         if pattern not in gaps:
             checker.report(
                 lawful_toml,
                 f"-abstract-externals '{pattern}' (in package {pkg}) is not documented in any "
-                f"verification/*/README.md 'What is not proved' table",
+                f"formal/*.md 'What is not proved' table",
             )
 
 
@@ -283,13 +282,13 @@ def main() -> int:
     for path in files:
         if "formal" not in path.relative_to(root).parts[:-1] and path.name != "formal.rs":
             gates(checker, path)
-    check_abstract_externals(checker, root)
+    check_abstract_externals(checker, root, directories)
 
     for problem in checker.problems:
         print(problem, file=sys.stderr)
     if checker.problems:
         print(
-            f"{len(checker.problems)} formal layout problem(s); see verification/README.md",
+            f"{len(checker.problems)} formal layout problem(s); see formal/README.md",
             file=sys.stderr,
         )
         return 1

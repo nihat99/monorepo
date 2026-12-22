@@ -5,7 +5,7 @@
 //! picks after the update's own among the sorted active keys. `claims` states what production's
 //! `excludes` (`exclusion.rs`), which
 //! [`ExclusionProof::verify`](super::proof::ExclusionProof) runs on the update a proof opens,
-//! guarantees about such a database. `verification/qmdb` extracts this module, `exclusion.rs` and
+//! guarantees about such a database. `cargo lawful` extracts this module, `exclusion.rs` and
 //! `successor.rs` from this crate with Charon and Aeneas and proves that every function of
 //! `claims` returns `true` on every input.
 //!
