@@ -96,9 +96,9 @@ theorem listen_accepts_only_true : claim% commonware_cryptography.handshake.sake
   choose f1 hf1 using @h1
   choose f2 hf2 using @h2
   choose f3 hf3 using @h3
-  choose f4 c4 hf4 using @commit_pair ext @h4
-  choose f5 hf5 using h5
-  choose f6 hf6 using @h6
+  choose f4 hf4 using h4
+  choose f5 hf5 using @h5
+  choose f6 c6 hf6 using @commit_pair ext @h6
   choose f7 hf7 using h7
   choose f8 hf8 using h8
   choose f9 hf9 using h9
@@ -120,13 +120,13 @@ theorem listen_accepts_only_true : claim% commonware_cryptography.handshake.sake
     handshake.sake.protocol.SynAck.new,
     handshake.sake.protocol.SynAck.into_parts,
     handshake.sake.protocol.Ack.new,
-    handshake.sake.protocol.Ack.confirmation,
-    handshake.sake.protocol.DialState.dk,
-    handshake.sake.protocol.DialState.peer_identity,
-    handshake.sake.protocol.DialState.transcript,
-    handshake.sake.protocol.DialState.ok_timestamps,
+    handshake.sake.protocol.Ack.impl.confirmation,
+    handshake.sake.protocol.DialState.impl.dk,
+    handshake.sake.protocol.DialState.impl.peer_identity,
+    handshake.sake.protocol.DialState.impl.transcript,
+    handshake.sake.protocol.DialState.impl.ok_timestamps,
     handshake.sake.protocol.ListenState.new,
-    handshake.sake.protocol.ListenState.transcript,
+    handshake.sake.protocol.ListenState.impl.transcript,
     Version.transcript, Version.binds_identity_before_syn,
     Version.commit_names, Version.syn_summary,
     handshake.signed.start_transcript, handshake.signed.commit_syn, handshake.signed.commit_syn_ack,
@@ -174,9 +174,9 @@ theorem listen_draws_after_verifying_true : claim% commonware_cryptography.hands
   choose f1 hf1 using @h1
   choose f2 hf2 using @h2
   choose f3 hf3 using @h3
-  choose f4 c4 hf4 using @commit_pair ext @h4
-  choose f5 hf5 using h5
-  choose f6 hf6 using @h6
+  choose f4 hf4 using h4
+  choose f5 hf5 using @h5
+  choose f6 c6 hf6 using @commit_pair ext @h6
   choose f7 hf7 using h7
   choose f8 hf8 using h8
   choose f9 hf9 using h9
@@ -198,13 +198,13 @@ theorem listen_draws_after_verifying_true : claim% commonware_cryptography.hands
     handshake.sake.protocol.SynAck.new,
     handshake.sake.protocol.SynAck.into_parts,
     handshake.sake.protocol.Ack.new,
-    handshake.sake.protocol.Ack.confirmation,
-    handshake.sake.protocol.DialState.dk,
-    handshake.sake.protocol.DialState.peer_identity,
-    handshake.sake.protocol.DialState.transcript,
-    handshake.sake.protocol.DialState.ok_timestamps,
+    handshake.sake.protocol.Ack.impl.confirmation,
+    handshake.sake.protocol.DialState.impl.dk,
+    handshake.sake.protocol.DialState.impl.peer_identity,
+    handshake.sake.protocol.DialState.impl.transcript,
+    handshake.sake.protocol.DialState.impl.ok_timestamps,
     handshake.sake.protocol.ListenState.new,
-    handshake.sake.protocol.ListenState.transcript,
+    handshake.sake.protocol.ListenState.impl.transcript,
     Version.transcript, Version.binds_identity_before_syn,
     Version.commit_names, Version.syn_summary,
     handshake.signed.start_transcript, handshake.signed.commit_syn, handshake.signed.commit_syn_ack,
@@ -255,9 +255,9 @@ theorem dial_accepts_only_true : claim% commonware_cryptography.handshake.sake.f
   choose f1 hf1 using @h1
   choose f2 hf2 using @h2
   choose f3 hf3 using @h3
-  choose f4 c4 hf4 using @commit_pair ext @h4
-  choose f5 hf5 using h5
-  choose f6 hf6 using @h6
+  choose f4 hf4 using h4
+  choose f5 hf5 using @h5
+  choose f6 c6 hf6 using @commit_pair ext @h6
   choose f7 hf7 using h7
   choose f8 hf8 using h8
   choose f9 hf9 using h9
@@ -279,13 +279,13 @@ theorem dial_accepts_only_true : claim% commonware_cryptography.handshake.sake.f
     handshake.sake.protocol.SynAck.new,
     handshake.sake.protocol.SynAck.into_parts,
     handshake.sake.protocol.Ack.new,
-    handshake.sake.protocol.Ack.confirmation,
-    handshake.sake.protocol.DialState.dk,
-    handshake.sake.protocol.DialState.peer_identity,
-    handshake.sake.protocol.DialState.transcript,
-    handshake.sake.protocol.DialState.ok_timestamps,
+    handshake.sake.protocol.Ack.impl.confirmation,
+    handshake.sake.protocol.DialState.impl.dk,
+    handshake.sake.protocol.DialState.impl.peer_identity,
+    handshake.sake.protocol.DialState.impl.transcript,
+    handshake.sake.protocol.DialState.impl.ok_timestamps,
     handshake.sake.protocol.ListenState.new,
-    handshake.sake.protocol.ListenState.transcript,
+    handshake.sake.protocol.ListenState.impl.transcript,
     Version.transcript, Version.binds_identity_before_syn,
     Version.commit_names, Version.syn_summary,
     handshake.signed.start_transcript, handshake.signed.commit_syn, handshake.signed.commit_syn_ack,
@@ -337,9 +337,9 @@ theorem dial_start_matches_rules_true : claim% commonware_cryptography.handshake
   choose f1 hf1 using @h1
   choose f2 hf2 using @h2
   choose f3 hf3 using @h3
-  choose f4 c4 hf4 using @commit_pair ext @h4
-  choose f5 hf5 using h5
-  choose f6 hf6 using @h6
+  choose f4 hf4 using h4
+  choose f5 hf5 using @h5
+  choose f6 c6 hf6 using @commit_pair ext @h6
   choose f7 hf7 using h7
   choose f8 hf8 using h8
   choose f9 hf9 using h9
@@ -363,13 +363,13 @@ theorem dial_start_matches_rules_true : claim% commonware_cryptography.handshake
     handshake.sake.protocol.SynAck.new,
     handshake.sake.protocol.SynAck.into_parts,
     handshake.sake.protocol.Ack.new,
-    handshake.sake.protocol.Ack.confirmation,
-    handshake.sake.protocol.DialState.dk,
-    handshake.sake.protocol.DialState.peer_identity,
-    handshake.sake.protocol.DialState.transcript,
-    handshake.sake.protocol.DialState.ok_timestamps,
+    handshake.sake.protocol.Ack.impl.confirmation,
+    handshake.sake.protocol.DialState.impl.dk,
+    handshake.sake.protocol.DialState.impl.peer_identity,
+    handshake.sake.protocol.DialState.impl.transcript,
+    handshake.sake.protocol.DialState.impl.ok_timestamps,
     handshake.sake.protocol.ListenState.new,
-    handshake.sake.protocol.ListenState.transcript,
+    handshake.sake.protocol.ListenState.impl.transcript,
     Version.transcript, Version.binds_identity_before_syn,
     Version.commit_names, Version.syn_summary,
     handshake.signed.start_transcript, handshake.signed.commit_syn, handshake.signed.commit_syn_ack,
@@ -426,9 +426,9 @@ theorem listen_start_matches_rules_true : claim% commonware_cryptography.handsha
   choose f1 hf1 using @h1
   choose f2 hf2 using @h2
   choose f3 hf3 using @h3
-  choose f4 c4 hf4 using @commit_pair ext @h4
-  choose f5 hf5 using h5
-  choose f6 hf6 using @h6
+  choose f4 hf4 using h4
+  choose f5 hf5 using @h5
+  choose f6 c6 hf6 using @commit_pair ext @h6
   choose f7 hf7 using h7
   choose f8 hf8 using h8
   choose f9 hf9 using h9
@@ -455,13 +455,13 @@ theorem listen_start_matches_rules_true : claim% commonware_cryptography.handsha
     handshake.sake.protocol.SynAck.new,
     handshake.sake.protocol.SynAck.into_parts,
     handshake.sake.protocol.Ack.new,
-    handshake.sake.protocol.Ack.confirmation,
-    handshake.sake.protocol.DialState.dk,
-    handshake.sake.protocol.DialState.peer_identity,
-    handshake.sake.protocol.DialState.transcript,
-    handshake.sake.protocol.DialState.ok_timestamps,
+    handshake.sake.protocol.Ack.impl.confirmation,
+    handshake.sake.protocol.DialState.impl.dk,
+    handshake.sake.protocol.DialState.impl.peer_identity,
+    handshake.sake.protocol.DialState.impl.transcript,
+    handshake.sake.protocol.DialState.impl.ok_timestamps,
     handshake.sake.protocol.ListenState.new,
-    handshake.sake.protocol.ListenState.transcript,
+    handshake.sake.protocol.ListenState.impl.transcript,
     Version.transcript, Version.binds_identity_before_syn,
     Version.commit_names, Version.syn_summary, Window.contains,
     handshake.signed.start_transcript, handshake.signed.commit_syn, handshake.signed.commit_syn_ack,
@@ -529,9 +529,9 @@ theorem dial_end_matches_rules_true : claim% commonware_cryptography.handshake.s
   choose f1 hf1 using @h1
   choose f2 hf2 using @h2
   choose f3 hf3 using @h3
-  choose f4 c4 hf4 using @commit_pair ext @h4
-  choose f5 hf5 using h5
-  choose f6 hf6 using @h6
+  choose f4 hf4 using h4
+  choose f5 hf5 using @h5
+  choose f6 c6 hf6 using @commit_pair ext @h6
   choose f7 hf7 using h7
   choose f8 hf8 using h8
   choose f9 hf9 using h9
@@ -557,13 +557,13 @@ theorem dial_end_matches_rules_true : claim% commonware_cryptography.handshake.s
     handshake.sake.protocol.SynAck.new,
     handshake.sake.protocol.SynAck.into_parts,
     handshake.sake.protocol.Ack.new,
-    handshake.sake.protocol.Ack.confirmation,
-    handshake.sake.protocol.DialState.dk,
-    handshake.sake.protocol.DialState.peer_identity,
-    handshake.sake.protocol.DialState.transcript,
-    handshake.sake.protocol.DialState.ok_timestamps,
+    handshake.sake.protocol.Ack.impl.confirmation,
+    handshake.sake.protocol.DialState.impl.dk,
+    handshake.sake.protocol.DialState.impl.peer_identity,
+    handshake.sake.protocol.DialState.impl.transcript,
+    handshake.sake.protocol.DialState.impl.ok_timestamps,
     handshake.sake.protocol.ListenState.new,
-    handshake.sake.protocol.ListenState.transcript,
+    handshake.sake.protocol.ListenState.impl.transcript,
     Version.transcript, Version.binds_identity_before_syn,
     Version.commit_names, Version.syn_summary, Window.contains,
     handshake.signed.start_transcript, handshake.signed.commit_syn, handshake.signed.commit_syn_ack,
@@ -635,9 +635,9 @@ theorem listen_end_matches_rules_true : claim% commonware_cryptography.handshake
   choose f1 hf1 using @h1
   choose f2 hf2 using @h2
   choose f3 hf3 using @h3
-  choose f4 c4 hf4 using @commit_pair ext @h4
-  choose f5 hf5 using h5
-  choose f6 hf6 using @h6
+  choose f4 hf4 using h4
+  choose f5 hf5 using @h5
+  choose f6 c6 hf6 using @commit_pair ext @h6
   choose f7 hf7 using h7
   choose f8 hf8 using h8
   choose f9 hf9 using h9
@@ -658,13 +658,13 @@ theorem listen_end_matches_rules_true : claim% commonware_cryptography.handshake
     handshake.sake.protocol.SynAck.new,
     handshake.sake.protocol.SynAck.into_parts,
     handshake.sake.protocol.Ack.new,
-    handshake.sake.protocol.Ack.confirmation,
-    handshake.sake.protocol.DialState.dk,
-    handshake.sake.protocol.DialState.peer_identity,
-    handshake.sake.protocol.DialState.transcript,
-    handshake.sake.protocol.DialState.ok_timestamps,
+    handshake.sake.protocol.Ack.impl.confirmation,
+    handshake.sake.protocol.DialState.impl.dk,
+    handshake.sake.protocol.DialState.impl.peer_identity,
+    handshake.sake.protocol.DialState.impl.transcript,
+    handshake.sake.protocol.DialState.impl.ok_timestamps,
     handshake.sake.protocol.ListenState.new,
-    handshake.sake.protocol.ListenState.transcript,
+    handshake.sake.protocol.ListenState.impl.transcript,
     Version.transcript,
     handshake.signed.start_transcript,
     core.convert.IntoFrom.into, commonware_codec.mode.Mode.Insts.CoreConvertFromVersion,

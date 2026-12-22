@@ -170,8 +170,7 @@ private theorem writeLeaf_op_as_bytes (op : Op) (fit : Fits op)
     unfold qmdb.keyless.operation.Operation.Insts.Commonware_codecCodecWrite.write
       qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec
       qmdb.value.VariableEncoding.Insts.Commonware_storageQmdbKeylessOperationOperationCodec.write_operation
-      qmdb.keyless.operation.variable.write_append
-      qmdb.keyless.operation.variable.write_commit qmdb.operation.write_commit_variable
+      qmdb.operation.write_commit_variable
       core.option.Option.Insts.Commonware_codecCodecWrite.write
     rcases op with v | ⟨_ | m, f⟩ <;> simp only [Fits] at fit <;>
       simp only [core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
