@@ -13,14 +13,6 @@ use rand_core::CryptoRng;
 const LABEL_CONFIRMATION_L2D: &[u8] = b"confirmation_l2d";
 const LABEL_CONFIRMATION_D2L: &[u8] = b"confirmation_d2l";
 
-/// Commits the shared secret bytes to the transcript.
-pub(super) fn commit_shared<H: Hasher, S: AsRef<[u8]>>(
-    transcript: &mut Transcript<H>,
-    shared: crate::Secret<S>,
-) {
-    shared.expose(|secret| transcript.commit(secret.as_ref()));
-}
-
 /// Transcript schema used by a SAKE handshake.
 ///
 /// The version is part of the protocol definition: both peers must agree on it out of band.
@@ -65,7 +57,6 @@ impl From<Version> for Mode {
 }
 
 impl Version {
-
     /// Returns the protocol namespace forked from the application namespace.
     ///
     /// V0 has its own namespace. Subsequent versions share the SAKE namespace and commit their
@@ -530,7 +521,7 @@ pub fn dial_end<P: PublicKey, K: Kem, H: Hasher>(
     let Some(shared) = K::decapsulate(dk, &msg.ct) else {
         return Err(Error::InvalidEphemeralKey);
     };
-    commit_shared(&mut transcript, shared);
+    shared.expose(|secret| transcript.commit(secret.as_ref()));
     let confirmation_l2d = transcript.fork(LABEL_CONFIRMATION_L2D).summarize();
     let confirmation_d2l = transcript.fork(LABEL_CONFIRMATION_D2L).summarize();
 
@@ -594,7 +585,7 @@ pub fn listen_start<S: Signer, P: PublicKey, K: Kem, H: Hasher>(
     let sig = signed::commit_syn_ack(&mut transcript, current_time, ct.encode()).sign(&my_identity);
 
     // Commit the shared secret and derive the confirmation the dialer must match.
-    commit_shared(&mut transcript, shared);
+    shared.expose(|secret| transcript.commit(secret.as_ref()));
     let confirmation_l2d = transcript.fork(LABEL_CONFIRMATION_L2D).summarize();
 
     Ok((

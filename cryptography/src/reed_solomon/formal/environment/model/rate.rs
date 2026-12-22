@@ -1,20 +1,18 @@
 //! The work buffer of the rate schedules on shards of one field element each.
 //!
-//! [`ElementWork`] implements `rate/schedule.rs`'s `Work` with the `Scalar` transform schedules of
-//! `engine/transform.rs` and production's `mul`, and [`Flags`] implements `Received`. The tests
-//! check that the public encoders and decoders do to every element of their shards what the
-//! schedules do to these. That step is not proved.
+//! [`ElementWork`] implements [`Work`] with the transform schedules of [`transform`] and production's
+//! `mul`, and [`Flags`] implements [`Received`]. `high_rate_encoder_matches_schedule` and
+//! `low_rate_encoder_matches_schedule` state that the public encoders with the `Scalar` engine do to
+//! every element of their shards what the schedules do to these.
 
 use super::{
-    super::super::super::{
-        engine::{
-            GfElement,
-            tables::{ExpLog, Skew, mul},
-            transform::{self, ShardXor},
-        },
-        rate::schedule::{Received, Work},
+    super::super::super::engine::{
+        GfElement,
+        tables::{ExpLog, Skew, mul},
     },
     elements::Elements,
+    schedule::{Received, Work},
+    transform::{self, ShardXor},
 };
 
 /// Shards of one element each, with the skew table that the transforms read.

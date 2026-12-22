@@ -62,9 +62,10 @@ fn variable_parts<F: Family, V: VariableValue>(
 ) -> inputs::Operation {
     match op {
         Operation::Append(value) => inputs::Operation::Append(value.encode().to_vec()),
-        Operation::Commit(metadata, floor) => {
-            inputs::Operation::Commit(metadata.as_ref().map(|m| m.encode().to_vec()), floor.as_u64())
-        }
+        Operation::Commit(metadata, floor) => inputs::Operation::Commit(
+            metadata.as_ref().map(|m| m.encode().to_vec()),
+            floor.as_u64(),
+        ),
     }
 }
 
@@ -72,9 +73,10 @@ fn variable_parts<F: Family, V: VariableValue>(
 fn fixed_parts<F: Family, V: FixedValue>(op: &Operation<F, FixedEncoding<V>>) -> inputs::Operation {
     match op {
         Operation::Append(value) => inputs::Operation::Append(value.encode().to_vec()),
-        Operation::Commit(metadata, floor) => {
-            inputs::Operation::Commit(metadata.as_ref().map(|m| m.encode().to_vec()), floor.as_u64())
-        }
+        Operation::Commit(metadata, floor) => inputs::Operation::Commit(
+            metadata.as_ref().map(|m| m.encode().to_vec()),
+            floor.as_u64(),
+        ),
     }
 }
 

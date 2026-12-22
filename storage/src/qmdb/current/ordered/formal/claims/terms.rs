@@ -29,7 +29,7 @@ pub(crate) const fn ascending(keys: &[u64]) -> bool {
 
 /// Whether the active updates, the key `keys[i]` with next key `nexts[i]`, are linked as
 /// link repair (`any::batch::repair_links`) links them: the keys are strictly ascending and
-/// every next key is the key that production's `next_index` picks after the update's own,
+/// every next key is the key that production's `find_next_key` picks after the update's own,
 /// so the next keys form one cyclic, sorted list over exactly the active keys.
 pub(crate) fn linked(keys: &[u64], nexts: &[u64]) -> bool {
     if nexts.len() != keys.len() || !ascending(keys) {

@@ -1,13 +1,15 @@
-//! Shards of one field element each, for the schedules of `engine/transform.rs`.
+//! Shards of one field element each, for the schedules of [`super::transform`].
 //!
-//! Production runs the schedules on shards of chunks, where each chunk holds 32 elements. The
-//! claims `chunk_mul_is_elementwise` and `chunk_mul_add_is_elementwise` show that the chunk
-//! multiplications act on each element on its own. The tests check that the engines do to every
-//! element of their chunks what the schedules do to these shards. That step is not proved.
+//! Production runs its transforms on shards of chunks, where each chunk holds 32 elements. That the
+//! `Scalar` engine does to every element of its chunks what the schedules do to these shards is
+//! proved through the claims about the encoders and decoders of both rates. For the other engines it
+//! is only tested.
 
-use super::super::super::super::engine::{
-    GfElement,
-    tables::{Exp, Log, mul},
+use super::{
+    super::super::super::engine::{
+        GfElement,
+        tables::{Exp, Log, mul},
+    },
     transform::{Butterflies, Quads, ShardXor, fft_two_layers, ifft_two_layers},
 };
 

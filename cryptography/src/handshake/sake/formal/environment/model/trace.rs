@@ -1,4 +1,4 @@
-//! Runs of production's steps on the symbolic instance against the attacker. The claims about
+//! Runs of the steps of `rules.rs` on the symbolic instance against the attacker. The claims about
 //! runs are stated over what a run records, so an auditor reads it.
 //!
 //! A run executes a [`Schedule`] of [`Action`]s. The attacker chooses every action: who dials or

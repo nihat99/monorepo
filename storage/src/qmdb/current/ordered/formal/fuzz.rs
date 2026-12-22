@@ -1,7 +1,9 @@
-//! Runs the claims under a fuzzer, on production's `excludes` and `next_index`.
+//! Runs the claims under a fuzzer, on production's `ExclusionProof::verify` and `find_next_key`.
 
-use super::claims::{self, inputs};
-use super::environment::harness::Key64;
+use super::{
+    claims::{self, inputs},
+    environment::harness::Key64,
+};
 use crate::{
     merkle::{Location, Position, Proof as MerkleProof, Unused, hasher::Hasher as _, mmr},
     qmdb::{

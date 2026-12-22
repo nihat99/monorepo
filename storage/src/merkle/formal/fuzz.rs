@@ -16,7 +16,11 @@ use super::{
         },
     },
 };
-use crate::merkle::{Family, Location, hasher::{Hasher, Standard}, proof::Proof};
+use crate::merkle::{
+    Family, Location,
+    hasher::{Hasher, Standard},
+    proof::Proof,
+};
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;
 
@@ -40,7 +44,10 @@ pub enum Claim<F: Family, D: Digest> {
 /// Whether `claim` holds on production's verifiers of family `F` with `hasher`. Lean proves every claim true: with SHA-256, a binding claim that
 /// fails would show a hash collision, and a completeness claim that fails would mean the extracted
 /// code is not the code that runs.
-pub fn check<F: Family, H: commonware_cryptography::Hasher>(hasher: &Standard<H>, claim: &Claim<F, H::Digest>) -> bool {
+pub fn check<F: Family, H: commonware_cryptography::Hasher>(
+    hasher: &Standard<H>,
+    claim: &Claim<F, H::Digest>,
+) -> bool {
     match claim {
         Claim::MultiCompleteness(input) => claims::multi_completeness(hasher, input),
         Claim::VerifyRangeBinding(input) => claims::verify_range_binding(hasher, input),
@@ -275,8 +282,8 @@ pub fn range_completeness_claim<F: Family, D: Digest>(
 
 /// Whether `claims::range_completeness` says something about the `count` locations from `start`
 /// in the structure of family `F` whose leaf at each location `i` holds `elements[i]`, with
-/// `inactive` inactive peaks: the range is nonempty and within the leaves, production's
-/// `range_root` gives the honest root from all the leaves, the nodes it collects, sorted by
+/// `inactive` inactive peaks: the range is nonempty and within the leaves, `range_root`
+/// gives the honest root from all the leaves, the nodes it collects, sorted by
 /// position, have distinct positions, and the root equals itself. The claim returns `true`
 /// without a check otherwise, so the fuzzer asserts this to keep it from passing vacuously.
 pub fn range_completeness_applies<F: Family, H: Hasher<F>>(
@@ -311,8 +318,8 @@ pub fn range_completeness_applies<F: Family, H: Hasher<F>>(
 }
 
 /// Whether `claims::multi_completeness` says something about the structure of family `F` whose
-/// leaf at each location `i` holds `elements[i]`, with `inactive` inactive peaks: production's
-/// `range_root` gives the honest root from all the leaves, `==` accepts it as equal to itself,
+/// leaf at each location `i` holds `elements[i]`, with `inactive` inactive peaks: `range_root`
+/// gives the honest root from all the leaves, `==` accepts it as equal to itself,
 /// and the nodes it collects, sorted by position, have distinct positions. The claim returns
 /// `true` without a check otherwise, so the fuzzer asserts this to keep it from passing
 /// vacuously.

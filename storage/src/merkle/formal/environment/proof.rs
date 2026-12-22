@@ -1,4 +1,10 @@
-//! Pure Merkle reconstruction helpers used by the formal claims and collision extractors.
+//! Reconstruction of the root of a Merkle proof, for the claims and the searches for collisions.
+//!
+//! Production does not run it. Lean proves that `Proof::verify_range_inclusion` and
+//! `Proof::verify_multi_inclusion` accept only roots that [`range::range_root`] and
+//! [`multi::multi_root`] rebuild. The completeness claims take the honest root from `range_root`, and
+//! the binding claims report collisions of [`FamilyNodes`], so an auditor reads this file and
+//! `range.rs`.
 
 #[path = "proof/element.rs"]
 pub(crate) mod element;
@@ -115,6 +121,9 @@ pub(crate) fn multi_inputs<'a, F: Family, D: commonware_cryptography::Digest, E:
     }
     let locations: Vec<u64> = locations.into_iter().map(Location::as_u64).collect();
     let positions: Vec<u64> = positions.into_iter().map(Position::as_u64).collect();
-    let selected: Vec<&[u8]> = elements.iter().map(|(_, element)| element.as_ref()).collect();
+    let selected: Vec<&[u8]> = elements
+        .iter()
+        .map(|(_, element)| element.as_ref())
+        .collect();
     Some((locations, selected, positions))
 }

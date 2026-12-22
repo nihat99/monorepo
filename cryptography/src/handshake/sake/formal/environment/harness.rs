@@ -4,11 +4,11 @@
 
 use super::{
     super::claims::inputs::{DialerRun, ListenerRun},
-    rules::{self, Context, Exchange, Rejection, Syn, SynAck, Window},
     model::{
         instance::{Draw, Hashed, Keyed, Native, Signer},
         symbolic::{self, Term},
     },
+    rules::{self, Context, Exchange, Rejection, Syn, SynAck, Window},
 };
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
@@ -18,11 +18,11 @@ use super::{
     },
     model::public::{Key, Participant, Sig},
 };
+use crate::formal_hash::Hash;
 #[cfg(any(test, feature = "fuzz", lawful))]
 use crate::transcript::{self, Summary, Transcript};
 #[cfg(any(test, feature = "fuzz", lawful))]
 use commonware_codec::Encode;
-use crate::formal_hash::Hash;
 
 /// The `Syn` of the dialer `run` under the key exchange `kex`.
 pub(crate) fn dialer_syn<H: Hash<Term>, K: Exchange<Term, Term, Secret = usize>>(

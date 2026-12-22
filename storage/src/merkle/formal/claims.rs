@@ -1,6 +1,6 @@
 //! The claims about Merkle verification. Every function here returns `true` on every input, for
 //! every implementation of its traits whose functions return; Lean proves it for each function of
-//! this module, and fails if one is missing. Each claim takes its environment (a [`Hasher`]) and
+//! this module, and fails if one is missing. Each claim takes its environment (a [`Standard`] hasher) and
 //! one input of [`inputs`], which holds everything else it quantifies over.
 
 #[path = "claims/attacker.rs"]
@@ -20,9 +20,10 @@ use super::{
         extract::{extract_multi, extract_range},
         model::{honest_multi_proof, honest_node, sort_nodes},
         proof::{
-            FamilyNodes, multi_inputs,
+            FamilyNodes,
             element::Nodes,
             multi::{Multi, multi_root},
+            multi_inputs,
             range::{range_root, valid_peaks},
         },
     },
@@ -41,12 +42,18 @@ use terms::{all_reflexive, descends, is_collision, merkle_preconditions, reflexi
 /// as one), so this binds every element a client checks against a root it trusts. It rules out a
 /// server that proves a range disagreeing with another proof under the same root. The ranges may
 /// start and end anywhere, so the location may sit in different peaks of different layouts, and
-/// a `range_root` that did not tie each element to its position would break it; so would a
-/// verifier that skipped `range_root`, passed it other arguments than the leaf count, inactive
-/// peaks, start and elements the caller gave, or ignored its error.
-/// Public entrypoint: `Location::as_u64`, `Proof::verify_range_inclusion`.
-/// Depends 54% on trusted code (statement 11%, assumptions 0%, plumbing 43%) of 1280 lines.
-pub(crate) fn verify_range_binding<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+/// a verifier that did not tie each element to its position would break it; so would one that
+/// used another leaf count, inactive peaks, start or elements than the caller gave, or ignored an
+/// error.
+/// The claim returns `true` unchecked if the family gives no peaks that tile the leaves at one of the
+/// leaf counts (`FamilyNodes::peaks`, `valid_peaks`), which `Family` promises for valid leaf counts.
+/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_range_inclusion`.
+/// Depends 64% on trusted code (statement 8%, assumptions 0%, plumbing 56%) of 1777 lines.
+pub(crate) fn verify_range_binding<
+    F: Family,
+    H: commonware_cryptography::Hasher,
+    E: AsRef<[u8]>,
+>(
     hasher: &Standard<H>,
     input: &inputs::VerifyRangeBinding<F, H::Digest, E>,
 ) -> bool {
@@ -148,16 +155,20 @@ pub(crate) fn verify_range_binding<F: Family, H: commonware_cryptography::Hasher
 /// proofs are the adversary's, including the selected locations, the leaf counts, the inactive
 /// peaks and the root, and so are the indices; the positions of the digests are those that
 /// production's `multi_proof_positions` gives. The claim speaks of every family that keeps
-/// `Family`'s promise of at most `MAX_PINNED_NODES` peaks at the leaf counts of the proofs, as
-/// `FamilyNodes::peaks` checks; at other leaf counts `multi_proof_positions` may panic on a
-/// family that breaks it.
+/// `Family`'s promise of at most `MAX_PINNED_NODES` peaks, which tile the leaves, at the leaf counts
+/// of the proofs, as `FamilyNodes::peaks` and `valid_peaks` check; at other leaf counts
+/// `multi_proof_positions` may panic on a family that breaks it. It also returns `true` unchecked if
+/// the positions do not ascend strictly.
 /// It rules out a server that proves another element at a location through
-/// `verify_multi_inclusion`. A `multi_root` that did not tie each element to its location would
-/// break it, and so would a verifier that skipped `multi_root` or passed it other elements, leaf
-/// count or inactive peaks than the caller gave.
-/// Public entrypoint: `Location::as_u64`, `Proof::verify_multi_inclusion`.
-/// Depends 50% on trusted code (statement 9%, assumptions 0%, plumbing 41%) of 1195 lines.
-pub(crate) fn verify_multi_binding<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+/// `verify_multi_inclusion`. A verifier that did not tie each element to its location would break
+/// it, and so would one that used other elements, leaf count or inactive peaks than the caller gave.
+/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::as_u64`, `Position::new`, `Proof::verify_multi_inclusion`, `merkle::multi_proof_positions`.
+/// Depends 67% on trusted code (statement 9%, assumptions 0%, plumbing 58%) of 1471 lines.
+pub(crate) fn verify_multi_binding<
+    F: Family,
+    H: commonware_cryptography::Hasher,
+    E: AsRef<[u8]>,
+>(
     hasher: &Standard<H>,
     input: &inputs::VerifyMultiBinding<F, H::Digest, E>,
 ) -> bool {
@@ -254,12 +265,11 @@ pub(crate) fn verify_multi_binding<F: Family, H: commonware_cryptography::Hasher
 /// whose digests are those of the honest nodes at the positions production's
 /// `multi_proof_positions` selects.
 ///
-/// The honest root and nodes are those that production's `range_root` of `range.rs` gives from
-/// all the leaves and no digest: the root it returns for the range of every location, and the
-/// nodes it collects on the way, which are every node of every peak. So the claim says that the
-/// witnesses `multi_proof_positions` selects are all that `multi_root` reads, that the verifier
-/// passes the proof to `multi_root` intact, and that `multi_root` agrees with `range_root` on
-/// honest data.
+/// The honest root and nodes are those that `range_root` of `environment/proof/range.rs`, which
+/// production does not run, gives from all the leaves and no digest: the root it returns for the
+/// range of every location, and the nodes it collects on the way, which are every node of every
+/// peak. So the claim says that the witnesses `multi_proof_positions` selects are all that the
+/// verifier reads, and that the verifier rebuilds the root of `range_root` on honest data.
 ///
 /// The claim holds for every family and hasher whose functions return, but speaks only of those
 /// whose nodes have distinct positions: it sorts the honest nodes by position with `sort_nodes`
@@ -273,12 +283,12 @@ pub(crate) fn verify_multi_binding<F: Family, H: commonware_cryptography::Hasher
 /// locations or more, which cannot exist in memory.
 ///
 /// Without it, a verifier that rejects every proof would satisfy `verify_multi_binding`, and so
-/// would a `multi_proof_positions` that left out a witness `multi_root` needs, which would make
+/// would a `multi_proof_positions` that left out a witness the verifier needs, which would make
 /// every proof production builds fail. The hypotheses hold on production's MMR and MMB, which the
 /// fuzzer asserts with `multi_completeness_applies`, and the claim pins the root to the one
 /// `range_root` gives.
-/// Public entrypoint: `Location::as_u64`, `Proof::verify_multi_inclusion`.
-/// Depends 14% on trusted code (statement 7%, assumptions 7%, plumbing 0%) of 1007 lines.
+/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_multi_inclusion`.
+/// Depends 55% on trusted code (statement 8%, assumptions 7%, plumbing 40%) of 1081 lines.
 pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
     hasher: &Standard<H>,
     input: &inputs::MultiCompleteness<F, E>,
@@ -331,8 +341,7 @@ pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, 
 /// `Proof::verify_range_inclusion` accepts it with the honest root, and so does
 /// `verify_element_inclusion` for a range of one location.
 ///
-/// The honest root and nodes are those that production's `range_root` gives from all the leaves
-/// and no digest, as in `multi_completeness`. The claim returns `true` without a check if the
+/// The honest root and nodes are those that `range_root` gives from all the leaves and no digest, as in `multi_completeness`. The claim returns `true` without a check if the
 /// range is empty or not within the leaves, if `range_root` reports `InvalidSize` or
 /// `InvalidProof` (the structure has no peaks for this size, more than 64 peaks or peaks that do
 /// not tile the leaves, or there is no fold for `input.inactive`), if the honest nodes sorted by
@@ -342,13 +351,13 @@ pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, 
 /// leaves, which cannot exist in memory.
 ///
 /// Without it, a verifier that rejects every proof would satisfy `verify_range_binding`, and so
-/// would a prover that lays out the digests in another order than `range_root` reads them:
+/// would a prover that lays out the digests in another order than the verifier reads them:
 /// another split of the peaks around the range into accumulators and listed peaks, or the
 /// siblings in another order. The hypotheses hold on production's MMR and MMB under both
 /// baggings, which the fuzzer and the tests assert with `range_completeness_applies`, and the
 /// claim pins the root to the one `range_root` gives.
-/// Public entrypoint: `<Position as Deref>::deref`, `Location::new`, `Proof::verify_element_inclusion`, `Proof::verify_range_inclusion`, `RangePlan::build`, `RangePlan::new`.
-/// Depends 11% on trusted code (statement 8%, assumptions 3%, plumbing 0%) of 961 lines.
+/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::new`, `Position::new`, `Proof::verify_element_inclusion`, `Proof::verify_range_inclusion`, `RangePlan::build`, `RangePlan::new`.
+/// Depends 43% on trusted code (statement 7%, assumptions 2%, plumbing 34%) of 1274 lines.
 pub(crate) fn range_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
     hasher: &Standard<H>,
     input: &inputs::RangeCompleteness<E>,

@@ -1,16 +1,15 @@
 //! What the claims are stated in.
 
 use super::super::{
-    super::{
-        Error,
-        rules::{Backend, Chunk, MAX_DATA, check, codeword_fits, encode},
-    },
+    super::Error,
     environment::{
         harness::{CheckedShard, shards_of},
         model::{Commitment, Digest, Model},
+        rules::{Backend, Chunk, MAX_DATA, check, codeword_fits, encode},
     },
 };
 use crate::formal_hash::{Hash, collides};
+use commonware_cryptography::reed_solomon::Error as RsError;
 
 /// Whether `0 < min < total`, which every configuration satisfies.
 pub(crate) const fn valid(total: u16, min: u16) -> bool {
@@ -287,4 +286,24 @@ fn rejected<B: Backend<Shard = Vec<u8>, Digest = Digest>>(
     chunk: &CheckedShard,
 ) -> bool {
     !env.same(&chunk.root, root) || env.bytes(&chunk.shard).len() != width || chunk.index >= total
+}
+
+/// Whether `a` and `b` are the same reason to reject a shard.
+pub(crate) const fn same_rejection(a: &Error, b: &Error) -> bool {
+    match (a, b) {
+        (Error::InvalidIndex(a), Error::InvalidIndex(b)) => *a == *b,
+        (
+            Error::ReedSolomon(RsError::InvalidShardSize { shard_bytes: a }),
+            Error::ReedSolomon(RsError::InvalidShardSize { shard_bytes: b }),
+        ) => *a == *b,
+        (Error::InvalidProof, Error::InvalidProof) => true,
+        _ => false,
+    }
+}
+
+/// Whether two digests have the same bytes. It does not use the digest's own equality, which an
+/// arbitrary implementation of the trait may define in any way.
+pub(crate) fn same_digest<D: commonware_cryptography::Digest>(a: &D, b: &D) -> bool {
+    let (a, b): (&[u8], &[u8]) = (a.as_ref(), b.as_ref());
+    a == b
 }

@@ -219,7 +219,7 @@ impl rules::Exchange<Transcript, EphemeralPublicKey> for Scheme {
         let Some(shared) = X25519::decapsulate(secret, peer) else {
             return false;
         };
-        super::super::super::super::protocol::commit_shared(transcript, shared);
+        shared.expose(|secret| transcript.commit(secret.as_ref()));
         true
     }
 }

@@ -33,7 +33,7 @@ use terms::ascends;
 /// that wrapped instead of saturating in `Walk::new`, or a `reachable` that counted differently
 /// from `reach` would break it.
 /// Public entrypoint: `<Location as Deref>::deref`, `Location::new`.
-/// Depends 42% on trusted code (statement 25%, assumptions 0%, plumbing 17%) of 132 lines.
+/// Depends 42% on trusted code (statement 25%, assumptions 0%, plumbing 17%) of 133 lines.
 pub(crate) fn walk_keeps_floor<F: Family>(input: &inputs::WalkKeepsFloor) -> bool {
     let floor = input.floor;
     let tip = input.tip;

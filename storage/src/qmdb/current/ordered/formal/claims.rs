@@ -68,13 +68,8 @@ where
 /// above the largest without a proof, and one that treated every span as wrapping would let several
 /// updates claim the same key.
 /// Public entrypoint: `<Update as Clone>::clone`, `ExclusionProof::verify`.
-/// Depends 76% on trusted code (statement 38%, assumptions 0%, plumbing 38%) of 154 lines.
-pub(crate) fn exclusion_complete<
-    F: Graftable,
-    V: ValueEncoding,
-    D: Digest,
-    H: Hasher<Digest = D>,
->(
+/// Depends 75% on trusted code (statement 35%, assumptions 0%, plumbing 40%) of 149 lines.
+pub(crate) fn exclusion_complete<F: Graftable, V: ValueEncoding, D: Digest, H: Hasher<Digest = D>>(
     op_proof: OperationProof<F, D, [u8; 1]>,
     root: &D,
     value: &V::Value,

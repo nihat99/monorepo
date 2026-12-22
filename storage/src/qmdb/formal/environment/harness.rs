@@ -100,9 +100,10 @@ pub(crate) fn fixed<F: Family, S: FixedLen>(op: &InputOp) -> Bytes {
     let op: Operation<F, FixedEncoding<FixedRaw<S>>> = match op {
         InputOp::Append(v) => Operation::Append(FixedRaw(v.clone(), PhantomData)),
         InputOp::Commit(None, floor) => Operation::Commit(None, Location::new(*floor)),
-        InputOp::Commit(Some(m), floor) => {
-            Operation::Commit(Some(FixedRaw(m.clone(), PhantomData)), Location::new(*floor))
-        }
+        InputOp::Commit(Some(m), floor) => Operation::Commit(
+            Some(FixedRaw(m.clone(), PhantomData)),
+            Location::new(*floor),
+        ),
     };
     let mut buf = BytesMut::new();
     op.write(&mut buf);

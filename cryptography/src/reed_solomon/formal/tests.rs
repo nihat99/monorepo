@@ -1,17 +1,20 @@
-//! Runs every claim on production's functions.
+//! Runs every claim, and compares the model with production.
 
 use super::{
     claims::{self, inputs},
-    environment::model::{elements::Elements, reference::novel_basis_eval},
+    environment::model::{
+        elements::Elements,
+        fwht::{self, new_log_walsh},
+        reference::novel_basis_eval,
+        tables::{element, mul16_chunk, mul16_entry, new_exp_log, new_skew},
+        transform::{fft, fft_radix2, formal_derivative, ifft, ifft_radix2},
+    },
     fuzz,
 };
 use crate::reed_solomon::engine::{
     self, Engine, GF_BITS, GF_MODULUS, GF_ORDER, GfElement, Naive, SHARD_CHUNK_BYTES, Scalar,
     ShardsRefMut,
-    tables::{mul16_entry, new_exp_log},
-    fwht::{self, new_log_walsh},
-    tables::{get_exp_log, get_log_walsh, get_short_log_walsh, get_skew},
-    transform::{fft, fft_radix2, formal_derivative, ifft, ifft_radix2},
+    tables::{get_exp_log, get_log_walsh, get_mul16, get_short_log_walsh, get_skew},
     utils::eval_poly_short,
 };
 use commonware_invariants::minifuzz;
@@ -74,7 +77,7 @@ fn chunk_operations_are_elementwise() {
     }
 }
 
-/// The public `Scalar` engine multiplies each chunk as the claims' `mul16_chunk` does.
+/// The public `Scalar` engine multiplies each chunk as the model's `mul16_chunk` does.
 #[test]
 fn scalar_engine_uses_the_proved_chunk_multiplication() {
     let mut rng = test_rng();
@@ -87,14 +90,27 @@ fn scalar_engine_uses_the_proved_chunk_multiplication() {
         let mut expected = chunks;
         let lut = mul16_entry(log_m, &tables.exp, &tables.log);
         for chunk in &mut expected {
-            crate::reed_solomon::engine::engine_scalar::mul16_chunk(&lut, chunk);
+            mul16_chunk(&lut, chunk);
         }
         Scalar::new().mul(&mut chunks, log_m);
         assert_eq!(chunks, expected);
     }
 }
 
-/// Every entry of the lazily initialized skew table is what Lean proves of the generator
+/// The tables that the model builds are the ones behind production's statics.
+#[test]
+fn tables_are_generated() {
+    let tables = new_exp_log();
+    let production = get_exp_log();
+    assert_eq!(tables.exp, production.exp);
+    assert_eq!(tables.log, production.log);
+    assert_eq!(new_skew(&tables.exp, &tables.log).as_slice(), get_skew());
+    for (log_m, entry) in (0..=GF_MODULUS).zip(get_mul16()) {
+        assert_eq!(&mul16_entry(log_m, &tables.exp, &tables.log), entry);
+    }
+}
+
+/// Every entry of the lazily initialized skew table is what Lean proves of the model's builder
 /// `new_skew` (`Skew.lean`): the butterfly coefficient of layer `m` for a block at offset `j`, a
 /// multiple of `2^(m + 1)`, is the element `j >> m`. That is the value at the point `j` of the
 /// polynomial vanishing on the span of the first `m` basis elements (`W_eq_shift` in Lean), which
@@ -113,7 +129,7 @@ fn skew_table_holds_shifted_offsets() {
     assert_eq!(checked, skew.len());
 }
 
-/// The kernels behind production's statics are the ones the claims generate.
+/// The kernels behind production's statics are the ones the model builds.
 #[test]
 fn walsh_kernels_are_generated() {
     let tables = new_exp_log();
@@ -124,7 +140,7 @@ fn walsh_kernels_are_generated() {
     }
 }
 
-/// The schedule of the `Scalar` engine evaluates in the novel basis on sizes up to 64, with every
+/// The model's FFT schedule evaluates in the novel basis on sizes up to 64, with every
 /// kind of truncation, at aligned offsets up to the end of the skew table, on production's
 /// tables: what `fft.spec` in Lean proves for the tables that `new_exp_log` and `new_skew` build.
 #[test]
@@ -172,7 +188,7 @@ fn elements_at(
     let (chunk, i) = (k / (SHARD_CHUNK_BYTES / 2), k % (SHARD_CHUNK_BYTES / 2));
     chunks
         .chunks(shard_chunks)
-        .map(|shard| engine::element(&shard[chunk], i))
+        .map(|shard| element(&shard[chunk], i))
         .collect()
 }
 
@@ -212,7 +228,7 @@ fn agree_elementwise(
     }
 }
 
-/// The schedules of `engine/transform.rs` do to one element per shard what the `Scalar` and
+/// The schedules of `model/transform.rs` do to one element per shard what the `Scalar` and
 /// `Naive` engines do to every element of their chunks.
 #[test]
 fn transforms_agree_on_elements_and_chunks() {
@@ -326,18 +342,20 @@ fn convolve_is_eval_poly() {
 mod rate_schedules {
     use super::super::environment::model::{
         elements::Elements,
+        fwht,
         rate::{ElementWork, Flags},
+        schedule,
     };
     use crate::reed_solomon::{
         decoder_result::RecoveryDecoderResult,
         engine::{
             DefaultEngine, Engine, GF_MODULUS, GF_ORDER, GfElement, Naive, SHARD_CHUNK_BYTES,
-            Scalar, fwht,
+            Scalar,
             tables::{get_exp_log, get_log_walsh, get_short_log_walsh, get_skew},
         },
         rate::{
             HighRate, LowRate, Rate, RateDecoder as _, RateEncoder as _, rate_high::eval_erasures,
-            rate_low::with_erasures, schedule,
+            rate_low::with_erasures,
         },
     };
     use commonware_utils::test_rng;
@@ -401,7 +419,7 @@ mod rate_schedules {
     }
 
     /// Encodes and decodes random shards of `shard_elements` elements with the encoder and decoder
-    /// of rate `R`, and checks that the schedules of `rate/schedule.rs` compute the same recovery
+    /// of rate `R`, and checks that the schedules of `model/schedule.rs` compute the same recovery
     /// shards and restore the same shards on each element of the shards on its own.
     ///
     /// Also checks that the model's erasure locators are production's.
@@ -627,7 +645,7 @@ mod rate_schedules {
         );
     }
 
-    /// The schedules of `rate/schedule.rs` on one element per shard compute what the public
+    /// The schedules of `model/schedule.rs` on one element per shard compute what the public
     /// encoders and decoders of both rates compute on every element of their shards, for every
     /// engine of this machine.
     #[test]
@@ -826,13 +844,12 @@ mod high_rate_claims {
 mod low_rate_claims {
     use super::super::{
         claims::{self, inputs},
-        environment::model::reference::is_codeword_polynomial_low,
+        environment::model::{
+            reference::is_codeword_polynomial_low, schedule::DIRECT_EVALUATION_LIMIT,
+        },
         fuzz::{low_coefficients as coefficients_of, low_layout as layout},
     };
-    use crate::reed_solomon::{
-        engine::{GfElement, tables::get_exp_log},
-        rate::schedule::DIRECT_EVALUATION_LIMIT,
-    };
+    use crate::reed_solomon::engine::{GfElement, tables::get_exp_log};
     use commonware_utils::test_rng;
     use rand::{Rng, RngExt as _};
 
@@ -956,5 +973,134 @@ mod low_rate_claims {
             }
         }
         assert!(walsh > 0 && direct > 0);
+    }
+}
+
+/// The claims about the public encoders and decoders.
+mod codec_claims {
+    use super::super::{
+        claims::{self, inputs},
+        environment::codec::{Decoded, decode_high_shards, encode_high_shards},
+    };
+    use commonware_utils::test_rng;
+    use rand::{Rng as _, RngExt as _};
+
+    #[test]
+    fn encoders_match_schedules_and_decoders_restore_originals() {
+        let mut rng = test_rng();
+        for (original_count, recovery_count) in [
+            (1, 1),
+            (1, 3),
+            (3, 1),
+            (2, 3),
+            (5, 2),
+            (2, 5),
+            (4, 4),
+            (7, 6),
+            (20, 17),
+        ] {
+            for shard_bytes in [2, 6, 64, 70, 128, 130] {
+                let originals: Vec<Vec<u8>> = (0..original_count)
+                    .map(|_| {
+                        let mut shard = vec![0; shard_bytes];
+                        rng.fill_bytes(&mut shard);
+                        shard
+                    })
+                    .collect();
+                for i in 0..=recovery_count {
+                    for k in [
+                        0,
+                        shard_bytes / 2 - 1,
+                        shard_bytes / 2,
+                        rng.random_range(0..65),
+                    ] {
+                        assert!(claims::high_rate_encoder_matches_schedule(
+                            &inputs::HighRateEncoderMatchesSchedule {
+                                originals: originals.clone(),
+                                recovery_count,
+                                shard_bytes,
+                                i,
+                                k,
+                            }
+                        ));
+                        assert!(claims::low_rate_encoder_matches_schedule(
+                            &inputs::LowRateEncoderMatchesSchedule {
+                                originals: originals.clone(),
+                                recovery_count,
+                                shard_bytes,
+                                i,
+                                k,
+                            }
+                        ));
+                    }
+                }
+                for round in 0..4 {
+                    let received: Vec<bool> = (0..original_count + recovery_count)
+                        .map(|_| rng.random_range(0..4) >= round)
+                        .collect();
+                    for i in 0..=original_count {
+                        assert!(claims::high_rate_restores_originals(
+                            &inputs::HighRateRestoresOriginals {
+                                originals: originals.clone(),
+                                recovery_count,
+                                shard_bytes,
+                                received: received.clone(),
+                                compute_recovery: round % 2 == 0,
+                                i,
+                            }
+                        ));
+                        assert!(claims::low_rate_restores_originals(
+                            &inputs::LowRateRestoresOriginals {
+                                originals: originals.clone(),
+                                recovery_count,
+                                shard_bytes,
+                                received: received.clone(),
+                                compute_recovery: round % 2 == 0,
+                                i,
+                            }
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The codec runs behind the claims: a decode that restores, one with nothing to restore, and
+    /// one that lacks shards.
+    #[test]
+    fn decoder_reaches_every_outcome() {
+        let originals = vec![vec![1, 2], vec![3, 4]];
+        let recovery = encode_high_shards(&originals, 1, 2).unwrap();
+        let decode =
+            |received: &[bool]| decode_high_shards(&originals, &recovery, 2, received, false);
+        match decode(&[true, false, true]) {
+            Decoded::Restored(shards) => assert_eq!(shards, vec![None, Some(vec![3, 4])]),
+            _ => panic!("restores the second original"),
+        }
+        assert!(matches!(decode(&[true, true, false]), Decoded::Complete));
+        assert!(matches!(decode(&[true, false, false]), Decoded::Error));
+    }
+
+    #[test]
+    fn scalar_multiplies_elementwise() {
+        let mut rng = test_rng();
+        let mut chunks = vec![[0; 64]; 3];
+        for chunk in &mut chunks {
+            rng.fill_bytes(chunk);
+        }
+        for log_m in [0, 1, 0x8000, 65534, 65535] {
+            for c in 0..=3 {
+                for i in 0..=32 {
+                    assert!(claims::scalar_mul_is_elementwise(
+                        &inputs::ScalarMulIsElementwise {
+                            chunks: chunks.clone(),
+                            log_m,
+                            c,
+                            i,
+                        }
+                    ));
+                }
+            }
+        }
     }
 }

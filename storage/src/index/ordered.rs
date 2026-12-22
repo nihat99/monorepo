@@ -8,7 +8,7 @@ use crate::{
     index::{
         Cursor as CursorTrait, Ordered, Unordered,
         partitioned::{PartitionRange, Partitioned},
-        storage::{self, IndexEntry, Overflow, Values, push_displaced},
+        storage::{Cursor as CursorImpl, IndexEntry, Overflow, Values, push_displaced},
     },
     translator::{OrderedTranslator, Translator},
 };
@@ -28,15 +28,11 @@ use std::{
 };
 
 /// Implementation of [IndexEntry] for [BTreeOccupiedEntry].
-impl<K: Ord + Copy + Send + Sync, V: Send + Sync> IndexEntry<V> for BTreeOccupiedEntry<'_, K, V> {
+impl<K: Ord + Send + Sync, V: Send + Sync> IndexEntry<V> for BTreeOccupiedEntry<'_, K, V> {
     type Key = K;
 
-    fn key(&self) -> K {
-        *BTreeOccupiedEntry::key(self)
-    }
-
-    fn get(&self) -> &V {
-        BTreeOccupiedEntry::get(self)
+    fn key(&self) -> &K {
+        BTreeOccupiedEntry::key(self)
     }
 
     fn get_mut(&mut self) -> &mut V {
@@ -49,7 +45,7 @@ impl<K: Ord + Copy + Send + Sync, V: Send + Sync> IndexEntry<V> for BTreeOccupie
 }
 
 /// A [crate::index::Cursor] over the values associated with a translated key.
-pub type Cursor<'a, K, V, S> = storage::Cursor<'a, K, V, BTreeOccupiedEntry<'a, K, V>, S>;
+pub type Cursor<'a, K, V, S> = CursorImpl<'a, K, V, BTreeOccupiedEntry<'a, K, V>, S>;
 
 /// A memory-efficient index that uses an ordered map internally to map translated keys to arbitrary
 /// values.
@@ -168,7 +164,7 @@ impl<T: Translator, V: Send + Sync> Index<T, V> {
 
     /// Returns an iterator over the values associated with the translated key `k`, given that
     /// key's inline (head) value.
-    const fn values<'a>(&'a self, k: &T::Key, head: &'a V) -> Values<'a, T::Key, V, T> {
+    fn values<'a>(&'a self, k: &T::Key, head: &'a V) -> Values<'a, T::Key, V, T> {
         Values::new(Some(head), &self.table.overflow, *k)
     }
 
@@ -341,7 +337,7 @@ impl<T: Translator, V: Send + Sync> Unordered for Index<T, V> {
     fn get_mut<'a>(&'a mut self, key: &[u8]) -> Option<Self::Cursor<'a>> {
         let k = self.table.translator.transform(key);
         match self.table.map.entry(k) {
-            BTreeEntry::Occupied(entry) => Some(storage::cursor(
+            BTreeEntry::Occupied(entry) => Some(Cursor::<'_, T::Key, V, T>::new(
                 entry,
                 &mut self.table.overflow,
                 &self.keys,
@@ -355,7 +351,7 @@ impl<T: Translator, V: Send + Sync> Unordered for Index<T, V> {
     fn get_mut_or_insert<'a>(&'a mut self, key: &[u8], value: V) -> Option<Self::Cursor<'a>> {
         let k = self.table.translator.transform(key);
         match self.table.map.entry(k) {
-            BTreeEntry::Occupied(entry) => Some(storage::cursor(
+            BTreeEntry::Occupied(entry) => Some(Cursor::<'_, T::Key, V, T>::new(
                 entry,
                 &mut self.table.overflow,
                 &self.keys,
@@ -422,7 +418,7 @@ impl<T: Translator, V: Send + Sync> Unordered for Index<T, V> {
                 }
 
                 // Slow path: the key has conflicting values; walk them with a cursor.
-                let mut cursor = storage::cursor(
+                let mut cursor = Cursor::<'_, T::Key, V, T>::new(
                     entry,
                     &mut self.table.overflow,
                     &self.keys,

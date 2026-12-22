@@ -10,8 +10,8 @@ on the same inputs. See the [shared guide](../../../../../formal/README.md) for 
 
 Everything added to verify the handshake lives in one module beside the steps,
 [`sake/formal.rs`](../formal.rs), compiled only for tests, the
-fuzz target and `cfg(lawful)`. The code under proof is
-[`rules.rs`](environment/rules.rs), which has no imports; cargo lawful
+fuzz target and `cfg(lawful)`. The claims run
+[`rules.rs`](environment/rules.rs), the model, which has no imports; cargo lawful
 extracts it from `commonware-cryptography` itself. The files follow the layout of [`formal/README.md`](../../../../../formal/README.md).
 
 - [`formal/claims.rs`](claims.rs): the claims. Each takes the hash, if it runs on one, and
@@ -51,7 +51,7 @@ extracts it from `commonware-cryptography` itself. The files follow the layout o
       peer only through its class, and gives no secret for a point of small order, as production's
       exchange rejects it; a transcript commits the key's bytes.
     - [`instance.rs`](environment/model/instance.rs), the honest peers' side: `Native`, the
-      instance of production's traits on terms that the steps run on, and the `Signer` of a
+      instance of the model's traits on terms that the steps run on, and the `Signer` of a
       participant; and, with the hash opened, the confirmations `Hashed` and the peer identity
       `Keyed`, which compare transcripts and confirmations only by the bytes of their digests under any
       `Hash<Term>` of the shared hash model,
@@ -128,7 +128,7 @@ lists of more than `usize::MAX / 3` actions, which cannot exist in memory: each 
 attacker at most three terms, and the run's lists must stay representable.
 
 In the Lean, `Run.lean` equates the extracted runs with a fold over lists, `Steps.lean` and
-`Hashed.lean` state what each production step computes on the symbolic and the hashed instance,
+`Hashed.lean` state what each step of the model computes on the symbolic and the hashed instance,
 `Kex.lean` what it computes under any key exchange,
 and the run invariants live in `Invariant.lean` (every identity key the attacker knows leaked,
 and every signature under one was made by its owner's honest step), `Secrecy.lean` and
@@ -157,7 +157,7 @@ attacker draws and reads off the wire and the rules of `derive`:
 
 Both peers finish, each with a secret transcript the attacker computes, and the two differ, so
 neither shares a key with the other. The test also runs the same attack on the symbolic instance of
-the production steps, where the dialer rejects the forged `SynAck`: the listener's signature covers
+the model's steps, where the dialer rejects the forged `SynAck`: the listener's signature covers
 both keys. `dialer_authentication` and `dialer_secrecy` prove that no attack succeeds there.
 
 ## Production's public steps

@@ -1,12 +1,7 @@
 # Crates whose production code may still differ from the baseline in
 # .github/formal-baseline. Remove a crate once its diff is empty (the check fails if
 # it stays), and never add one: new differences must be gated behind cfg(lawful).
-crates = [
-  "coding",
-  "cryptography",
-  "parallel",
-  "storage",
-]
+crates = []
 
 # Single files exempt from the check, with a reason as a comment.
 files = []

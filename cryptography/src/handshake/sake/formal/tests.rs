@@ -12,13 +12,13 @@ use super::{
     },
     environment::{
         harness::{names, public_context, syn as harness_syn},
-        rules::{self, Context, Syn, Terms, Window},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
             public::{Sig, Zeros},
             symbolic::{self, Term},
             trace::{Event, Trace, execute},
         },
+        rules::{self, Context, Syn, Terms, Window},
     },
     fuzz::{
         Claim, Constant, Outcome, Rendered, Scenario, check_all, copy_syn, honest, honest_public,
@@ -802,7 +802,7 @@ fn attacker_builds_terms_and_messages() {
 
 /// With transcripts that do not commit ephemeral keys, a man in the middle impersonates each peer
 /// to the other and computes both secret transcripts; the same attack against the symbolic
-/// instance of production's steps fails, because the dialer's check of the listener's signature
+/// instance of the model's steps fails, because the dialer's check of the listener's signature
 /// covers the keys. This is the flaw of Dolev and Yao's example of a message and its sender's name
 /// encrypted separately; `dialer_authentication` and `dialer_secrecy` rule the attack out for the
 /// production steps because they commit the keys that are signed.
@@ -910,9 +910,7 @@ fn public_claims_hold_on_honest_and_rejected_messages() {
                         })));
                     }
                     let (_, transcript, _, _, _, _) = public_context(&input.dialer).into_parts();
-                    let matching = transcript
-                        .fork(b"confirmation_d2l")
-                        .summarize();
+                    let matching = transcript.fork(b"confirmation_d2l").summarize();
                     for confirmation in [matching, input.msg.confirmation] {
                         assert!(check_all(&Claim::ListenEnd(inputs::ListenEnd {
                             listener: copy_peer(&input.dialer),

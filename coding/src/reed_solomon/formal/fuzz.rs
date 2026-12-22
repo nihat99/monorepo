@@ -6,20 +6,21 @@
 //! production's. With the `arbitrary` feature it also runs [`check`] on an arbitrary [`Claim`].
 
 use super::{
-    super::{
-        CheckedChunk, Chunk as ProductionChunk, Production,
-        decode as production_decode,
-        rules::{self, Backend as _, Chunk},
-    },
+    super::{CheckedChunk, Chunk as ProductionChunk, decode as production_decode},
     claims::{self, inputs},
     environment::{
         harness::{CheckedShard, check_all},
         model::{Commitment, Digest, Model, code::mds},
+        rules::{self, Chunk},
     },
 };
 use crate::formal_hash::Hash;
 use arbitrary::Unstructured;
-use commonware_cryptography::{Hasher as _, Sha256, sha256::Digest as Sha256Digest};
+use commonware_cryptography::{
+    Hasher as _, Sha256,
+    reed_solomon::{Decoder, Encoder},
+    sha256::Digest as Sha256Digest,
+};
 use commonware_parallel::Sequential;
 use commonware_storage::bmt::{self, Builder};
 
@@ -121,6 +122,8 @@ pub enum Claim {
     DecodeIgnoresOrder(inputs::DecodeIgnoresOrder),
     /// [`claims::decode_rejects_duplicates`].
     DecodeRejectsDuplicates(inputs::DecodeRejectsDuplicates),
+    /// [`claims::check_matches_rules`].
+    CheckMatchesRules(inputs::CheckMatchesRules<Sha256Digest>),
 }
 
 /// Whether the claims of `claim` hold on `model`.
@@ -139,6 +142,7 @@ pub fn check(model: &ProductionModel, claim: &Claim) -> bool {
         Claim::CheckBinds(input) => claims::check_binds(model, input),
         Claim::DecodeIgnoresOrder(input) => claims::decode_ignores_order(model, input),
         Claim::DecodeRejectsDuplicates(input) => claims::decode_rejects_duplicates(model, input),
+        Claim::CheckMatchesRules(input) => claims::check_matches_rules::<Sha256>(input),
     }
 }
 
@@ -150,8 +154,14 @@ pub(crate) const fn params(total: u16, min: u16) -> inputs::Params {
     inputs::Params { total, min }
 }
 
-const fn production() -> Production<'static, Sha256, Sequential> {
-    Production::new(&Sequential)
+/// The recovery shards production's codec gives `originals`.
+fn recovery(m: usize, originals: &[&[u8]]) -> Vec<Vec<u8>> {
+    let mut encoder = Encoder::new(originals.len(), m, originals[0].len()).unwrap();
+    for original in originals {
+        encoder.add_original_shard(original).unwrap();
+    }
+    let result = encoder.encode().unwrap();
+    result.recovery_iter().map(<[u8]>::to_vec).collect()
 }
 
 /// The canonical codeword of `data`, computed by production's codec.
@@ -159,41 +169,39 @@ pub(crate) fn codeword(total: u16, min: u16, data: &[u8]) -> Vec<Vec<u8>> {
     let (k, m) = (usize::from(min), usize::from(total - min));
     let shard_len = rules::canonical_shard_len(data.len(), k);
     let padded = rules::prepare_data(data, k, shard_len);
-    let backend = production();
-    let originals = backend.split(padded, k, shard_len);
-    let recoveries = backend.encode(k, m, &originals).unwrap();
+    let originals = padded.chunks_exact(shard_len).collect::<Vec<_>>();
+    let recoveries = recovery(m, &originals);
     originals
-        .iter()
-        .chain(recoveries.iter())
-        .map(|shard| shard.to_vec())
+        .into_iter()
+        .map(<[u8]>::to_vec)
+        .chain(recoveries)
         .collect()
 }
 
 /// The codeword production's codec recovers from the positions of `values` in `subset`.
 fn interpolate(values: &[Vec<u8>], k: usize, subset: &[usize]) -> Vec<Vec<u8>> {
     let m = values.len() - k;
-    let backend = production();
-    let originals = subset
-        .iter()
-        .filter(|&&i| i < k)
-        .map(|&i| (i, values[i].clone().into()))
+    let mut decoder = Decoder::new(k, m, values[0].len()).unwrap();
+    let mut originals = vec![None; k];
+    for &i in subset {
+        if i < k {
+            decoder.add_original_shard(i, &values[i]).unwrap();
+            originals[i] = Some(values[i].clone());
+        } else {
+            decoder.add_recovery_shard(i - k, &values[i]).unwrap();
+        }
+    }
+    if let Some(result) = decoder.decode().unwrap() {
+        for (i, shard) in result.original_iter() {
+            originals[i] = Some(shard.to_vec());
+        }
+    }
+    let originals = originals
+        .into_iter()
+        .map(Option::unwrap)
         .collect::<Vec<_>>();
-    let recoveries = subset
-        .iter()
-        .filter(|&&i| i >= k)
-        .map(|&i| (i - k, values[i].clone().into()))
-        .collect::<Vec<_>>();
-    let word = if originals.len() == k {
-        let originals = originals
-            .into_iter()
-            .map(|(_, shard)| shard)
-            .collect::<Vec<_>>();
-        let recoveries = backend.encode(k, m, &originals).unwrap();
-        originals.into_iter().chain(recoveries).collect::<Vec<_>>()
-    } else {
-        backend.recover(k, m, &originals, &recoveries).unwrap()
-    };
-    word.iter().map(|shard| shard.to_vec()).collect()
+    let recoveries = recovery(m, &originals.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    originals.into_iter().chain(recoveries).collect()
 }
 
 /// Every subset of `0..n` of size `size`, in increasing order.
@@ -294,8 +302,7 @@ pub(crate) fn decode_with_production(
         minimum_shards: min.try_into().unwrap(),
         extra_shards: (total - min).try_into().unwrap(),
     };
-    production_decode::<Sha256, _>(&config, &Sha256Digest(root), checked.iter(), &Sequential)
-        .ok()
+    production_decode::<Sha256, _>(&config, &Sha256Digest(root), checked.iter(), &Sequential).ok()
 }
 
 /// `values` with the first byte at `position` flipped.
@@ -389,6 +396,25 @@ pub(crate) fn honest_claims(
             i: 0,
         },
     ));
+
+    // Each committed shard checked at every index.
+    for chunk in &chunks {
+        for index in 0..=total {
+            claims.push(Claim::CheckMatchesRules(inputs::CheckMatchesRules {
+                config: crate::Config {
+                    minimum_shards: min.try_into().unwrap(),
+                    extra_shards: (total - min).try_into().unwrap(),
+                },
+                commitment: Sha256Digest(root),
+                index,
+                chunk: ProductionChunk::new(
+                    chunk.shard.clone().into(),
+                    chunk.index,
+                    chunk.proof.clone(),
+                ),
+            }));
+        }
+    }
     claims
 }
 

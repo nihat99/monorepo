@@ -3,10 +3,7 @@
 //! a claim's input through the same entry point that Lean quantifies over.
 
 #[cfg(any(test, feature = "fuzz", lawful))]
-use super::super::{
-    super::protocol::Version,
-    environment::model::public::Sig,
-};
+use super::super::{super::protocol::Version, environment::model::public::Sig};
 use super::{
     super::environment::{
         model::{instance::Signer, symbolic::Term},

@@ -46,6 +46,8 @@ impl Read for Key64 {
 /// How many of the active updates (`keys[i]` with next key `nexts[i]`) exclude `query` under
 /// production's public [`ExclusionProof::verify`], when `op_proof` authenticates every active
 /// update against `root`. Returns `None` if `op_proof` fails to authenticate some active update.
+// The proofs follow this copy.
+#[allow(clippy::redundant_clone)]
 pub(crate) fn excluding<F: Graftable, V: ValueEncoding, D: Digest, H: Hasher<Digest = D>>(
     mut op_proof: OperationProof<F, D, [u8; 1]>,
     root: &D,

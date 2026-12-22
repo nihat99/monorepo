@@ -41,15 +41,19 @@ lists. For these seven, an auditor reads:
 Extraction makes the functions of BLAKE3 transcripts (`Transcript::new`, `fork`, `append`,
 `flush`, `summarize`, `Summary::as_ref`, `Summary::eq`), of X25519 and `MaybeUninit`
 (`MaybeUninit::new`, `MaybeUninit::assume_init_ref`, `PublicKey::from`, `X25519::decapsulate`,
-`EphemeralPublicKey::clone`), of protocol encoding (`Version::namespace`, `From<Version> for Mode::from`,
-`commit_shared`), and of the codec (`Encode::encode`, `Modes::new`) the fields of a structure
-`Externals` (the `-abstract-externals` of `[package.commonware-cryptography]` in `lawful.toml`),
-which every claim takes as an argument. `Transcript::commit`, `Secret::new`, and `Secret::expose`
-are extracted transparently. `#check_claims` grants only that each field returns, so the claims hold
+`EphemeralPublicKey::clone`), of protocol encoding (`Version::namespace`,
+`From<Version> for Mode::from`), and of the codec (`Encode::encode`, `Modes::new`) the fields of a
+structure `Externals` (the `-abstract-externals` of `[package.commonware-cryptography]` in
+`lawful.toml`), which every claim takes as an argument. `Transcript::commit`, `Secret::new`, and
+`Secret::expose` are extracted transparently. `#check_claims` grants only that each field returns, so the claims hold
 for every implementation that returns: an implementation that ignores its input, or two transcripts
 that collide, are included. The random number generator is the claim's own, so the draw that
 `X25519::generate` makes through x25519-dalek's `random_from_rng` is extracted, and `Refuses`
 panics in Lean as in Rust.
+
+Dropping a `Secret` or an `EphemeralSecret` of x25519-dalek wipes its memory. `-assume-pure-drop`
+makes these drops do nothing in the extraction: an audited assumption, as no claim observes the
+wiped memory.
 
 `Signer` requires `Random`, and the extraction hides `Random` and `transcript::Hasher`
 (`--hide-traits`).
@@ -58,9 +62,10 @@ panics in Lean as in Rust.
 
 | Gap | Why |
 | --- | --- |
-| Which transcript a signature covers in the standalone public claims. | `Sig` names only its signer, and the transcript is an external. `dial_accepts_only` therefore says less than the claim of the same name over `rules.rs` did: not that the listener's signature covers a transcript that extends the dialer's. The claims about runs in [`SAKE model`](README.md) state it over terms, and the four `*_matches_rules` refinement claims connect `protocol.rs` to `rules.rs`. |
+| Which transcript a signature covers in the standalone public claims. | `Sig` names only its signer, and the transcript is an external. `dial_accepts_only` therefore says less than an authentication claim over `rules.rs`: not that the listener's signature covers a transcript that extends the dialer's. The claims about runs in [`SAKE model`](README.md) state it over terms, and the four `*_matches_rules` refinement claims connect `protocol.rs` to `rules.rs`. |
 | BLAKE3 transcript internals (`commonware_cryptography::transcript::_::new`, `commonware_cryptography::transcript::_::fork`, `commonware_cryptography::transcript::_::append`, `commonware_cryptography::transcript::_::flush`, `commonware_cryptography::transcript::_::summarize`, `commonware_cryptography::transcript::_::as_ref`, `commonware_cryptography::transcript::_::eq`). | Abstracted as externals in `lawful.toml`; assumed only to return deterministically. `Transcript::commit` itself is extracted transparently. |
-| X25519 curve arithmetic and `MaybeUninit` / `commit_shared` internals (`core::mem::maybe_uninit::_::new`, `core::mem::maybe_uninit::_::assume_init_ref`, `x25519_dalek::x25519::_::from`, `commonware_cryptography::x25519::_::clone`, `commonware_cryptography::x25519::_::decapsulate`, `commonware_cryptography::handshake::sake::protocol::commit_shared`). | Abstracted as externals in `lawful.toml`; assumed only to return deterministically. `Secret::new` and `Secret::expose` are extracted transparently. |
+| X25519 curve arithmetic and `MaybeUninit` internals (`core::mem::maybe_uninit::_::new`, `core::mem::maybe_uninit::_::assume_init_ref`, `x25519_dalek::x25519::_::from`, `commonware_cryptography::x25519::_::clone`, `commonware_cryptography::x25519::_::decapsulate`). | Abstracted as externals in `lawful.toml`; assumed only to return deterministically. `Secret::new` and `Secret::expose` are extracted transparently. |
 | Protocol version metadata and codec encoding (`commonware_cryptography::handshake::sake::protocol::_::namespace`, `commonware_cryptography::handshake::sake::protocol::_::from`, `commonware_codec::codec::Encode::encode`, `commonware_codec::mode::_::new`). | Abstracted as externals in `lawful.toml`; assumed only to return deterministically. |
 | Non-X25519 KEMs (such as ML-KEM) and non-BLAKE3 transcript hashers (such as SHA-256). | The public claims instantiate `protocol.rs` with `X25519` and `Blake3`, and the single-hash version-separation claims over `rules.rs` assume both versions share one transcript hash function. |
+| That dropping a secret wipes its memory. | Assumed to have no other effect (`-assume-pure-drop` in `lawful.toml`). |
 | Identity signature schemes and time. | `Participant` stands for the signer, and timestamps are input numbers. |

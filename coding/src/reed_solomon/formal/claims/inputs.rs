@@ -3,10 +3,7 @@
 //! on.
 
 use super::{
-    super::{
-        super::rules::Chunk,
-        environment::{harness::CheckedShard, model::Digest},
-    },
+    super::environment::{harness::CheckedShard, model::Digest, rules::Chunk},
     attacker::{Codeword, Shards},
 };
 
@@ -130,4 +127,22 @@ pub(crate) struct DecodeRejectsDuplicates {
     pub(crate) i: usize,
     /// The position of another shard of that index.
     pub(crate) j: usize,
+}
+
+/// The input of [`check_matches_rules`](super::check_matches_rules): a configuration, and a
+/// chunk an adversary hands out with the commitment and the index it is checked at.
+#[cfg_attr(
+    feature = "arbitrary",
+    derive(arbitrary::Arbitrary),
+    arbitrary(bound = "D: commonware_cryptography::Digest + for<'a> arbitrary::Arbitrary<'a>")
+)]
+pub(crate) struct CheckMatchesRules<D: commonware_cryptography::Digest> {
+    /// The configuration.
+    pub(crate) config: crate::Config,
+    /// The commitment checked against.
+    pub(crate) commitment: D,
+    /// The index the chunk is requested at.
+    pub(crate) index: u16,
+    /// The chunk.
+    pub(crate) chunk: super::super::super::Chunk<D>,
 }

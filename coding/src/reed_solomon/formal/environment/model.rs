@@ -1,4 +1,4 @@
-//! The instance of production's [`Backend`] that the claims run on.
+//! The instance of [`Backend`] that the claims run on.
 //!
 //! These are the assumptions the claims rest on, so an auditor reads all of this file.
 //!
@@ -20,10 +20,12 @@
 //! Reed-Solomon over `GF(2^16)^(w/2)` is such a code for every shard width `w`: `k` positions
 //! determine a codeword, and every `k` values lie on one, so every run of production's codec is
 //! a run on the table of the codewords it touches. That this holds for
-//! `commonware_cryptography::reed_solomon` is the algebraic assumption of these claims; the tests
-//! compare the table with production's codec, and the algebra is proved separately.
+//! `commonware_cryptography::reed_solomon` is the algebraic assumption of these claims, and the tests
+//! compare the table with production's codec. The formal module of that codec proves it for the
+//! coders of both rates with the `Scalar` engine, not for the `Encoder` and `Decoder` that the
+//! scheme uses.
 
-use super::super::super::{Error, rules::Backend};
+use super::{super::super::Error, rules::Backend};
 use crate::formal_hash::Hash;
 use code::{passes_through, starts_with};
 

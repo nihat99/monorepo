@@ -2,11 +2,12 @@
 //! vector commitment.
 //!
 //! The functions here fix the payload layout, which shards a decode trusts, recomputes or
-//! compares, and what it checks against the commitment, and in which order. Production
-//! instantiates [`Backend`] with `commonware_cryptography::reed_solomon`, the scheme's hasher and
-//! `commonware_storage::bmt`. A model can instead read these as abstract operations, so proofs
-//! about these functions apply unchanged.
+//! compares, and what it checks against the commitment, and in which order.
 //!
+//! This is a model of production's `reed_solomon.rs`, which does not call it. The claim
+//! `check_matches_rules` proves that production's `check` does what [`check`] does. The tests and
+//! the fuzzer compare [`encode`] and [`decode`] with production's, which is not proved.
+
 // Explicit loops keep the code in the subset Aeneas translates.
 #![allow(
     clippy::collapsible_if,
@@ -15,7 +16,7 @@
     clippy::type_complexity
 )]
 
-use super::Error;
+use super::super::super::Error;
 use bytes::Buf;
 use commonware_cryptography::reed_solomon::Error as RsError;
 use commonware_utils::MAX_ALLOCATION_BYTES;

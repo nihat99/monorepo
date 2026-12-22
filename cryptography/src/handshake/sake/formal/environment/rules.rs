@@ -1,9 +1,10 @@
 //! Rules of the SAKE handshake, over abstract transcripts, signatures and key exchange.
 //!
 //! The functions here fix what each peer commits, signs and checks, and in which order.
-//! Production instantiates [`Terms`], [`Identity`] and [`Peer`] with BLAKE3 transcripts, X25519
-//! and the identity signatures of its peers. A symbolic model can instead read these as abstract
-//! operations, so proofs about these functions apply unchanged.
+//! They are a model of production's `protocol.rs`, which does not call them. The four
+//! `*_matches_rules` claims instantiate [`Terms`], [`Identity`] and [`Peer`] with BLAKE3 transcripts
+//! and X25519 and prove that production's public steps do the same. The other claims read them as
+//! abstract operations.
 
 /// Label of the confirmation that the listener sends.
 const LABEL_CONFIRMATION_L2D: &[u8] = b"confirmation_l2d";

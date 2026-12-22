@@ -136,3 +136,80 @@ pub struct DecodeLowRestoresErasures {
     /// The position checked.
     pub i: usize,
 }
+
+/// The input of [`high_rate_encoder_matches_schedule`](super::high_rate_encoder_matches_schedule).
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct HighRateEncoderMatchesSchedule {
+    /// The original shards.
+    pub originals: Vec<Vec<u8>>,
+    /// The number of recovery shards.
+    pub recovery_count: usize,
+    /// The number of bytes of a shard.
+    pub shard_bytes: usize,
+    /// The recovery shard checked.
+    pub i: usize,
+    /// The element of the recovery shard checked.
+    pub k: usize,
+}
+
+/// The input of [`high_rate_restores_originals`](super::high_rate_restores_originals).
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct HighRateRestoresOriginals {
+    /// The original shards.
+    pub originals: Vec<Vec<u8>>,
+    /// The number of recovery shards.
+    pub recovery_count: usize,
+    /// The number of bytes of a shard.
+    pub shard_bytes: usize,
+    /// Whether the decoder receives each shard: the originals, then the recovery shards.
+    pub received: Vec<bool>,
+    /// Whether the decoder also restores the missing recovery shards.
+    pub compute_recovery: bool,
+    /// The original checked.
+    pub i: usize,
+}
+
+/// The input of [`low_rate_encoder_matches_schedule`](super::low_rate_encoder_matches_schedule).
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct LowRateEncoderMatchesSchedule {
+    /// The original shards.
+    pub originals: Vec<Vec<u8>>,
+    /// The number of recovery shards.
+    pub recovery_count: usize,
+    /// The number of bytes of a shard.
+    pub shard_bytes: usize,
+    /// The recovery shard checked.
+    pub i: usize,
+    /// The element of the recovery shard checked.
+    pub k: usize,
+}
+
+/// The input of [`low_rate_restores_originals`](super::low_rate_restores_originals).
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct LowRateRestoresOriginals {
+    /// The original shards.
+    pub originals: Vec<Vec<u8>>,
+    /// The number of recovery shards.
+    pub recovery_count: usize,
+    /// The number of bytes of a shard.
+    pub shard_bytes: usize,
+    /// Whether the decoder receives each shard: the originals, then the recovery shards.
+    pub received: Vec<bool>,
+    /// Whether the decoder also restores the missing recovery shards.
+    pub compute_recovery: bool,
+    /// The original checked.
+    pub i: usize,
+}
+
+/// The input of [`scalar_mul_is_elementwise`](super::scalar_mul_is_elementwise).
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct ScalarMulIsElementwise {
+    /// The chunks multiplied.
+    pub chunks: Vec<[u8; SHARD_CHUNK_BYTES]>,
+    /// The logarithm of the multiplier.
+    pub log_m: GfElement,
+    /// The chunk checked.
+    pub c: usize,
+    /// The element of the chunk checked.
+    pub i: usize,
+}

@@ -2,11 +2,13 @@
 
 use alloc::vec::Vec;
 
-/// The chain of one translated key: its inline value `head` and its overflow values `chain`,
+/// The chain of one translated `key`: its inline value `head` and its overflow values `chain`,
 /// oldest first. [`chain_visits`](super::chain_visits) quantifies over it alone.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(any(test, feature = "fuzzing"), derive(Debug))]
 pub struct Chain {
+    /// The translated key.
+    pub key: u64,
     /// The inline value.
     pub head: u64,
     /// The overflow values.

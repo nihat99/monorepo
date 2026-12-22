@@ -1,10 +1,10 @@
 //! Schedules of the high-rate and low-rate encoders and decoders.
 //!
 //! The functions say which shards of a work buffer are zeroed, transformed, combined and
-//! scaled, and in which order. They reach the shards only through [`Work`], so the same code
-//! drives production's chunked shards and the one-element shards of the formal model.
-//!
-use super::super::engine::{GF_MODULUS, GF_ORDER, GfElement, tables::Log};
+//! scaled, and in which order. They reach the shards only through [`Work`], which [`super::rate`]
+//! implements on one element per shard. They are a model of `rate_high.rs` and `rate_low.rs`, which
+//! do not call them.
+use super::super::super::super::engine::{GF_MODULUS, GF_ORDER, GfElement, tables::Log};
 
 /// Largest decoding domain that [`locator_direct`] evaluates, bounding the quadratic
 /// calculation and its stack storage.

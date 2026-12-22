@@ -12,9 +12,9 @@ cargo lawful check -p commonware-cryptography # one package
 ```
 
 Keep [aeneas-models](https://github.com/vicsn/aeneas-models) beside this checkout.
-Its `proofs/<Lib>` directories hold the handwritten Lean libraries. Override this location
-with `--artifacts PATH`. The models in `lawful.toml` are pinned independently of the proofs.
-Use the cargo-lawful version in that file and put its checkout on `PATH`.
+Its `proofs/<Lib>` directories hold the handwritten Lean libraries, and its `models/` directory the
+models of third-party crates that `lawful.toml` names. Override the location of the proofs with
+`--artifacts PATH`. Use the cargo-lawful version in `lawful.toml` and put its checkout on `PATH`.
 
 Run `just check-formal` for the Rust tests, storage fuzz targets and proofs. Use
 `just test-formal` or `just fuzz-formal 10` to run only the tests or fuzz each target
@@ -33,8 +33,8 @@ each module of claims. The proof libraries import the extraction as `<Lib>.Gen.F
 | [sake](../cryptography/src/handshake/sake/formal/README.md) | The SAKE handshake against a Dolev-Yao attacker. |
 | [sake public](../cryptography/src/handshake/sake/formal/PUBLIC.md) | What SAKE's public steps accept, and when the listener draws its secret, for every BLAKE3 and X25519 that returns. |
 | [parallel](../parallel/src/formal/README.md) | That `Sequential`'s `fold` passes no result of `reduce_op` to `fold_op` and drops, repeats or reorders no item. |
-| [coding](../coding/src/reed_solomon/formal/README.md) | The commitment and decode guarantees of the Reed-Solomon coding scheme, for every hash, vector commitment and MDS code. |
-| [reed solomon](../cryptography/src/reed_solomon/formal/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, the `Scalar` engine's chunk primitives, and MDS recovery of both rates on shards of one field element. |
+| [coding](../coding/src/reed_solomon/formal/README.md) | The commitment and decode guarantees of a model of the Reed-Solomon coding scheme, for every hash, vector commitment and MDS code. Of production, only `check` is proved to match the model. |
+| [reed solomon](../cryptography/src/reed_solomon/formal/README.md) | The Reed-Solomon codec over GF(2^16): the public field product, and that the public encoders and decoders of both rates with the `Scalar` engine restore the original bytes from any sufficient set of shards. |
 
 `#check_claims` fails unless every function of a `formal::claims` module has a theorem
 `<claim>.holds` stating exactly that, for all arguments, the claim returns `ok true`, assuming
@@ -44,17 +44,46 @@ on no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. So the theore
 the claim terminates on every input; a claim's kind ignores that.
 
 The trusted base of every target is Charon, Aeneas and its Lean library, Lean, cargo lawful's
-`LawfulCheck/{Check,Prelude}.lean`, and the assumptions of `lawful.toml` (its
-`-abstract-externals`, each a function assumed to return on every input). Everything else in Lean
-is checked proof. Charon and Aeneas are the build of the [vicsn fork of
-Aeneas](https://github.com/vicsn/aeneas) and the Lean library that the version of cargo lawful
-named in `lawful.toml` pins (its `rust-models` branch). They add to upstream Aeneas models of
-the std items that production calls, and fix the translation of loops, nested borrows, array
-indexing and the trait items production uses.
+`LawfulCheck/{Check,Prelude}.lean`, the models of third-party crates, and the
+[assumptions of `lawful.toml`](#what-the-options-assume). Everything else in Lean is checked proof.
+Charon and Aeneas are the build of the [vicsn fork of Aeneas](https://github.com/vicsn/aeneas) that
+`release` in `lawful.toml` names. They add to upstream Aeneas models of the std items that production
+calls, and fix the translation of loops, closures, nested borrows, array indexing and the trait items
+production uses.
 
 Each target's README says only what is specific to it: which production code the claims run,
 what they state, what they assume and what they leave out. What this README says (the method,
 `#check_claims`, the trusted base, the layout and the style below) it does not repeat.
+
+## What the options assume
+
+The options of `lawful.toml` that change what the extraction says, and what each assumes. Every
+assumption is audited, not proved. A target's README says where its claims rely on one.
+
+| Option | Effect | Assumption |
+| --- | --- | --- |
+| `-abstract-externals` | A function becomes an argument of the claims. | It returns on every input and is deterministic. The claims hold for every such function. |
+| `-assume-pure-drop` | Dropping a value of the type does nothing. | The drop has no effect that a claim observes, such as wiping memory. |
+| `--tracing-off` | The macros of the `tracing` crate do nothing and do not evaluate their fields, as with its feature `max_level_off`. | The events change nothing that a claim observes. |
+| `--inline` | A function is inlined at each of its calls. | For a default method of a trait: every implementation that overrides it does the same. |
+| `--inline-mut-closures` | Calls that pass a value holding a mutable borrow, such as a closure that captures one, are inlined. | None. |
+| `--inline-mut` | Names the functions whose bodies `--inline-mut-closures` may use. They stay opaque elsewhere. | For a default method or a generic implementation: the overriding or specialized ones, such as those of `Zip` and `Enumerate`, do the same. |
+| `--keep-called-closures` | A closure that only the function defining it calls stays a function. | None. |
+| `--dissolve-traits` | The methods of a trait's implementations become plain functions, and the trait is removed. | None: Charon reports an error if a function that is generic over the trait remains. |
+
+`--opaque` and `--hide-traits` assume nothing: a proof that needs what they remove fails.
+
+The models of `bytes` and `fixedbitset` in `aeneas-models` are safe Rust that replaces the crates in the
+extraction. The assumption is that the crates behave like them: `Bytes` and `BytesMut` as vectors of
+bytes, whose allocation does not fail and whose capacity and sharing are not observable, and
+`FixedBitSet` as a vector of booleans. Differential tests in that repository compare each model with
+its crate.
+
+Reading a `LazyLock` or `OnceLock` static is extracted as running its initializer. The assumption is
+that the initializer is deterministic and has no effect but its result.
+
+Cargo lawful extracts each crate for the host and with its default features. Code for another
+`target_arch` or without `std` is not in the extraction.
 
 ## Layout of a formal module
 
@@ -74,6 +103,7 @@ the same rules, which `just check-formal-layout` checks:
    | `environment.rs` | Declares `environment/`: what the claims run on. | |
    | `environment/model.rs` | What the claims run on or compare with that production does not compute: symbolic instances, honest structures, reference definitions. | All of it: these are the assumptions. |
    | `environment/harness.rs` | Plumbing that runs production's code for the claims, adding no assumption. | Little. |
+   | Other files of `environment/` | A model of production's code (`rules.rs`, `proof.rs`), or runs of production's public API (`production.rs`, `codec.rs`). | A model that claims are stated over: all of it, as the target's README says. |
    | `environment/extract.rs` | Searches that find what a claim reports, such as a collision, which the claim checks. | None. |
    | `fuzz.rs` | Glue that runs the claims under a fuzzer: an `Arbitrary` `Claim` enum with one variant per input, `check`, production's environments, and comparisons with production. | As tests. |
    | `tests.rs` | Tests that run the claims on production. | As tests. |
@@ -111,8 +141,9 @@ rule that a tool checks says so; the rest are for review.
 
 1. A claim states a property of production, and runs production's function, never a copy of it.
    `model.rs` holds only what production does not compute (an honest structure, a symbolic
-   instance, an attacker). Where Aeneas rejects production's code and forces a restated copy, the
-   claim's doc comment names the rejection.
+   instance, an attacker). Where a claim runs a model of production's code instead, its doc comment
+   says so. Either another claim proves that production does what the model does, or the target's
+   README says under "What is not proved" that nothing but tests compares them.
 2. A claim holds for every implementation of its traits whose functions return, which is all that
    `#check_claims` assumes. Where an assumption such as "the hash has no collisions" would be
    needed, the claim returns `true` on a counterexample that `claims::terms` checks (two terms
@@ -171,12 +202,13 @@ A claim's doc comment has the form
 - The title is a short sentence in the present tense stating the property. Properties are not
   numbered, here or in a README: a number goes stale as soon as a claim is merged or removed. A
   claim is referred to by its name.
-- The kind is `Safety`, `Liveness` or `Safety and liveness`, judged by what the claim says
+- The kind is `Safety`, `Liveness`, `Safety and liveness` or `Refinement`, judged by what the claim says
   about production, not by the fact that Lean proves it returns `true`. A claim that rules out
   a wrong value, acceptance, rejection or disagreement is safety; naming which error a call
   returns is still safety. A claim that also promises that production succeeds (decode returns
   `Ok`, an honest run completes) is safety and liveness. A run that shows a state is reachable
-  is liveness (a reachability witness).
+  is liveness (a reachability witness). A claim that production's function and the model's give the
+  same result on every input is a refinement.
 - The statement names the arguments in backticks and gives every way out the claim allows
   ("unless the listener's identity key leaked earlier", "or the two shards collide"). A
   reader must be able to tell from it alone when the claim says nothing.
@@ -191,7 +223,8 @@ A claim's doc comment has the form
   in the repository. It splits that share by the role of each file in the layout above:
   the statement (`claims.rs` and the rest of `claims/`), the assumptions
   (`claims/attacker.rs`, `environment/model` and the shared hash model) and plumbing
-  (`environment/harness` and `environment/extract`), each a share of all `N` lines. Lines of
+  (`environment/harness`, `environment/extract` and any other file of the module, including a model
+  such as `environment/rules.rs`), each a share of all `N` lines. Lines of
   Rust's core library count as neither, and the trait implementations a claim is given are not
   reached. `cargo lawful coverage --write` writes this line and `--check` fails if
   it is stale. In this line only, *trusted* means the formal modules, not the trusted base above.

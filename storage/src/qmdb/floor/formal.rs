@@ -1,10 +1,10 @@
 //! What production's floor walk guarantees, stated in Rust and proved in Lean.
 //!
-//! `claims` states what the methods of `Walk` (`walk.rs`) guarantee together when a driver
+//! `claims` states what the methods of `Walk` (`floor.rs`) guarantee together when a driver
 //! calls them, and `environment::harness` is that driver. `cargo lawful` extracts this
-//! module and `walk.rs` from this crate to Lean with Charon and Aeneas and proves that every
+//! module and `floor.rs` from this crate to Lean with Charon and Aeneas and proves that every
 //! function of `claims` returns `true` on every input. An auditor reads only Rust: this file,
-//! `claims` (with `claims::terms`), `environment::harness` and `walk.rs`.
+//! `claims` (with `claims::terms`), `environment::harness` and `floor.rs`.
 //!
 //! The claim `claims::walk_keeps_floor` gives the floor invariant: the floor a walk reaches lies
 //! in `floor..=tip` and at or below every active update it did not decide. When the active updates

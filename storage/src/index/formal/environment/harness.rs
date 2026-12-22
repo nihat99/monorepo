@@ -1,28 +1,43 @@
 //! Runs production's `Cursor` and `Values` on one chain for the claims in
-//! [`super::super::claims`]: maps that hold one translated key's chain, and the loops that drive
-//! the cursor and iterator. The loops call them through the public traits that callers of
-//! `Unordered::get` and `Unordered::get_mut` use: `index::Cursor` for the cursor and
-//! `Iterator` for the values. The claims hold for every chain and every number of steps, so this
-//! needs little review.
+//! [`super::super::claims`]: a map entry that holds one translated key's inline value, and the
+//! loops that drive the cursor and iterator on production's overflow map. The loops call them
+//! through the public traits that callers of `Unordered::get` and `Unordered::get_mut` use:
+//! `index::Cursor` for the cursor and `Iterator` for the values. Dropping the cursor writes its
+//! changes back, as in production. The claims hold for every chain and every number of steps, so
+//! this needs little review.
 
-use super::super::super::{
-    Cursor as IndexCursor,
-    storage::{ChainCursor as Cursor, ChainValues as Values, IndexEntry, OverflowMap, Tally},
+use super::super::{
+    super::{
+        Cursor as IndexCursor,
+        storage::{Cursor, IndexEntry, Overflow, Values},
+    },
+    claims::inputs::Chain,
 };
 use alloc::vec::Vec;
+use commonware_runtime::telemetry::metrics::{Counter, Gauge};
+use core::hash::BuildHasher;
+
+/// The metrics a cursor updates.
+pub struct Metrics {
+    /// The number of translated keys.
+    pub keys: Gauge,
+    /// The number of values.
+    pub items: Gauge,
+    /// The number of values removed.
+    pub pruned: Counter,
+}
 
 /// An index entry that owns its inline value, for one translated key.
 pub(crate) struct Slot {
+    key: u64,
     value: u64,
 }
 
 impl IndexEntry<u64> for Slot {
-    type Key = ();
+    type Key = u64;
 
-    fn key(&self) {}
-
-    fn get(&self) -> &u64 {
-        &self.value
+    fn key(&self) -> &u64 {
+        &self.key
     }
 
     fn get_mut(&mut self) -> &mut u64 {
@@ -32,69 +47,90 @@ impl IndexEntry<u64> for Slot {
     fn remove(self) {}
 }
 
-/// The overflow values of one translated key, oldest first; empty if it has none, as production
-/// stores only chains that are not empty.
-pub(crate) struct Chains(pub(crate) Vec<u64>);
-
-impl OverflowMap<(), u64> for Chains {
-    fn is_empty(&self) -> bool {
-        self.0.len() == 0
+/// The overflow map of an index in which only the key of `chain` has overflow values, if any:
+/// production stores only chains that are not empty.
+pub(crate) fn overflow<S: BuildHasher + Default>(chain: &Chain) -> Overflow<u64, u64, S> {
+    let mut overflow = Overflow::with_hasher(S::default());
+    if chain.chain.len() != 0 {
+        overflow.insert(chain.key, chain.chain.clone());
     }
+    overflow
+}
 
-    fn take(&mut self, _: &()) -> Vec<u64> {
-        core::mem::take(&mut self.0)
-    }
-
-    fn put(&mut self, _: (), chain: Vec<u64>) {
-        self.0 = chain;
-    }
-
-    fn chain(&self, _: &()) -> &[u64] {
-        &self.0
+/// The entry of `chain` in the index's map.
+const fn slot(chain: &Chain) -> Slot {
+    Slot {
+        key: chain.key,
+        value: chain.head,
     }
 }
 
-/// The values a [`Cursor`] with the metrics `tally` visits on the chain of `head` and `chain`,
-/// from its first `next()` until it returns `None`, followed by the inline value the cursor
-/// writes back.
-pub(crate) fn visit<M: Tally + Send + Sync>(tally: M, head: u64, chain: Vec<u64>) -> Vec<u64> {
-    let mut overflow = Chains(chain);
+/// The inline value that a cursor on `entry` leaves in the index, or `None` if it removes the
+/// entry.
+const fn left(removes_entry: bool, entry: &Option<Slot>) -> Option<u64> {
+    match entry {
+        Some(entry) if !removes_entry => Some(entry.value),
+        _ => None,
+    }
+}
+
+/// The values a [`Cursor`] visits on `chain`, from its first `next()` until it returns `None`,
+/// followed by the inline value the cursor leaves.
+pub(crate) fn visit<S: BuildHasher + Default + Send + Sync>(
+    metrics: &Metrics,
+    chain: &Chain,
+) -> Vec<u64> {
+    let mut overflow = overflow::<S>(chain);
     let mut seen = Vec::new();
-    let mut cursor = Cursor::new(Slot { value: head }, &mut overflow, tally);
+    let mut cursor = Cursor::new(
+        slot(chain),
+        &mut overflow,
+        &metrics.keys,
+        &metrics.items,
+        &metrics.pruned,
+    );
     while let Some(value) = IndexCursor::next(&mut cursor) {
         seen.push(*value);
     }
-    cursor.finish();
-    if let Some(entry) = cursor.take_entry() {
-        seen.push(entry.value);
+    if let Some(value) = left(cursor.removes_entry(), cursor.entry()) {
+        seen.push(value);
     }
     seen
 }
 
-/// The values [`Values`] yields for a key whose inline value is `head`, until it returns `None`.
-pub(crate) fn values(head: Option<&u64>, overflow: &Chains) -> Vec<u64> {
+/// The values [`Values`] yields for `key` whose inline value is `head`, until it returns `None`.
+pub(crate) fn values<S: BuildHasher>(
+    head: Option<&u64>,
+    overflow: &Overflow<u64, u64, S>,
+    key: u64,
+) -> Vec<u64> {
     let mut seen = Vec::new();
-    let mut values = Values::new(head, overflow, ());
+    let mut values = Values::new(head, overflow, key);
     while let Some(value) = Iterator::next(&mut values) {
         seen.push(*value);
     }
     seen
 }
 
-/// The chain a [`Cursor`] with the metrics `tally` on the chain of `head` and `chain` leaves after
-/// `next()` returns a value `steps` times, `update(new)` replaces the last of them and `finish()`
-/// writes the chain back: its inline value, if the entry remains, and its overflow values. `steps`
-/// must be at least one and at most the number of values, or `update` panics.
-pub(crate) fn updated<M: Tally + Send + Sync>(
-    tally: M,
-    head: u64,
-    chain: Vec<u64>,
+/// The chain a [`Cursor`] on `chain` leaves after `next()` returns a value `steps` times,
+/// `update(new)` replaces the last of them and the cursor is dropped: its inline value, if the
+/// entry remains, and the index's overflow values. `steps` must be at least one and at most the
+/// number of values, or `update` panics.
+pub(crate) fn updated<S: BuildHasher + Default + Send + Sync>(
+    metrics: &Metrics,
+    chain: &Chain,
     steps: usize,
     new: u64,
-) -> (Option<u64>, Chains) {
-    let mut overflow = Chains(chain);
+) -> (Option<u64>, Overflow<u64, u64, S>) {
+    let mut overflow = overflow::<S>(chain);
     let written = {
-        let mut cursor = Cursor::new(Slot { value: head }, &mut overflow, tally);
+        let mut cursor = Cursor::new(
+            slot(chain),
+            &mut overflow,
+            &metrics.keys,
+            &metrics.items,
+            &metrics.pruned,
+        );
         let mut stepped = 0;
         while stepped < steps {
             match IndexCursor::next(&mut cursor) {
@@ -103,34 +139,31 @@ pub(crate) fn updated<M: Tally + Send + Sync>(
             }
         }
         IndexCursor::update(&mut cursor, new);
-        cursor.finish();
-        match cursor.take_entry() {
-            Some(entry) => Some(entry.value),
-            None => None,
-        }
+        left(cursor.removes_entry(), cursor.entry())
     };
     (written, overflow)
 }
 
-/// The chain a [`Cursor`] with the metrics `tally` on the chain of `head` and `chain` leaves after
-/// `next()` returns `None`, `insert(new)` appends `new` and `finish()` writes the chain back: its
-/// inline value, if the entry remains, and its overflow values.
-pub(crate) fn appended<M: Tally + Send + Sync>(
-    tally: M,
-    head: u64,
-    chain: Vec<u64>,
+/// The chain a [`Cursor`] on `chain` leaves after `next()` returns `None`, `insert(new)` appends
+/// `new` and the cursor is dropped: its inline value, if the entry remains, and the index's
+/// overflow values.
+pub(crate) fn appended<S: BuildHasher + Default + Send + Sync>(
+    metrics: &Metrics,
+    chain: &Chain,
     new: u64,
-) -> (Option<u64>, Chains) {
-    let mut overflow = Chains(chain);
+) -> (Option<u64>, Overflow<u64, u64, S>) {
+    let mut overflow = overflow::<S>(chain);
     let written = {
-        let mut cursor = Cursor::new(Slot { value: head }, &mut overflow, tally);
+        let mut cursor = Cursor::new(
+            slot(chain),
+            &mut overflow,
+            &metrics.keys,
+            &metrics.items,
+            &metrics.pruned,
+        );
         while IndexCursor::next(&mut cursor).is_some() {}
         IndexCursor::insert(&mut cursor, new);
-        cursor.finish();
-        match cursor.take_entry() {
-            Some(entry) => Some(entry.value),
-            None => None,
-        }
+        left(cursor.removes_entry(), cursor.entry())
     };
     (written, overflow)
 }

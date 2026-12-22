@@ -277,18 +277,19 @@ impl<F: Family> Walk<F> {
     /// decides them all.
     pub(crate) fn reachable(&self, candidates: &[u64]) -> usize {
         let (mut floor, mut skips) = (*self.floor, self.skips);
-        let mut count = 0;
-        while count < candidates.len() && count < self.entries {
-            let loc = candidates[count];
-            let gap = loc - floor;
-            if gap > skips {
-                return count;
-            }
-            skips -= gap;
-            floor = loc + 1;
-            count += 1;
-        }
-        count
+        candidates
+            .iter()
+            .take(self.entries)
+            .take_while(|&&loc| {
+                let gap = loc - floor;
+                if gap > skips {
+                    return false;
+                }
+                skips -= gap;
+                floor = loc + 1;
+                true
+            })
+            .count()
     }
 
     /// No active update remains below `end`: the floor moves there if the remaining skips reach

@@ -1,20 +1,30 @@
 # Reed-Solomon coding scheme, proved in Lean
 
-Production encodes, checks and decodes every `ReedSolomon<H>` shard through
-[`coding/src/reed_solomon/rules.rs`](../rules.rs): `encode`, `check` and
-`decode` fix the payload layout, which shards a decode trusts, recomputes or compares, and what it
-checks against the commitment, over the trait `Backend` (an erasure code, a shard hash and a vector
-commitment). [`reed_solomon.rs`](../../reed_solomon.rs) instantiates it with
-`commonware_cryptography::reed_solomon` striped across the caller's `Strategy`, the scheme's hasher
-`H` and `commonware_storage::bmt`, and keeps every public type and signature. The claims run
-`rules.rs`, which cargo lawful extracts from `commonware-coding` itself and which has no imports. No claim calls the public
-`Scheme` methods of `ReedSolomon` that run it: each claim names the methods it stands for (`Public
-entrypoint:` in its doc comment), and [what is not proved](#what-is-not-proved) says why they are
-not called. The method is that of [the formal verification guide](../../../../formal/README.md).
+Production's [`coding/src/reed_solomon.rs`](../../reed_solomon.rs) calls nothing of the formal module.
+The claims run a model of it, [`formal/environment/rules.rs`](environment/rules.rs): its `encode`,
+`check` and `decode` fix the payload layout, which shards a decode trusts, recomputes or compares, and
+what it checks against the commitment, over the trait `Backend` (an erasure code, a shard hash and a
+vector commitment).
+
+> [!IMPORTANT]
+> **Production's `encode` and `decode` are not proved to match the model.** Only `check` is. Every
+> claim below except `check_matches_rules` is a theorem about the model, so what the claims say about
+> encoding and decoding is not proved of production.
+
+- **`check` is proved.** `check_matches_rules` calls the public `<ReedSolomon<H> as Scheme>::check`
+  with the `Sequential` strategy, for every hasher, configuration, commitment, index and chunk, and
+  proves that it accepts, records and rejects exactly what the model's `check` does on production's
+  hasher and binary Merkle tree.
+- **`encode` and `decode` are compared by tests and the fuzzer** ([below](#tests-against-production)),
+  on the inputs these run. A bug in production's `encode` or `decode` that no test hits contradicts
+  no proof.
+
+Cargo lawful extracts the model and production's `check` from `commonware-coding` itself. The method is
+that of [the formal verification guide](../../../../formal/README.md).
 
 ## What an auditor reads
 
-Only Rust. Everything added to verify the scheme lives in one module beside the rules,
+Only Rust. Everything added to verify the scheme lives in one module beside production's code,
 [`reed_solomon/formal.rs`](../formal.rs), compiled only for tests, the
 `fuzzing` feature and `cfg(lawful)`, which cargo lawful sets. Its files follow the [layout](../../../../formal/README.md#layout-of-a-formal-module):
 
@@ -41,6 +51,11 @@ Only Rust. Everything added to verify the scheme lives in one module beside the 
     functions on codewords: a decidable check that the table is maximum distance separable (two
     codewords that agree on `k` positions are equal). Every claim about the code takes it as a
     premise.
+- [`formal/environment/rules.rs`](environment/rules.rs): read
+  all of it beside [`reed_solomon.rs`](../../reed_solomon.rs). It is the model of production's scheme:
+  what the claims say about `encode` and `decode` holds for production only as far as the two agree.
+- [`formal/environment/production.rs`](environment/production.rs):
+  little review. It is the `Backend` of `check_matches_rules`, production's hasher and Merkle tree.
 - [`formal/environment/harness.rs`](environment/harness.rs): little review. It checks lists
   of shards for the claims and feeds a byte slice to `encode`.
 - [`formal/fuzz.rs`](fuzz.rs) and [`formal/tests.rs`](tests.rs): read as tests; see
@@ -48,7 +63,7 @@ Only Rust. Everything added to verify the scheme lives in one module beside the 
 
 ## What is proved
 
-Every claim takes a valid configuration (`0 < min < total`). "Collision" means one the claim names
+Every claim about encoding or decoding takes a valid configuration (`0 < min < total`). "Collision" means one the claim names
 and checks itself: two different shards with one digest (`hash_collision`), two different digest
 vectors with one commitment (`root_collision`), or an opening that verifies a digest other than the
 committed one at a position (`binding_broken`, `check_binds`). The commitment's own completeness is
@@ -64,23 +79,28 @@ named the same way (`opens`, `unopened`).
 | Malicious encoder: if an encoder commits to any `total` values and hands out their openings, a successful decode of any of them returns data whose encoding is exactly those values, unless they collide; so a commitment to anything else fails, with every original present (re-encode and compare) or not (reconstruct and rebuild the root) | `forged_codeword_fails` | Safety |
 | Commitment binding: on every backend, decode under a commitment rejects every set of checked shards holding one checked against another commitment, as the backend's `same` compares them; if all were, the error is `CommitmentMismatch` unless the first shard is wider than any encoding or the code does not support the shard counts | `decode_rejects_other_commitments` | Safety |
 | Check binding: two shards that pass `check` at one index against one commitment are equal, unless the commitment opens that index to two digests or the shards collide | `check_binds` | Safety |
+| Refinement: on every configuration, commitment, index and chunk, and for every hasher, production's public `check`, with the `Sequential` strategy, accepts exactly what the model's `check` accepts, records the same shard, commitment, index and digest, and rejects for the same reason; a shard count above `u16::MAX` is rejected with `TooManyTotalShards` | `check_matches_rules` | Refinement |
 | Order independence: decoding a list of checked shards and the list with any two shards exchanged both return the same data or both fail (no premise beyond the configuration); as every reordering is a sequence of exchanges, so do a list and any reordering of it | `decode_ignores_order` | Safety |
 | Duplicate rejection: on every backend, a repeated index makes decode fail, so no shard counts twice; when the code supports the shard counts and every shard passes the per-shard checks that come first, the error is `DuplicateIndex` of a repeated index | `decode_rejects_duplicates` | Safety |
 
-`decoding_is_all_or_nothing` is liveness although its premise is a successful decode: from that
+`decoding_is_all_or_nothing` is also liveness although its premise is a successful decode: from that
 decode it promises `Ok` with the data for every other eligible set, so no set may fail where another
 succeeds.
 
-The generated `CommonwareCoding.lean` runs `#check_claims`. Besides one proof
-file per group of claims, the Lean holds `Layout` (prefix, padding and canonical width:
+Cargo lawful runs `#check_claims` on the theorems of
+[`Holds.lean`](https://github.com/vicsn/aeneas-models/tree/main/proofs/CommonwareCoding/Holds.lean). Besides one proof file per group of claims, the
+Lean holds `Layout` (prefix, padding and canonical width:
 `extract_data` inverts `prepare_data`), `ModelSpec` (the model and the harness), `Collect` and
 `Steps` (every loop of decode), `Decode`, `DecodeMain` and `Complete` (what a successful decode
 establishes, and when decode succeeds) and `Encode`.
 
 ## The algebraic assumption
 
-The proofs do not depend on the Reed-Solomon algebra (that `commonware_cryptography::reed_solomon`
-is a correct MDS code is proved separately). They hold for every table of codewords that passes `mds`. The assumption that connects them to
+The proofs do not depend on the Reed-Solomon algebra. The
+[claims about the codec](../../../../cryptography/src/reed_solomon/formal/README.md) prove that the
+coders of both rates with the `Scalar` engine restore the originals from any sufficient set of shards;
+`Encoder` and `Decoder`, which the scheme uses, choose the rate and a SIMD engine and are only
+tested. The proofs here hold for every table of codewords that passes `mds`. The assumption that connects them to
 production is: **production's codec behaves as a lookup in such a table**, namely for each shard
 width it is a systematic code over `GF(2^16)^(w/2)` in which `k` positions determine a codeword and
 every `k` values lie on one, its `encode` returns the recovery shards of the codeword with the given
@@ -94,8 +114,8 @@ keeps the trusted statement to one decidable predicate on concrete data.
 
 ## Tests against production
 
-The extraction covers `rules.rs`, not `reed_solomon.rs`: the striped, parallel codec, `H::hash_many`
-and `hash_across`, the BMT and the conversion of errors. [`formal/fuzz.rs`](fuzz.rs) holds
+Of `reed_solomon.rs` the proofs cover `Scheme::check` alone. The rest is tested: `encode` and `decode`,
+their striped, parallel codec, `H::hash_many`, and the BMT. [`formal/fuzz.rs`](fuzz.rs) holds
 the production environment (SHA-256, the production BMT and tables of production Reed-Solomon
 codewords, on which `mds` holds), a `Claim` enum with one variant per input, `check`, which runs
 the claims of a `Claim`, and builders of honest inputs. Its `fuzz` runs every claim on an honest
@@ -110,9 +130,10 @@ requiring the same result. `minifuzz_claims` runs `fuzz`.
 
 | Gap | Why |
 | --- | --- |
-| The public `Scheme` methods of `ReedSolomon<H>`: `encode`, `check`, `check_many` and `decode`. No claim calls them; each claim's doc comment names the ones it stands for (`Public entrypoint:`), and the claims run `rules.rs`, which those methods call with production's backend. | A claim through them runs production's fixed backend, so it could not range over every MDS code and commitment: that needs the striped codec and the BMT as abstract externals, and an MDS premise on the abstract codec that each claim checks on the inputs its run hands the codec, since `#check_claims` assumes only that functions return; every proof would be redone on that extraction. The extraction of the methods also fails in part: older builds of the fork rejected `Strategy` (`spawn` returns `impl Future`, a generic associated type), `decode`'s `impl Iterator<Item = &CheckedChunk<H>>`, `bytes::Bytes` and `Batches`; the build 5c3a2dc translated these, with `striped` and `commonware_codec::Error` opaque, and still rejects the closures that `Production::encode` and `recover` pass to `Strategy::try_run_batches` and `Batches::try_map_collect_vec`, which borrow output stripes mutably. `check` uses no codec, so `check_binds` can move onto it, with new proofs. `striped` runs thread-local coders over the SIMD engines of `commonware_cryptography::reed_solomon`. The tests compare the claims' backend and decode with production's (above). |
-| That production's codec is the MDS code the table models. | The algebraic assumption above; proved separately for `cryptography::reed_solomon`, and tested here. |
+| That production's `Scheme::encode` and `Scheme::decode` do what the model's `encode` and `decode` do. The claims about them hold for `rules.rs`, which production does not call; only the tests and the fuzzer compare the two. | `lawful.toml` keeps production's `encode`, `decode`, `prepare_data` and `striped` opaque. `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment. It would need the striped codec and the BMT as abstract externals, and an MDS premise on the abstract codec that each claim checks on the inputs its run hands the codec, since `#check_claims` assumes only that functions return. `striped` runs thread-local coders over the engines of `commonware_cryptography::reed_solomon`. |
+| `commonware_storage::bmt::_::verify_element_inclusion`, the BMT's verifier: that it returns on every input, and what it accepts. | An abstract external of `check_matches_rules` (`-abstract-externals` in `lawful.toml`). That it returns and is deterministic is an audited assumption. The claim holds for every such function: production's `check` and the model's pass it the same arguments. |
+| That production's codec is the MDS code the table models. | The algebraic assumption above. It is tested here, and proved for the coders of each rate with the `Scalar` engine only, not for `Encoder`, `Decoder` or a decode with a `Plan`, which the scheme runs. |
 | Collision resistance of `H`, and completeness and binding of the BMT. | Not assumed: the claims name the collisions instead. A BMT target could discharge `root_collision` and `binding_broken` as collisions of `H`. |
-| `reed_solomon.rs`: striping, tiling, thread-local coders, `check_many`, the codec of `Chunk`. | Outside `rules.rs`; tested. `check_many` calls the same `check_metadata` and `check_digest`. |
-| That production's `Backend::same` is digest equality. | `decode_rejects_other_commitments` and `decode_rejects_duplicates` hold for every backend, so they call a shard foreign when `same` says so; production's `same` is `a == b`. |
+| The rest of `reed_solomon.rs`: striping, tiling, thread-local coders, `check_many`, the codec of `Chunk`, and `check` with a strategy other than `Sequential`. | Not modeled; tested. `check_many` calls the same `check_chunk` as `check`. |
+| That production compares commitments as the model's `Backend::same` does. | `decode_rejects_other_commitments` and `decode_rejects_duplicates` hold for every backend, so they call a shard foreign when `same` says so; production's decode uses `==` on digests. |
 | Encoding succeeds for every payload within the limits. | The claims say what happens when it does; liveness of `encode` is not claimed. |

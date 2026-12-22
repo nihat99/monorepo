@@ -1,9 +1,10 @@
 //! What the Reed-Solomon scheme guarantees, stated in Rust and proved in Lean.
 //!
-//! Production encodes, checks and decodes through `rules.rs`, over an abstract erasure code and
-//! vector commitment. `cargo lawful` compiles `rules.rs` and this module unchanged,
-//! extracts them to Lean with Aeneas and proves that every function of [`claims`] returns
-//! `true` on every input, for every implementation of its traits whose functions return.
+//! The claims run [`environment::rules`], a model of production's scheme over an abstract erasure
+//! code and vector commitment. Cargo lawful extracts this module and production's `check` to Lean
+//! and proves that every function of [`claims`] returns `true` on every input, for every
+//! implementation of its traits whose functions return. One of them proves that production's
+//! `check` does what the model's does; `encode` and `decode` are only compared by tests.
 //!
 //! The module is split by how much review each part needs, in the layout every formal module
 //! follows (`formal/README.md`):
@@ -13,10 +14,13 @@
 //!   stated in, such as what a collision is. An auditor reads all of it.
 //! - [`claims::attacker`]: what the adversary controls, the shards it hands out and the values it
 //!   commits to. An auditor reads all of it.
-//! - [`environment::model`]: the instance of production's `Backend` the claims run on: any hash
+//! - [`environment::model`]: the instance of the rules' `Backend` the claims run on: any hash
 //!   of the shared hash model, any vector commitment, and an erasure code given as a table of
 //!   codewords ([`environment::model::code`]). These are the assumptions the claims rest on, so
 //!   an auditor reads all of it.
+//! - [`environment::rules`]: the model of production's scheme, to read beside `reed_solomon.rs`.
+//! - [`environment::production`]: production's hasher and Merkle tree as a `Backend`, on which the
+//!   model's `check` is compared with production's. It adds no assumption.
 //! - [`environment::harness`]: plumbing that checks lists of shards for the claims. It adds no
 //!   assumption.
 //!

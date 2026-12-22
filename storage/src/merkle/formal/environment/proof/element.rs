@@ -1,4 +1,4 @@
-//! The geometry and hashing that range and multi-proof verification share: [`Nodes`], [`Peak`],
+//! The geometry and hashing that the range and multi-proof reconstructions share: [`Nodes`], [`Peak`],
 //! and the bagging of the peak list ([`fold_peaks`]).
 
 use alloc::vec::Vec;

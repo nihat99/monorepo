@@ -4,22 +4,13 @@
 # The 16 symbolic/hashed SAKE claims are bridged to handshake::sake::{dial_start, listen_start,
 # dial_end, listen_end} by the 4 proved refinement claims in public-refinements.txt.
 
-# These reach `engine::tables::mul` only through the model's one-element engine (`Elements` and
-# `ElementWork` of environment/model), which the frontier does not enter.
-commonware_cryptography::reed_solomon::formal::claims decode_high_restores_erasures Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
-commonware_cryptography::reed_solomon::formal::claims decode_low_restores_erasures Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
-commonware_cryptography::reed_solomon::formal::claims encode_high_evaluates_codeword_polynomial Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
-commonware_cryptography::reed_solomon::formal::claims encode_high_is_linear as for `encode_high_evaluates_codeword_polynomial`
-commonware_cryptography::reed_solomon::formal::claims encode_low_evaluates_codeword_polynomial Aeneas rejects the rate traits `Rate`, `RateEncoder` and `RateDecoder`, which name each other through associated types, and the engines' constructors, which read `LazyLock` statics of function pointers
-commonware_cryptography::reed_solomon::formal::claims encode_low_is_linear as for `encode_low_evaluates_codeword_polynomial`
+# The Reed-Solomon claims that run the model's schedules are bridged to the encoders of both rates by
+# high_rate_encoder_matches_schedule and low_rate_encoder_matches_schedule in public-refinements.txt.
 
-commonware_coding::reed_solomon::formal::claims check_binds the claim was stated when the extraction could not translate `Strategy`
-commonware_coding::reed_solomon::formal::claims decode_commits_canonically `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+# The coding claims that run the model's `check` are bridged to `<ReedSolomon as Scheme>::check` by
+# check_matches_rules in public-refinements.txt. The model's `encode` and `decode` have no bridge:
+# only tests compare them with production's (coding/src/reed_solomon/formal/README.md, "What is not
+# proved").
 commonware_coding::reed_solomon::formal::claims decode_ignores_order `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 commonware_coding::reed_solomon::formal::claims decode_rejects_duplicates `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 commonware_coding::reed_solomon::formal::claims decode_rejects_other_commitments `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
-commonware_coding::reed_solomon::formal::claims decodes_agree `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
-commonware_coding::reed_solomon::formal::claims decoding_is_all_or_nothing `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
-commonware_coding::reed_solomon::formal::claims encoded_shards_check `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
-commonware_coding::reed_solomon::formal::claims encoded_shards_decode `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
-commonware_coding::reed_solomon::formal::claims forged_codeword_fails `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment

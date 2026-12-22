@@ -1,7 +1,7 @@
 //! Reconstruction of the root from a range of consecutive elements, the sibling digests of their
 //! paths and the digests of the other peaks.
 //!
-//! Range verification runs this, for single elements too. It lays out the proof's digests from the
+//! A model of production's range verification, for single elements too. It lays out the proof's digests from the
 //! structure's peaks as `Blueprint` does, rebuilds every peak that overlaps the range, and folds
 //! and commits the peak list with [`fold_peaks`] and `commit` as `Hasher::root_with_folded_peaks`
 //! does.

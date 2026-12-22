@@ -16,8 +16,8 @@
 //!   and the actions of a run. An auditor reads all of it: it bounds what the claims about runs quantify
 //!   over.
 //! - [`environment`]: what the claims run on. In [`environment::model`] the assumptions: the
-//!   terms that stand for the values of a handshake, the symbolic instances of production's traits
-//!   that honest peers run on, and runs of production's steps against the attacker. An auditor
+//!   terms that stand for the values of a handshake, the symbolic instances of the model's traits
+//!   that honest peers run on, and runs of the model's steps against the attacker. An auditor
 //!   reads all of it. [`environment::harness`] is plumbing that packages single steps for the
 //!   claims, and [`environment::extract`] holds the searches for the collisions the claims report;
 //!   neither adds an assumption.

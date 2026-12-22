@@ -2,9 +2,11 @@
 //! the index may hold, so the inputs need no shaping.
 
 use super::{
-    super::storage::Tally,
     claims::{self, inputs},
+    environment::harness::Metrics,
 };
+use commonware_runtime::telemetry::metrics::{Counter, Gauge, raw};
+use std::hash::RandomState;
 
 /// A claim about the chain of a translated key and the input it runs on.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
@@ -18,23 +20,16 @@ pub enum Claim {
     InsertAppends(inputs::InsertAppends),
 }
 
-/// Metrics that count nothing.
-#[derive(Clone, Copy)]
-struct Uncounted;
-
-impl Tally for Uncounted {
-    fn item_added(&self) {}
-
-    fn item_removed(&self) {}
-
-    fn key_removed(&self) {}
-}
-
 /// Whether `claim` holds on its input.
 pub fn check(claim: &Claim) -> bool {
+    let metrics = Metrics {
+        keys: Gauge::detached(raw::Gauge::default()),
+        items: Gauge::detached(raw::Gauge::default()),
+        pruned: Counter::detached(raw::Counter::default()),
+    };
     match claim {
-        Claim::ChainVisits(input) => claims::chain_visits(&Uncounted, input),
-        Claim::UpdateReplaces(input) => claims::update_replaces(&Uncounted, input),
-        Claim::InsertAppends(input) => claims::insert_appends(&Uncounted, input),
+        Claim::ChainVisits(input) => claims::chain_visits::<RandomState>(&metrics, input),
+        Claim::UpdateReplaces(input) => claims::update_replaces::<RandomState>(&metrics, input),
+        Claim::InsertAppends(input) => claims::insert_appends::<RandomState>(&metrics, input),
     }
 }

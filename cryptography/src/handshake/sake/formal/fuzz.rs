@@ -19,12 +19,12 @@ use super::{
     },
     environment::{
         harness::{names, public_context},
-        rules::{self, Context, Rejection, Syn, Window},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
             public::Zeros,
             symbolic::{self, Term},
         },
+        rules::{self, Context, Rejection, Syn, Window},
     },
 };
 use crate::{Hasher as _, Signer as _, blake3::Blake3, ed25519, formal_hash::Hash};

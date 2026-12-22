@@ -3,7 +3,7 @@
 //! [`extract_root`] walks two single-element proofs, [`extract_range`] two range proofs and
 //! [`extract_multi`] two multi-proofs, and each returns
 //! where their computations first agree on different inputs. Where the two computations take
-//! the same steps, production's own code runs both at once over [`Pair`], whose hash operations
+//! the same steps, the reconstruction of `proof/` runs both at once over [`Pair`], whose hash operations
 //! record the collision. Two range proofs or multi-proofs take different steps, so
 //! [`single_of_range`] and [`single_of_multi`] first turn each into the single-element proof of
 //! the location that it holds, for [`extract_root`]. No review is needed: a claim returns `true`
@@ -22,13 +22,13 @@
 pub(crate) mod single;
 
 use super::{
+    super::claims::terms::Collision,
     proof::{
         LeafBytes,
         element::{Nodes, Peak, bag_back, fold_from},
         multi::{Multi, child, multi_list},
         range::{Inputs, Listed, range_layout, range_list, rebuild, rebuild_peaks},
     },
-    super::claims::terms::Collision,
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
@@ -65,7 +65,7 @@ pub(crate) struct Both<D> {
 
 /// Runs two computations over `nodes` in lockstep: every hash operation is `nodes`' own on each
 /// side, and records a collision if the two sides agree on the digest but not on the inputs, so
-/// production's code over `Pair` walks two proofs at once. The first computation hashes the
+/// the reconstruction over `Pair` walks two proofs at once. The first computation hashes the
 /// element it is given and the second hashes `b`.
 pub(crate) struct Pair<'a, N> {
     /// The structure's nodes.

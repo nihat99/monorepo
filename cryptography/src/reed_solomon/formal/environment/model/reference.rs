@@ -5,14 +5,12 @@
 //! `x^i`. Adding two polynomials is XOR.
 
 use super::{
-    super::super::super::{
-        engine::{
-            CANTOR_BASIS, GF_BITS, GF_ORDER, GF_POLYNOMIAL, GfElement,
-            tables::{Exp, Log, mul},
-        },
-        rate::schedule::Received as _,
+    super::super::super::engine::{
+        CANTOR_BASIS, GF_BITS, GF_ORDER, GF_POLYNOMIAL, GfElement,
+        tables::{Exp, Log, mul},
     },
     rate::Flags,
+    schedule::Received as _,
 };
 
 /// Multiplies the polynomial `a` by `x` modulo `GF_POLYNOMIAL`.
@@ -59,7 +57,7 @@ pub const fn cantor_to_polynomial(value: GfElement) -> GfElement {
 
 /// The product of the elements `a` and `b`, by production's `mul`: zero if `b` is zero, which
 /// has no logarithm.
-pub const fn product(a: GfElement, b: GfElement, exp: &Exp, log: &Log) -> GfElement {
+pub fn product(a: GfElement, b: GfElement, exp: &Exp, log: &Log) -> GfElement {
     if b == 0 {
         0
     } else {
@@ -70,7 +68,7 @@ pub const fn product(a: GfElement, b: GfElement, exp: &Exp, log: &Log) -> GfElem
 /// Term `j` of a polynomial in the novel basis at `x`: `coefficient` times the value at `x` of
 /// basis polynomial `j`, which is the product of the subspace polynomials of the set bits `i`
 /// of `j`. Their values are `x >> i` (`W_eq_shift` in Lean).
-pub const fn novel_basis_term(
+pub fn novel_basis_term(
     coefficient: GfElement,
     j: usize,
     x: GfElement,
@@ -90,7 +88,7 @@ pub const fn novel_basis_term(
 
 /// The value at `x` of the polynomial with the given coefficients in the novel basis: the sum
 /// of its terms. Requires at most `GF_ORDER` coefficients.
-pub const fn novel_basis_eval(
+pub fn novel_basis_eval(
     coefficients: &[GfElement],
     x: GfElement,
     exp: &Exp,

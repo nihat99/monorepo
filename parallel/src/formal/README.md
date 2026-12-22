@@ -1,8 +1,8 @@
 # The shape of a sequential fold, proved in Lean
 
 One claim calls production's public `Strategy::fold` of `Sequential` in
-[`parallel/src/lib.rs`](../lib.rs). This target extracts it from
-`commonware-parallel` itself, with cargo lawful and the options of the table
+[`parallel/src/lib.rs`](../lib.rs), which `Sequential` takes from the trait: it calls `fold_init`,
+which calls `Iterator::fold`. This target extracts it from `commonware-parallel` itself, with cargo lawful and the options of the table
 `[package.commonware-parallel]` of [`lawful.toml`](../../../lawful.toml).
 [`formal/README.md`](../../../formal/README.md) describes the method.
 
@@ -43,9 +43,6 @@ states the relation that a caller may rely on for any strategy.
 | --- | --- |
 | Accumulators other than `Term`, and items other than `u64`. | The claim runs `fold` on the recording operations. `fold` is generic in its accumulator and operations, so it makes the same calls for every one; Lean does not prove that step. |
 | `Rayon`, and every other `Strategy`. | Their folds run on threads, which Aeneas does not translate. `is_fold_tree` states the relation for them; nothing checks that they satisfy it. |
-| `Sequential`'s `fold_init`, `try_fold` and the other methods of `Strategy`. | `fold_init` gives `fold_op` a mutable borrow, which Aeneas cannot translate for a generic operation, and `try_fold` calls `Iterator::try_fold`, which has no Lean model. `lawful.toml` leaves them out. |
-| Iterators other than a slice's. | The claim folds `input.items.iter()`. Production's loop is extracted for every iterator, and the proof uses the Lean model of the slice iterator. |
-
-The production change for the extraction is that `Sequential` implements `fold` itself, as a
-loop over the items, instead of inheriting the default that calls `fold_init`; the formal module
-compiles under `cfg(lawful)`.
+| `Sequential`'s `fold_init` with a state, `try_fold` and the other methods of `Strategy`. | No claim runs them. `fold` calls `fold_init` with an empty state, and `lawful.toml` inlines this call. |
+| That the iterators of the standard library that override `Iterator::fold` do what the provided method does | `--inline` in `lawful.toml` puts the provided method in place of any override, such as that of the slice iterator the claim folds. The assumption is audited against their documentation. |
+| Iterators other than a slice's. | The claim folds `input.items.iter()`. The loop is extracted for every iterator, and the proof uses the Lean model of the slice iterator. |

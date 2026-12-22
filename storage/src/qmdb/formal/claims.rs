@@ -60,10 +60,8 @@ pub(crate) fn variable_injective<F: Family>(input: &inputs::VariableInjective) -
 /// without metadata is padded with zeros, so a frame without a presence marker would give it the
 /// encoding of a commit with all-zero metadata.
 /// Public entrypoint: `<Operation as Write>::write`, `Location::new`.
-/// Depends 46% on trusted code (statement 26%, assumptions 0%, plumbing 20%) of 166 lines.
-pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
-    input: &inputs::FixedInjective,
-) -> bool {
+/// Depends 46% on trusted code (statement 25%, assumptions 1%, plumbing 20%) of 165 lines.
+pub(crate) fn fixed_injective<F: Family, S: FixedLen>(input: &inputs::FixedInjective) -> bool {
     let a = &input.a;
     let b = &input.b;
     if !fits(a) || !fits(b) || !fixed_sizes(a, S::SIZE) || !fixed_sizes(b, S::SIZE) {
@@ -85,9 +83,10 @@ pub(crate) fn fixed_injective<F: Family, S: FixedLen>(
 /// adversary's, including the sizes they claim, and so is the root. It rules out a server
 /// substituting another operation at a location, or passing one variant off as the other: binding
 /// the bytes at a location is not enough, and the claim needs `variable_injective` to bind the
-/// operation.
-/// Public entrypoint: `<Operation as Write>::write`, `<Proof as ProofExt>::verify`, `Location::as_u64`, `Location::new`, `qmdb::hasher`.
-/// Depends 36% on trusted code (statement 11%, assumptions 0%, plumbing 25%) of 1367 lines.
+/// operation. It returns `true` unchecked if the family gives no peaks that tile the leaves at one
+/// of the leaf counts, as in `verify_range_binding`.
+/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Operation as Write>::write`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `<Proof as ProofExt>::verify`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `qmdb::hasher`.
+/// Depends 56% on trusted code (statement 10%, assumptions 0%, plumbing 46%) of 1709 lines.
 pub(crate) fn value_binding<F: Family, H: Hasher>(
     input: &inputs::ValueBinding<F, H::Digest>,
 ) -> bool {
@@ -107,8 +106,14 @@ pub(crate) fn value_binding<F: Family, H: Hasher>(
     let hasher = qmdb::hasher::<H>();
     let nodes = FamilyNodes::<F, _>::new(&hasher);
     let (Some(peaks_a), Some(peaks_b)) = (
-        crate::merkle::formal::environment::proof::element::Nodes::peaks(&nodes, pa.leaves.as_u64()),
-        crate::merkle::formal::environment::proof::element::Nodes::peaks(&nodes, pb.leaves.as_u64()),
+        crate::merkle::formal::environment::proof::element::Nodes::peaks(
+            &nodes,
+            pa.leaves.as_u64(),
+        ),
+        crate::merkle::formal::environment::proof::element::Nodes::peaks(
+            &nodes,
+            pb.leaves.as_u64(),
+        ),
     ) else {
         return true;
     };
@@ -198,9 +203,10 @@ pub(crate) fn value_binding<F: Family, H: Hasher>(
 /// The proofs may claim different sizes, and so different locations. It rules out a server showing
 /// a client two different last commits, and so two inactivity floors or metadata, under one root.
 /// Binding the bytes at one location does not cover it, as the two locations differ: it needs the
-/// root's commitment to the size.
-/// Public entrypoint: `<Operation as Write>::write`, `<Proof as ProofExt>::verify`, `Location::as_u64`, `Location::new`, `qmdb::hasher`.
-/// Depends 37% on trusted code (statement 12%, assumptions 0%, plumbing 25%) of 1390 lines.
+/// root's commitment to the size. It returns `true` unchecked if the family gives no peaks that tile
+/// the leaves at one of the leaf counts, as in `verify_range_binding`.
+/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Operation as Write>::write`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `<Proof as ProofExt>::verify`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `qmdb::hasher`.
+/// Depends 56% on trusted code (statement 11%, assumptions 0%, plumbing 45%) of 1716 lines.
 pub(crate) fn commit_binding<F: Family, H: Hasher>(
     input: &inputs::CommitBinding<F, H::Digest>,
 ) -> bool {
@@ -244,9 +250,7 @@ pub(crate) fn commit_binding<F: Family, H: Hasher>(
     ops_a.push(variable_op::<F>(oa));
     let mut ops_b = Vec::new();
     ops_b.push(variable_op::<F>(ob));
-    if !pa.verify::<H, _>(la, &ops_a[..], root)
-        || !pb.verify::<H, _>(lb, &ops_b[..], root)
-    {
+    if !pa.verify::<H, _>(la, &ops_a[..], root) || !pb.verify::<H, _>(lb, &ops_b[..], root) {
         return true;
     }
     let (va, vb) = (variable::<F>(oa), variable::<F>(ob));

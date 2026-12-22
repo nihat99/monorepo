@@ -3,7 +3,7 @@
 //! this module, and fails if one is missing.
 //!
 //! `listen_draws_after_verifying`, `listen_accepts_only` and `dial_accepts_only` call production's
-//! public steps in [`protocol`](super::super::protocol), with the signer, keys and random number
+//! public steps in [`protocol`], with the signer, keys and random number
 //! generators of [`super::environment::model::public`]; `cargo lawful` extracts them
 //! from `commonware-cryptography` and proves them for every BLAKE3, X25519 and codec function that
 //! returns. They are compiled only in `commonware-cryptography`. The other claims run the steps of
@@ -14,6 +14,16 @@
 //! [`super::environment::model::symbolic`], against the attacker of [`attacker`].
 //! `cargo lawful` extracts these.
 
+use super::environment::{
+    extract::{signed_against, signed_both},
+    harness::{accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack},
+    model::{
+        instance::{Draw, Hashed, Keyed, Native, Signer},
+        symbolic::{self, Term},
+        trace::{Event, execute},
+    },
+    rules::{Context, Exchange, Syn, Window, dial_end, dial_start, listen_end, listen_start},
+};
 #[cfg(any(test, feature = "fuzz", lawful))]
 use super::{
     super::{Error, protocol},
@@ -24,16 +34,6 @@ use super::{
         },
         model::public::{Key, Refuses, Scheme, Zeros, participant},
     },
-};
-use super::environment::{
-    extract::{signed_against, signed_both},
-    harness::{accepts, dial_checks, dialer_syn, listen_checks, listener_syn_ack},
-    model::{
-        instance::{Draw, Hashed, Keyed, Native, Signer},
-        symbolic::{self, Term},
-        trace::{Event, execute},
-    },
-    rules::{Context, Exchange, Syn, Window, dial_end, dial_start, listen_end, listen_start},
 };
 use crate::formal_hash::{Hash, is_collision};
 use attacker::{Action, Dial, Listen, Recipe, SynAckRecipe, SynRecipe};
@@ -881,11 +881,16 @@ pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
 /// that answers a `Syn` of another identity or from outside its range. A step that skipped the
 /// range or verified against a key other than the expected dialer's would break it.
 /// Public entrypoint: `Context::new`, `Names::new`, `handshake::sake::listen_start`.
-/// Depends 32% on trusted code (statement 4%, assumptions 24%, plumbing 4%) of 390 lines.
+/// Depends 33% on trusted code (statement 5%, assumptions 24%, plumbing 4%) of 395 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
-    match protocol::listen_start(Zeros, public_context(listener), names(listener), syn(&input.msg)) {
+    match protocol::listen_start(
+        Zeros,
+        public_context(listener),
+        names(listener),
+        syn(&input.msg),
+    ) {
         Ok(_) => {
             within(listener.start, listener.end, input.msg.time_ms)
                 && signs_as(&input.msg.sig, listener.remote)

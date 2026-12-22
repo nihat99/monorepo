@@ -2,7 +2,7 @@
 //! the root that a proof of one element gives, from the element, the sibling digests on its path
 //! and the digests of the other peaks ([`root_digest`]). It lays the proof out from the
 //! structure's peaks as range verification does ([`single_layout`]), rebuilds the peak that holds
-//! the element ([`reconstruct`]), bags the peak list with production's `fold_peaks` and commits
+//! the element ([`reconstruct`]), bags the peak list with `fold_peaks` and commits
 //! the leaf count and inactive peaks. Production does not run it: Lean proves that a one-element
 //! range proof that `range_root` accepts gives the same root here, which lets the searches walk
 //! two proofs in lockstep. No review is needed, for the reason `extract.rs` gives.

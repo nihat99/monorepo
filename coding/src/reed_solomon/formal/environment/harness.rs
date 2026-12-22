@@ -1,8 +1,8 @@
-//! Plumbing that runs production's rules for the claims. It adds no assumption.
+//! Plumbing that runs the rules of the scheme for the claims. It adds no assumption.
 
 use super::{
-    super::super::rules::{Checked, Chunk, check},
     model::{Commitment, Digest, Model},
+    rules::{Checked, Chunk, check},
 };
 use crate::formal_hash::Hash;
 
@@ -173,4 +173,3 @@ pub(crate) const fn count_index(chunks: &[CheckedShard], index: u16) -> usize {
     }
     count
 }
-

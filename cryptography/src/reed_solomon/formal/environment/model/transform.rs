@@ -2,31 +2,10 @@
 //!
 //! The functions of this file decide which shards are combined, with which coefficients of the
 //! skew table and in which order. They reach the shards only through [`ShardXor`],
-//! [`Butterflies`] and [`Quads`], so one schedule serves every representation of a shard: the
-//! engines implement the traits on chunks of bytes, and `reed_solomon/formal` on one field
-//! element per shard.
-//!
-use super::{GF_MODULUS, GF_ORDER, GfElement, tables::Skew};
-
-/// Whether shards `pos..pos + size` out of `len` can be transformed: the preconditions of
-/// `Engine::fft` and `Engine::ifft`.
-///
-/// Butterflies read skew entries up to `size + skew_delta - 2`, and [`Skew`] has
-/// `GF_ORDER - 1` entries. A size-one transform has no butterflies.
-pub(crate) const fn transform_fits(
-    len: usize,
-    pos: usize,
-    size: usize,
-    truncated_size: usize,
-    skew_delta: usize,
-) -> bool {
-    size.is_power_of_two()
-        && size <= GF_ORDER
-        && truncated_size <= size
-        && pos <= len
-        && size <= len - pos
-        && (size == 1 || skew_delta <= GF_ORDER - size)
-}
+//! [`Butterflies`] and [`Quads`], which [`super::elements`] implements on one field element per
+//! shard. They are a model of the transforms of the `Scalar` engine and of
+//! `utils::formal_derivative`, which do not call them.
+use super::super::super::super::engine::{GF_MODULUS, GfElement, tables::Skew};
 
 /// XOR operations on ranges of an array of shards of equal length, addressed by shard index.
 ///
@@ -343,6 +322,7 @@ pub(crate) fn ifft<S: Quads + ShardXor>(
 ///
 /// [`Engine::fft`]: crate::reed_solomon::engine::Engine::fft
 #[inline(always)]
+#[cfg(test)]
 pub(crate) fn fft_radix2<S: Butterflies>(
     shards: &mut S,
     skew: &Skew,
@@ -379,6 +359,7 @@ pub(crate) fn fft_radix2<S: Butterflies>(
 ///
 /// [`Engine::ifft`]: crate::reed_solomon::engine::Engine::ifft
 #[inline(always)]
+#[cfg(test)]
 pub(crate) fn ifft_radix2<S: Butterflies>(
     shards: &mut S,
     skew: &Skew,

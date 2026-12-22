@@ -1,10 +1,10 @@
 //! Reconstruction of the root from selected elements at strictly ascending locations and the
 //! digests of a position-keyed multi-proof.
 //!
-//! Multi-proof verification runs this. Every peak that holds selected elements is rebuilt from
+//! A model of production's multi-proof verification. Every peak that holds selected elements is rebuilt from
 //! them, and every other node the reconstruction needs is read from the proof by its position.
 //! When a subtree holds selected elements and so does its sibling, the proof also lists the
-//! subtree's digest, which must equal the rebuilt one. The peak list is folded and committed with
+//! subtree's digest, which production compares with the rebuilt one and this model only looks up. The peak list is folded and committed with
 //! [`fold_peaks`] and `commit` as `Hasher::root` does.
 
 use super::{
@@ -40,8 +40,8 @@ pub(crate) fn witness<E, D: Copy>(inputs: &Multi<'_, E, D>, position: u64) -> Op
 
 /// The digest of the subtree at `position` with `2^height` leaves, the first at location
 /// `first`, that holds the selected elements `lo..hi`: read from the proof if there are none,
-/// and rebuilt otherwise. A rebuilt digest must also be in the proof, and equal, if
-/// `sibling_selected`.
+/// and rebuilt otherwise. If `sibling_selected`, the proof must also list a digest for the subtree,
+/// which is not compared with the rebuilt one.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn child<N: Nodes, E: LeafBytes>(
     nodes: &N,

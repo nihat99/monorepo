@@ -1,10 +1,12 @@
-//! Runs the claims on production's `excludes` and `next_index`.
+//! Runs the claims on production's `ExclusionProof::verify` and `find_next_key`.
 
-use super::claims::{
-    self,
-    inputs::{ExclusionComplete, ExclusionSound, Ordered},
+use super::{
+    claims::{
+        self,
+        inputs::{ExclusionComplete, ExclusionSound, Ordered},
+    },
+    environment::harness::Key64,
 };
-use super::environment::harness::Key64;
 use crate::{
     merkle::{Location, Position, Proof as MerkleProof, Unused, hasher::Hasher as _, mmr},
     qmdb::{
@@ -90,30 +92,36 @@ fn claims_hold_on_small_databases() {
                 rotate == 1 || picked.len() <= 1
             );
             for query in 0..7 {
-                assert!(
-                    claims::exclusion_complete::<mmr::Family, VariableEncoding<u8>, Digest, Sha256>(
+                assert!(claims::exclusion_complete::<
+                    mmr::Family,
+                    VariableEncoding<u8>,
+                    Digest,
+                    Sha256,
+                >(
+                    proof.clone(),
+                    &root,
+                    &0u8,
+                    &ExclusionComplete {
+                        state: state(),
+                        query,
+                    },
+                ));
+                for i in 0..=picked.len() {
+                    assert!(claims::exclusion_sound::<
+                        mmr::Family,
+                        VariableEncoding<u8>,
+                        Digest,
+                        Sha256,
+                    >(
                         proof.clone(),
                         &root,
-                        &0u8,
-                        &ExclusionComplete {
+                        0u8,
+                        &ExclusionSound {
                             state: state(),
+                            i,
                             query,
                         },
-                    )
-                );
-                for i in 0..=picked.len() {
-                    assert!(
-                        claims::exclusion_sound::<mmr::Family, VariableEncoding<u8>, Digest, Sha256>(
-                            proof.clone(),
-                            &root,
-                            0u8,
-                            &ExclusionSound {
-                                state: state(),
-                                i,
-                                query,
-                            },
-                        )
-                    );
+                    ));
                 }
             }
         }

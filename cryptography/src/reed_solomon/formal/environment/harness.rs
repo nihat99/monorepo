@@ -1,17 +1,14 @@
 //! Copies and places elements for the claims, and picks the low-rate erasure locator's path.
 
 use super::{
-    super::super::{
-        engine::{
-            GfElement,
-            tables::ExpLog,
-            fwht::{convolve, new_log_walsh},
-        },
-        rate::schedule::{
+    super::super::engine::{GfElement, tables::ExpLog},
+    model::{
+        fwht::{convolve, new_log_walsh},
+        rate::Flags,
+        schedule::{
             DIRECT_EVALUATION_LIMIT, Received as _, indicator_low, locator_direct, negate_logs,
         },
     },
-    model::rate::Flags,
 };
 
 /// The elementwise XOR of `a` and `b`, which must be as long as `a`.
@@ -97,9 +94,9 @@ pub fn place_received_low(
 }
 
 /// The logarithms of the low-rate erasure locator at the positions below the domain end
-/// `chunk_size + recovery_count`, by the path that `rate_low::with_erasures` takes for that end:
-/// `locator_direct` up to `DIRECT_EVALUATION_LIMIT`, and above it what `rate_low::eval_walsh` runs:
-/// `indicator_low`, `convolve` with the kernel production generates for `size` positions, and
+/// `chunk_size + recovery_count`, by the path that corresponds to the one `rate_low::with_erasures`
+/// takes for that end: `locator_direct` up to `DIRECT_EVALUATION_LIMIT`, and above it
+/// `indicator_low`, `convolve` with the kernel of `new_log_walsh` for `size` positions, and
 /// `negate_logs`. The second path leaves `size` entries, of which
 /// the decoder reads those below the end.
 pub fn erasures_low(

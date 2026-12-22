@@ -256,7 +256,7 @@ impl Terms for Unbound {
     fn ephemeral(&self, _transcript: &mut Term, _key: &Term) {}
 }
 
-/// A man in the middle between a dialer and a listener that run the production steps on
+/// A man in the middle between a dialer and a listener that run the model's steps on
 /// `terms`, each expecting the other, with the dialer's ephemeral secret `0` and the listener's
 /// `1`. The attacker draws its own secrets `2` and `3` and knows only what it draws and the fields
 /// of the messages it intercepts. It forwards the dialer's `Syn` with its own ephemeral key `2`

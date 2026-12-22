@@ -1,13 +1,13 @@
 //! The model, one module per role:
 //!
 //! - [`symbolic`]: the values of a handshake as terms. These are the cryptographic assumptions.
-//! - [`instance`]: the honest peers' side, the symbolic instances of production's traits that the
+//! - [`instance`]: the honest peers' side, the symbolic instances of the traits of `rules.rs` that the
 //!   steps run on: [`instance::Native`], and [`instance::Hashed`], which compares transcripts and
 //!   confirmations by their digests under any hash. The claims about single steps run on the
 //!   latter.
 //! - [`public`]: the signer, keys, signatures and random number generators that the claims run
 //!   production's public steps with.
-//! - [`trace`]: runs of production's steps, in which the attacker chooses every action and learns
+//! - [`trace`]: runs of the steps of `rules.rs`, in which the attacker chooses every action and learns
 //!   every message, and the trace that a run records.
 //!
 //! The claims in [`super::super::claims`] are stated over all of them, with the attacker of

@@ -207,7 +207,7 @@ impl<F: Family, D: Digest> Proof<F, D> {
         match self.reconstruct_root_inner(hasher, start_loc, elements, None) {
             Ok(reconstructed_root) => *root == reconstructed_root,
             Err(_error) => {
-                #[cfg(all(feature = "std", not(lawful)))]
+                #[cfg(feature = "std")]
                 tracing::debug!(error = ?_error, "invalid proof input");
                 false
             }

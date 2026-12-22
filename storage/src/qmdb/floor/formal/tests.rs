@@ -17,14 +17,16 @@ fn floor_walk_claim_holds_on_small_walks() {
                 for entries in [0, 1, 2, 3, usize::MAX] {
                     for skips in [0, 1, 2, u64::MAX] {
                         for stop in [0, 1, 2, usize::MAX] {
-                            assert!(claims::walk_keeps_floor::<crate::mmr::Family>(&WalkKeepsFloor {
-                                floor,
-                                tip,
-                                entries,
-                                skips,
-                                active: active.clone(),
-                                stop,
-                            }));
+                            assert!(claims::walk_keeps_floor::<crate::mmr::Family>(
+                                &WalkKeepsFloor {
+                                    floor,
+                                    tip,
+                                    entries,
+                                    skips,
+                                    active: active.clone(),
+                                    stop,
+                                }
+                            ));
                         }
                     }
                 }

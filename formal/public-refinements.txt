@@ -1,5 +1,6 @@
 # Proven refinement claims that link a formal model function to a public library function of
-# production, as lines `target refinement_claim model_function public_function`.
+# production, as lines `target refinement_claim model_function public_function`, where `target` is
+# the full path of the claims module. The last field may hold spaces.
 #
 # cargo lawful coverage checks that each `refinement_claim` exists in `target`,
 # reaches `model_function`, and calls `public_function` on its production frontier. Any other
@@ -10,3 +11,13 @@ commonware_cryptography::handshake::sake::formal::claims dial_start_matches_rule
 commonware_cryptography::handshake::sake::formal::claims listen_start_matches_rules commonware_cryptography::handshake::sake::formal::environment::rules::listen_start handshake::sake::listen_start
 commonware_cryptography::handshake::sake::formal::claims dial_end_matches_rules commonware_cryptography::handshake::sake::formal::environment::rules::dial_end handshake::sake::dial_end
 commonware_cryptography::handshake::sake::formal::claims listen_end_matches_rules commonware_cryptography::handshake::sake::formal::environment::rules::listen_end handshake::sake::listen_end
+
+# These bridge `encode` alone: a claim that also runs the model's decoder counts as covering the
+# encoder. The decoders have no bridge, as `high_rate_restores_originals` and
+# `low_rate_restores_originals` state the end result on production and run no model.
+commonware_cryptography::reed_solomon::formal::claims high_rate_encoder_matches_schedule commonware_cryptography::reed_solomon::formal::environment::model::schedule::encode_high <HighRateEncoder as RateEncoder>::encode
+commonware_cryptography::reed_solomon::formal::claims low_rate_encoder_matches_schedule commonware_cryptography::reed_solomon::formal::environment::model::schedule::encode_low <LowRateEncoder as RateEncoder>::encode
+
+# Bridges `check` alone: a claim that also runs the model's encode or decode stands for production's
+# only as far as the tests compare them.
+commonware_coding::reed_solomon::formal::claims check_matches_rules commonware_coding::reed_solomon::formal::environment::rules::check <ReedSolomon as Scheme>::check

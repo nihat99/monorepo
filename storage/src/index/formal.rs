@@ -1,10 +1,11 @@
 //! What the chain of a translated key guarantees, stated in Rust and proved in Lean.
 //!
 //! Every key whose translated key is the same shares one chain: production's `Cursor` and `Values`
-//! (`chain.rs`) walk and change it. `environment::harness` runs them on one chain, held by the
-//! maps `Slot` and `Chains` in place of the index's hash or tree map, and `claims` states what
-//! holds. `cargo lawful` extracts this module and `chain.rs` from this crate to
-//! Lean with Charon and Aeneas and proves that every function of `claims` returns `true` on every input.
+//! (`storage.rs`) walk and change it. `environment::harness` runs them on one chain, whose inline
+//! value is held by `Slot` in place of an entry of the index's hash or tree map and whose overflow
+//! values are in production's overflow map, and `claims` states what holds. `cargo lawful` extracts
+//! this module and `storage.rs` from this crate to Lean with Charon and Aeneas and proves that every
+//! function of `claims` returns `true` on every input.
 //!
 //! The claims range over every chain, so over every way an adversary makes keys collide, and over
 //! every way a caller may drive the cursor: how many values it steps over before it updates one,

@@ -15,7 +15,6 @@ use thiserror::Error;
 
 #[cfg(any(test, feature = "fuzzing", lawful))]
 pub(crate) mod formal;
-mod rules;
 
 // Thread-local caches for reusing `Encoder` and `Decoder`
 // instances across calls. Constructing these objects is expensive because
@@ -68,160 +67,6 @@ fn total_shards(config: &Config) -> Result<u16, Error> {
         .map_err(|_| Error::TooManyTotalShards(total))
 }
 
-/// Production's [rules::Backend]: the striped Reed-Solomon codec, hasher H, and the BMT.
-pub(crate) struct Production<'a, H: Hasher, S: Strategy> {
-    strategy: &'a S,
-    _hasher: PhantomData<H>,
-}
-
-impl<'a, H: Hasher, S: Strategy> Production<'a, H, S> {
-    pub(crate) const fn new(strategy: &'a S) -> Self {
-        Self {
-            strategy,
-            _hasher: PhantomData,
-        }
-    }
-}
-
-impl<H: Hasher, S: Strategy> rules::Backend for Production<'_, H, S> {
-    type Shard = Bytes;
-    type Digest = H::Digest;
-    type Tree = bmt::Tree<H::Digest>;
-    type Proof = bmt::Proof<H::Digest>;
-
-    fn bytes<'b>(&self, shard: &'b Bytes) -> &'b [u8] {
-        shard
-    }
-
-    fn supports(&self, k: usize, m: usize) -> bool {
-        Encoder::supports(k, m)
-    }
-
-    fn split(&self, padded: Vec<u8>, k: usize, shard_len: usize) -> Vec<Bytes> {
-        // Keep each original payload in its own allocation so dropping one shard reclaims it.
-        padded
-            .chunks_exact(shard_len)
-            .take(k)
-            .map(Bytes::copy_from_slice)
-            .collect()
-    }
-
-    fn encode(&self, k: usize, m: usize, originals: &[Bytes]) -> Result<Vec<Bytes>, Error> {
-        let shard_len = originals.first().map_or(0, Bytes::len);
-        let recoveries = self.strategy.try_run_batches(
-            shard_len / SHARD_CHUNK_BYTES,
-            NZUsize!(MIN_STRIPE_BYTES / SHARD_CHUNK_BYTES),
-            SHARD_CHUNK_BYTES * (k + m),
-            |batches| {
-                let originals: Vec<&[u8]> = originals.iter().map(Bytes::as_ref).collect();
-                striped::encode_recovery(batches, &originals, m, shard_len)
-            },
-        )?;
-        Ok(recoveries.into_iter().map(Bytes::from).collect())
-    }
-
-    fn recover(
-        &self,
-        k: usize,
-        m: usize,
-        originals: &[(usize, Bytes)],
-        recoveries: &[(usize, Bytes)],
-    ) -> Result<Vec<Bytes>, Error> {
-        let shard_len = originals
-            .first()
-            .or_else(|| recoveries.first())
-            .map_or(0, |(_, shard)| shard.len());
-        let mut word = vec![Bytes::new(); k + m];
-        let mut present = vec![false; k + m];
-        for (index, shard) in originals {
-            word[*index] = shard.clone();
-            present[*index] = true;
-        }
-        for (index, shard) in recoveries {
-            word[k + index] = shard.clone();
-            present[k + index] = true;
-        }
-        let missing_originals: Vec<usize> = (0..k).filter(|&i| !present[i]).collect();
-        let missing_recoveries: Vec<usize> = (0..m).filter(|&i| !present[k + i]).collect();
-        let provided_originals: Vec<(usize, &[u8])> = originals
-            .iter()
-            .map(|(index, shard)| (*index, shard.as_ref()))
-            .collect();
-        let provided_recoveries: Vec<(usize, &[u8])> = recoveries
-            .iter()
-            .map(|(index, shard)| (*index, shard.as_ref()))
-            .collect();
-        let (restored_originals, restored_recoveries) = self.strategy.try_run_batches(
-            shard_len / SHARD_CHUNK_BYTES,
-            NZUsize!(MIN_STRIPE_BYTES / SHARD_CHUNK_BYTES),
-            SHARD_CHUNK_BYTES * (k + m),
-            |batches| {
-                striped::recover_missing(
-                    batches,
-                    k,
-                    m,
-                    shard_len,
-                    &provided_originals,
-                    &provided_recoveries,
-                    &missing_originals,
-                    &missing_recoveries,
-                )
-            },
-        )?;
-        for (index, shard) in missing_originals.into_iter().zip(restored_originals) {
-            word[index] = Bytes::from(shard);
-        }
-        for (index, shard) in missing_recoveries.into_iter().zip(restored_recoveries) {
-            word[k + index] = Bytes::from(shard);
-        }
-        Ok(word)
-    }
-
-    fn hash(&self, shard: &Bytes) -> H::Digest {
-        H::hash_across(&[shard], self.strategy)
-    }
-
-    fn hash_many(&self, shards: &[Bytes]) -> Vec<H::Digest> {
-        H::hash_many(shards, self.strategy)
-    }
-
-    fn same(&self, a: &H::Digest, b: &H::Digest) -> bool {
-        a == b
-    }
-
-    fn build(&self, digests: &[H::Digest]) -> bmt::Tree<H::Digest> {
-        let mut builder = Builder::<H>::new(digests.len());
-        for digest in digests {
-            builder.add(digest);
-        }
-        builder.build()
-    }
-
-    fn root(&self, tree: &bmt::Tree<H::Digest>) -> H::Digest {
-        tree.root()
-    }
-
-    fn prove(&self, tree: &bmt::Tree<H::Digest>, index: u32) -> Option<bmt::Proof<H::Digest>> {
-        tree.proof(index).ok()
-    }
-
-    fn leaves(&self, proof: &bmt::Proof<H::Digest>) -> u32 {
-        proof.leaf_count
-    }
-
-    fn verify(
-        &self,
-        proof: &bmt::Proof<H::Digest>,
-        index: u32,
-        digest: &H::Digest,
-        root: &H::Digest,
-    ) -> bool {
-        proof
-            .verify_element_inclusion::<H>(index, digest, root)
-            .is_ok()
-    }
-}
-
 /// Validate the requested shard index, embedded index, proof leaf count, and shard width before
 /// hashing.
 ///
@@ -252,15 +97,21 @@ fn check_chunk<H: Hasher>(
     shard: &Chunk<H::Digest>,
     digest: impl FnOnce() -> H::Digest,
 ) -> Result<CheckedChunk<H>, Error> {
-    let env = Production::<H, commonware_parallel::Sequential>::new(&commonware_parallel::Sequential);
-    rules::check_metadata(&env, total, index, &shard.shard, shard.index, &shard.proof)?;
+    check_metadata(total, index, shard)?;
+
+    // Bind the shard digest to its requested position and commitment.
     let digest = digest();
-    let checked = rules::check_digest(&env, commitment, index, &shard.shard, &shard.proof, digest)?;
+    shard
+        .proof
+        .verify_element_inclusion::<H>(u32::from(index), &digest, commitment)
+        .map_err(|_| Error::InvalidProof)?;
+
+    // Cache the verified digest with the commitment and shard it authenticates.
     Ok(CheckedChunk::new(
-        checked.root,
-        checked.shard,
-        checked.index,
-        checked.digest,
+        *commitment,
+        shard.shard.clone(),
+        index,
+        digest,
     ))
 }
 
@@ -930,90 +781,6 @@ mod striped {
             }
         }
         Ok(shards)
-    }
-
-    /// Recover all missing original and recovery shards into separate per-shard buffers.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn recover_missing<S: Strategy>(
-        batches: Batches<'_, S>,
-        k: usize,
-        m: usize,
-        shard_len: usize,
-        provided_originals: &[(usize, &[u8])],
-        provided_recoveries: &[(usize, &[u8])],
-        missing_originals: &[usize],
-        missing_recoveries: &[usize],
-    ) -> Result<(Vec<Vec<u8>>, Vec<Vec<u8>>), Error> {
-        let mut restored_originals: Vec<_> = (0..missing_originals.len())
-            .map(|_| Vec::with_capacity(shard_len))
-            .collect();
-        let mut restored_recoveries: Vec<_> = (0..missing_recoveries.len())
-            .map(|_| Vec::with_capacity(shard_len))
-            .collect();
-        let plan = Plan::new(
-            k,
-            m,
-            provided_originals.iter().map(|&(index, _)| index),
-            provided_recoveries.iter().map(|&(index, _)| index),
-        )
-        .map_err(Error::ReedSolomon)?;
-        let provided = Provided {
-            originals: provided_originals,
-            recoveries: provided_recoveries,
-            plan: &plan,
-        };
-        let missing = Missing {
-            originals: missing_originals,
-            recoveries: missing_recoveries,
-        };
-        let written = batches.try_map_collect_vec(
-            |ranges| {
-                let ranges = byte_ranges(shard_len, ranges);
-                let original_groups = stripe_columns(
-                    restored_originals
-                        .iter_mut()
-                        .map(|shard| &mut shard.spare_capacity_mut()[..shard_len]),
-                    &ranges,
-                );
-                let recovery_groups = stripe_columns(
-                    restored_recoveries
-                        .iter_mut()
-                        .map(|shard| &mut shard.spare_capacity_mut()[..shard_len]),
-                    &ranges,
-                );
-                ranges
-                    .into_iter()
-                    .zip(original_groups.into_iter().zip(recovery_groups))
-                    .map(|(range, (originals, recoveries))| {
-                        (
-                            range,
-                            StripeOut {
-                                originals,
-                                recoveries,
-                            },
-                        )
-                    })
-            },
-            |(range, out)| recover_all_into(k, m, range, provided, missing, out),
-        )?;
-        assert_eq!(
-            written.into_iter().sum::<usize>(),
-            (missing_originals.len() + missing_recoveries.len()) * shard_len
-        );
-        for shard in &mut restored_originals {
-            // SAFETY: write_tile counts disjoint initialized prefixes; reaching total size
-            // guarantees every byte of every shard was initialized.
-            unsafe {
-                shard.set_len(shard_len);
-            }
-        }
-        for shard in &mut restored_recoveries {
-            // SAFETY: see above.
-            unsafe {
-                shard.set_len(shard_len);
-            }
-        }
-        Ok((restored_originals, restored_recoveries))
     }
 
     /// Decode when all `k` originals are present: re-encode the recovery shards (recovery with

@@ -1,4 +1,4 @@
-//! The honest structure and its proofs. Production's `range_root` over every location computes
+//! The honest structure and its proofs. `range_root` of `proof/range.rs` over every location computes
 //! the root and, collecting, every node from all the leaves and no digest. The model orders them
 //! ([`sort_nodes`] sorts the nodes by position), finds the digest of the node at a position among
 //! them ([`honest_node`]), which `range_completeness` gives production's range prover to read,
@@ -9,10 +9,7 @@
 
 use super::super::super::{
     Family, Location, Position,
-    proof::{
-        Proof,
-        multi_proof_positions,
-    },
+    proof::{Proof, multi_proof_positions},
 };
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;

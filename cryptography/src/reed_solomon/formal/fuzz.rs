@@ -10,15 +10,13 @@
 
 use super::{
     claims::{self, inputs},
-    environment::model::{elements::Elements, rate::ElementWork},
-};
-use crate::reed_solomon::{
-    engine::{
-        GfElement, SHARD_CHUNK_BYTES,
-        tables::{get_exp_log, get_skew},
-        transform::ifft,
+    environment::model::{
+        elements::Elements, rate::ElementWork, schedule::encode_high, transform::ifft,
     },
-    rate::schedule::encode_high,
+};
+use crate::reed_solomon::engine::{
+    GfElement, SHARD_CHUNK_BYTES,
+    tables::{get_exp_log, get_skew},
 };
 use arbitrary::Unstructured;
 
@@ -43,6 +41,16 @@ pub enum Claim {
     EncodeLowIsLinear(inputs::EncodeLowIsLinear),
     /// The input of [`claims::decode_low_restores_erasures`].
     DecodeLowRestoresErasures(inputs::DecodeLowRestoresErasures),
+    /// The input of [`claims::high_rate_encoder_matches_schedule`].
+    HighRateEncoderMatchesSchedule(inputs::HighRateEncoderMatchesSchedule),
+    /// The input of [`claims::high_rate_restores_originals`].
+    HighRateRestoresOriginals(inputs::HighRateRestoresOriginals),
+    /// The input of [`claims::low_rate_encoder_matches_schedule`].
+    LowRateEncoderMatchesSchedule(inputs::LowRateEncoderMatchesSchedule),
+    /// The input of [`claims::low_rate_restores_originals`].
+    LowRateRestoresOriginals(inputs::LowRateRestoresOriginals),
+    /// The input of [`claims::scalar_mul_is_elementwise`].
+    ScalarMulIsElementwise(inputs::ScalarMulIsElementwise),
 }
 
 /// Runs the claim that `claim` holds the input of.
@@ -61,6 +69,15 @@ pub fn check(claim: &Claim) -> bool {
         }
         Claim::EncodeLowIsLinear(input) => claims::encode_low_is_linear(input),
         Claim::DecodeLowRestoresErasures(input) => claims::decode_low_restores_erasures(input),
+        Claim::HighRateEncoderMatchesSchedule(input) => {
+            claims::high_rate_encoder_matches_schedule(input)
+        }
+        Claim::HighRateRestoresOriginals(input) => claims::high_rate_restores_originals(input),
+        Claim::LowRateEncoderMatchesSchedule(input) => {
+            claims::low_rate_encoder_matches_schedule(input)
+        }
+        Claim::LowRateRestoresOriginals(input) => claims::low_rate_restores_originals(input),
+        Claim::ScalarMulIsElementwise(input) => claims::scalar_mul_is_elementwise(input),
     }
 }
 
@@ -90,7 +107,7 @@ fn values<T: for<'a> arbitrary::Arbitrary<'a>>(
     (0..len).map(|_| u.arbitrary()).collect()
 }
 
-/// Inputs of the claims about `mul` and the `Scalar` engine's chunk primitives.
+/// Inputs of the claims about `mul`, `Scalar::mul` and the model's chunk operations.
 pub fn engine_claims(u: &mut Unstructured<'_>) -> arbitrary::Result<Vec<Claim>> {
     let a: GfElement = u.arbitrary()?;
     let log_m: GfElement = u.arbitrary()?;
@@ -101,6 +118,12 @@ pub fn engine_claims(u: &mut Unstructured<'_>) -> arbitrary::Result<Vec<Claim>> 
         Claim::MulIsPolynomialMul(inputs::MulIsPolynomialMul { a, log_m }),
         Claim::ChunkMulIsElementwise(inputs::ChunkMulIsElementwise { chunk: x, log_m, i }),
         Claim::ChunkMulAddIsElementwise(inputs::ChunkMulAddIsElementwise { x, y, log_m, i }),
+        Claim::ScalarMulIsElementwise(inputs::ScalarMulIsElementwise {
+            chunks: vec![x, y],
+            log_m,
+            c: u.int_in_range(0..=2)?,
+            i,
+        }),
     ])
 }
 
@@ -190,7 +213,56 @@ pub fn rate_claims(u: &mut Unstructured<'_>) -> arbitrary::Result<Vec<Claim>> {
             i,
         }),
     ]);
+    claims.extend(codec_claims(u)?);
     Ok(claims)
+}
+
+/// Inputs of the claims about the public encoders and decoders, on shards of up to two chunks and
+/// a partial one. Both rates get the same shards.
+fn codec_claims(u: &mut Unstructured<'_>) -> arbitrary::Result<Vec<Claim>> {
+    let original_count = u.int_in_range(0..=9)?;
+    let recovery_count = u.int_in_range(0..=9)?;
+    let shard_bytes = u.int_in_range(0..=70)? * 2;
+    let mut originals: Vec<Vec<u8>> = Vec::new();
+    for _ in 0..original_count {
+        originals.push(values(u, shard_bytes)?);
+    }
+    let received: Vec<bool> = values(u, original_count + recovery_count)?;
+    let compute_recovery = u.arbitrary()?;
+    let i = u.int_in_range(0..=9)?;
+    let k = u.int_in_range(0..=70)?;
+    Ok(vec![
+        Claim::HighRateEncoderMatchesSchedule(inputs::HighRateEncoderMatchesSchedule {
+            originals: originals.clone(),
+            recovery_count,
+            shard_bytes,
+            i,
+            k,
+        }),
+        Claim::LowRateEncoderMatchesSchedule(inputs::LowRateEncoderMatchesSchedule {
+            originals: originals.clone(),
+            recovery_count,
+            shard_bytes,
+            i,
+            k,
+        }),
+        Claim::HighRateRestoresOriginals(inputs::HighRateRestoresOriginals {
+            originals: originals.clone(),
+            recovery_count,
+            shard_bytes,
+            received: received.clone(),
+            compute_recovery,
+            i,
+        }),
+        Claim::LowRateRestoresOriginals(inputs::LowRateRestoresOriginals {
+            originals,
+            recovery_count,
+            shard_bytes,
+            received,
+            compute_recovery,
+            i,
+        }),
+    ])
 }
 
 /// The chunk size and the number of decoding points of the high-rate codec.

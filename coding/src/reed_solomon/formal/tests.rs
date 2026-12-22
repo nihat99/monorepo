@@ -3,9 +3,9 @@
 //! production's.
 
 use super::{
-    super::{Chunk as ProductionChunk, rules},
+    super::Chunk as ProductionChunk,
     claims::inputs,
-    environment::model::code::mds,
+    environment::{model::code::mds, rules},
     fuzz::{
         self, CONFIGS, Claim, check, checked, codeword, commit, decode_with_production,
         honest_claims, params, select, subsets, table, tamper,

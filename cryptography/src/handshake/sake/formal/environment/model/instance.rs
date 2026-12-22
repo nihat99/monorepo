@@ -1,5 +1,5 @@
-//! The symbolic instances of production's traits: transcripts, keys, signatures and fresh values
-//! as [`Term`]s. The steps that the claims run are production's own, called on these instances.
+//! The symbolic instances of the traits of `rules.rs`: transcripts, keys, signatures and fresh values
+//! as [`Term`]s. The claims run the steps of `rules.rs` on these instances.
 //!
 //! [`Native`] compares terms as terms. [`Hashed`] and [`Keyed`] replace its confirmations and its
 //! peer identity: they compare transcripts and confirmations only by the bytes of their digests

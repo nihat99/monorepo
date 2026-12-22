@@ -417,7 +417,7 @@ fn find_next_key<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
 }
 
 /// [`find_next_key`] for the claims of the formal modules, which are outside this module.
-#[cfg(any(feature = "fuzzing", lawful))]
+#[cfg(any(test, feature = "fuzzing", lawful))]
 pub(crate) fn find_next_key_for_formal<K: Ord + Clone>(key: &K, possible_next: &[K]) -> K {
     find_next_key(key, possible_next)
 }

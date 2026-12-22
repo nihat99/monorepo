@@ -2,27 +2,28 @@
 //! for every implementation of its traits whose functions return; Lean proves it for each
 //! function of this module, and fails if one is missing.
 //!
-//! The code is production's own: `encode`, `check` and `decode` in
-//! [`rules`](super::super::rules), run on the [`Model`] of [`super::environment::model`]. Each
+//! The code is the model of production's scheme in [`rules`], run on the [`Model`] of
+//! [`super::environment::model`]. [`check_matches_rules`] proves that production's `check` does
+//! what the model's does; that production's `encode` and `decode` do is tested, not proved. Each
 //! claim takes the model and one struct of [`inputs`]; the claims that hold for every
-//! implementation of production's [`Backend`] take any backend instead. The hash and the commitment are arbitrary,
-//! so the claims that need them to bind name what would break it, in [`terms`]. The claims that need the erasure code assume its table is maximum distance
-//! separable ([`mds`]).
+//! implementation of [`Backend`] take any backend instead. The hash and the commitment are
+//! arbitrary, so the claims that need them to bind name what would break it, in [`terms`]. The
+//! claims that need the erasure code assume its table is maximum distance separable ([`mds`]).
 
 use super::{
-    super::{
-        Error,
-        rules::{Backend, Chunk, check, decode, encode},
-    },
+    super::{Error, ReedSolomon},
     environment::{
         harness::{
             CheckedShard, check_all, check_at, count_index, distinct, indices_of, open_at, swapped,
         },
         model::{Commitment, Digest, Model, code::mds},
+        production::Checker,
+        rules::{self, Backend, Chunk, check, decode, encode},
     },
 };
-use crate::formal_hash::Hash;
-use commonware_cryptography::reed_solomon::Error as RsError;
+use crate::{Scheme, formal_hash::Hash};
+use commonware_cryptography::{Hasher, reed_solomon::Error as RsError};
+use commonware_parallel::Sequential;
 use terms::{
     binding_broken, collide, each_checks, foreign, hash_collision, rejects_before_slots, valid,
 };
@@ -34,8 +35,9 @@ use terms::{
 /// succeeds and pins every field of the checked shard, which decode later compares, so a `check`
 /// that hashed other bytes, verified another position or recorded another commitment would break
 /// it.
-/// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 55% on trusted code (statement 22%, assumptions 33%, plumbing 0%) of 359 lines.
+/// The claim is about the model: production's `encode` is only tested to match it.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check` (via `check_matches_rules`).
+/// Depends 100% on trusted code (statement 22%, assumptions 33%, plumbing 45%) of 359 lines.
 pub(crate) fn encoded_shards_check<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::EncodedShardsCheck,
@@ -60,8 +62,9 @@ pub(crate) fn encoded_shards_check<H: Hash<Vec<u8>, Digest = Digest>, C: Commitm
 /// without which erasure coding buys no availability. Every honest encoding meets its hypothesis,
 /// and it requires `Ok` with the exact bytes, so a decode that always fails, which satisfies every
 /// safety claim here, violates it.
-/// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 34% on trusted code (statement 4%, assumptions 22%, plumbing 8%) of 681 lines.
+/// The claim is about the model: production's `encode` and `decode` are only tested to match it.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check` (via `check_matches_rules`).
+/// Depends 100% on trusted code (statement 4%, assumptions 22%, plumbing 74%) of 681 lines.
 pub(crate) fn encoded_shards_decode<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::EncodedShardsDecode,
@@ -95,8 +98,9 @@ pub(crate) fn encoded_shards_decode<H: Hash<Vec<u8>, Digest = Digest>, C: Commit
 /// different shards sent by a malicious encoder. The shard sets are arbitrary, so a decode that
 /// reconstructed from `min` shards without checking the rest of the codeword against the commitment
 /// would break it without any collision.
-/// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 40% on trusted code (statement 14%, assumptions 21%, plumbing 5%) of 746 lines.
+/// The claim is about the model: production's `decode` is only tested to match it.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check` (via `check_matches_rules`).
+/// Depends 100% on trusted code (statement 14%, assumptions 21%, plumbing 65%) of 746 lines.
 pub(crate) fn decodes_agree<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::TwoDecodes<C::Proof>,
@@ -133,8 +137,9 @@ pub(crate) fn decodes_agree<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
 /// that some participants decode and others, holding `min` checked shards, cannot: once anyone
 /// decodes, everyone can. It is stronger than [`decodes_agree`], which a decode that fails on some
 /// valid sets of shards still satisfies.
-/// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 40% on trusted code (statement 11%, assumptions 20%, plumbing 9%) of 745 lines.
+/// The claim is about the model: production's `decode` is only tested to match it.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check` (via `check_matches_rules`).
+/// Depends 100% on trusted code (statement 11%, assumptions 20%, plumbing 69%) of 745 lines.
 pub(crate) fn decoding_is_all_or_nothing<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::TwoDecodes<C::Proof>,
@@ -172,8 +177,9 @@ pub(crate) fn decoding_is_all_or_nothing<H: Hash<Vec<u8>, Digest = Digest>, C: C
 /// ([`unopened`](terms::unopened)). This is the Unique Commitments guarantee of `Scheme`: a
 /// commitment identifies its data, so callers can use it as the data's name. A commitment to another layout of the same bytes (other padding, width or
 /// positions) would decode under a decode that did not re-encode and rebuild the commitment.
-/// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 31% on trusted code (statement 4%, assumptions 23%, plumbing 4%) of 655 lines.
+/// The claim is about the model: production's `encode` and `decode` are only tested to match it.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check` (via `check_matches_rules`).
+/// Depends 100% on trusted code (statement 4%, assumptions 23%, plumbing 73%) of 655 lines.
 pub(crate) fn decode_commits_canonically<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::DecodeCommitsCanonically<C::Proof>,
@@ -207,8 +213,9 @@ pub(crate) fn decode_commits_canonically<H: Hash<Vec<u8>, Digest = Digest>, C: C
 /// not the canonical one, so that different sets of shards reconstruct different data. Any party
 /// can build such a commitment, and a decode that skipped the comparison of the re-encoded recovery
 /// shards, or the rebuild of the commitment after reconstruction, would accept it.
-/// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 38% on trusted code (statement 11%, assumptions 21%, plumbing 6%) of 725 lines.
+/// The claim is about the model: production's `decode` is only tested to match it.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check` (via `check_matches_rules`).
+/// Depends 100% on trusted code (statement 11%, assumptions 21%, plumbing 68%) of 725 lines.
 pub(crate) fn forged_codeword_fails<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::ForgedCodewordFails,
@@ -237,15 +244,16 @@ pub(crate) fn forged_codeword_fails<H: Hash<Vec<u8>, Digest = Digest>, C: Commit
 
 /// **Decode rejects a shard checked against another commitment.** (Safety.) Decoding under a
 /// commitment rejects any set of checked shards holding one checked against another commitment, as
-/// production's `same` compares them. If every shard was, it rejects them with
+/// the backend's `same` compares them. If every shard was, it rejects them with
 /// `CommitmentMismatch`, unless the first shard is wider than any encoding produces or the code
 /// does not support the shard counts. This is the Commitment Binding guarantee of
 /// `Scheme::decode`: shards of separate encodings are never mixed into data neither committed to.
 /// It holds for every backend and for arbitrary checked shards, so a foreign shard may carry the
 /// same bytes as an honest one; decode must reject it on the commitment it was checked against, not
 /// on its bytes.
+/// The claim is about the model: production's `decode` is only tested to match it.
 /// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 11% on trusted code (statement 11%, assumptions 0%, plumbing 0%) of 361 lines.
+/// Depends 100% on trusted code (statement 11%, assumptions 0%, plumbing 89%) of 361 lines.
 pub(crate) fn decode_rejects_other_commitments<B: Backend<Shard = Vec<u8>, Digest = Digest>>(
     env: &B,
     input: &inputs::DecodeRejectsOtherCommitments,
@@ -276,8 +284,8 @@ pub(crate) fn decode_rejects_other_commitments<B: Backend<Shard = Vec<u8>, Diges
 /// for one position, both accepted, which decode relies on to treat a checked shard as the
 /// committed one. It pins every field `check` returns, so a `check` that took the digest from the
 /// opening rather than hashing the shard would break it.
-/// Public entrypoint: none (the claim was stated when the extraction could not translate `Strategy`).
-/// Depends 74% on trusted code (statement 17%, assumptions 57%, plumbing 0%) of 214 lines.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check` (via `check_matches_rules`).
+/// Depends 100% on trusted code (statement 17%, assumptions 57%, plumbing 26%) of 214 lines.
 pub(crate) fn check_binds<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::CheckBinds<C::Proof>,
@@ -316,8 +324,9 @@ pub(crate) fn check_binds<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
 /// participants holding the same shards could disagree. It holds for arbitrary checked shards
 /// although decode takes its width from the first shard it is given, and a decode that took the
 /// first `min` shards given rather than the shards at the first positions would break it.
+/// The claim is about the model: production's `decode` is only tested to match it.
 /// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 32% on trusted code (statement 6%, assumptions 25%, plumbing 1%) of 469 lines.
+/// Depends 100% on trusted code (statement 6%, assumptions 25%, plumbing 69%) of 469 lines.
 pub(crate) fn decode_ignores_order<H: Hash<Vec<u8>, Digest = Digest>, C: Commitment>(
     model: &Model<H, C>,
     input: &inputs::DecodeIgnoresOrder,
@@ -348,8 +357,9 @@ pub(crate) fn decode_ignores_order<H: Hash<Vec<u8>, Digest = Digest>, C: Commitm
 /// for every backend. It rules out reaching the `min` threshold by repeating one shard. A list of
 /// honest shards with one repeated meets the hypothesis, and a decode that overwrote the earlier
 /// shard at that position would count past `min` with fewer positions.
+/// The claim is about the model: production's `decode` is only tested to match it.
 /// Public entrypoint: none (`ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment).
-/// Depends 18% on trusted code (statement 15%, assumptions 0%, plumbing 3%) of 388 lines.
+/// Depends 100% on trusted code (statement 15%, assumptions 0%, plumbing 85%) of 388 lines.
 pub(crate) fn decode_rejects_duplicates<B: Backend<Shard = Vec<u8>, Digest = Digest>>(
     env: &B,
     input: &inputs::DecodeRejectsDuplicates,
@@ -371,6 +381,49 @@ pub(crate) fn decode_rejects_duplicates<B: Backend<Shard = Vec<u8>, Digest = Dig
         Err(Error::DuplicateIndex(index)) => count_index(chunks, index) >= 2,
         Err(Error::ReedSolomon(RsError::UnsupportedShardCount { .. })) => true,
         Err(_) => rejects_before_slots(env, total, root, chunks),
+    }
+}
+
+/// **Production's `check` matches `rules::check`.** (Refinement.) On every configuration,
+/// commitment, requested index and chunk, and for every hasher, production's public
+/// `<ReedSolomon<H> as Scheme>::check`, with the `Sequential` strategy, accepts exactly what
+/// [`rules::check`] accepts on production's hasher and binary Merkle tree ([`Checker`]), records the same shard, commitment,
+/// index and digest, and rejects for the same reason. A configuration whose shard count does not
+/// fit a `u16`, which the model cannot express, is rejected with `TooManyTotalShards`. It links the
+/// claims about [`rules::check`] to production: a `check` that skipped or reordered a test, hashed
+/// other bytes or verified another position would break it.
+/// Public entrypoint: `<ReedSolomon as Scheme>::check`, `Config::total_shards`.
+/// Depends 71% on trusted code (statement 19%, assumptions 0%, plumbing 52%) of 251 lines.
+pub(crate) fn check_matches_rules<H: Hasher>(input: &inputs::CheckMatchesRules<H::Digest>) -> bool {
+    let config = &input.config;
+    let commitment = &input.commitment;
+    let index = input.index;
+    let chunk = &input.chunk;
+    let production =
+        <ReedSolomon<H> as Scheme>::check(config, commitment, index, chunk, &Sequential);
+    let total = config.total_shards();
+    let shards = match u16::try_from(total) {
+        Ok(shards) => shards,
+        Err(_) => return matches!(production, Err(Error::TooManyTotalShards(t)) if t == total),
+    };
+    let model = rules::check(
+        &Checker::<H>::new(),
+        shards,
+        commitment,
+        index,
+        &chunk.shard,
+        chunk.index,
+        &chunk.proof,
+    );
+    match (production, model) {
+        (Ok(p), Ok(m)) => {
+            p.shard == m.shard
+                && terms::same_digest(&p.root, &m.root)
+                && p.index == m.index
+                && terms::same_digest(&p.digest, &m.digest)
+        }
+        (Err(p), Err(m)) => terms::same_rejection(&p, &m),
+        _ => false,
     }
 }
 

@@ -1,13 +1,14 @@
 //! What Merkle verification guarantees, stated in Rust and proved in Lean.
 //!
-//! Production verifies ranges, a single element included, with `proof/range.rs` and multi-proofs
-//! with `proof/multi.rs`; the public verifiers `Proof::verify_range_inclusion` and
-//! `Proof::verify_multi_inclusion` of `proof.rs` run them. `cargo lawful` extracts
+//! Production verifies ranges, a single element included, with `Proof::verify_range_inclusion` and
+//! multi-proofs with `Proof::verify_multi_inclusion` of `proof.rs`. The claims call them and reason
+//! about the roots they rebuild with the reconstructions of `environment::proof`, which production
+//! does not run. `cargo lawful` extracts
 //! `commonware-storage` from this module's claims to Lean with Charon and Aeneas and proves that
 //! every function of `claims` returns `true` on every input, for every implementation of its
-//! traits (`Nodes`, or `Family` and `Hasher`, and `AsRef<[u8]>` for elements) and of the
-//! traits they require (such as the `Digest` of a `Hasher` and the iterator of `Family::peaks`)
-//! whose functions return.
+//! traits (`Family`, the cryptographic `Hasher` beneath production's `Standard` hasher, and
+//! `AsRef<[u8]>` for elements) and of the traits they require (such as the `Digest` of a `Hasher`
+//! and the iterator of `Family::peaks`) whose functions return.
 //! Digests are compared by their bytes, so nothing is assumed about their `==`, and the hash is
 //! not assumed collision resistant.
 //!
@@ -18,8 +19,9 @@
 //! - `claims::attacker`: the openings and proofs the adversary sends, which bound what the
 //!   binding claims quantify over. An auditor reads all of it.
 //! - `environment`: what the claims run on. Its `environment::model` is the honest structure,
-//!   which production computes in code that is not extracted, and the trusted shape of a peak;
-//!   the completeness claims are stated over it, so an auditor reads it too. Its
+//!   which production computes in code that is not extracted, and its `environment::proof` the
+//!   reconstruction of a root that defines the honest root and the nodes whose collisions the
+//!   claims report. The claims are stated over them, so an auditor reads them too. Its
 //!   `environment::extract` holds the searches that find the collisions the claims report, which
 //!   need no review: a claim returns `true` only if `is_collision` accepts what they find.
 //!
