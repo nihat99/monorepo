@@ -9,8 +9,4 @@ crates = [
 ]
 
 # Single files exempt from the check, with a reason as a comment.
-files = [
-  # Uses the sealed KemRng bound on Kem::{generate, encapsulate} so Aeneas avoids the two-hop
-  # TryCryptoRng<Error = Infallible> trait-method bug when extracting impl Kem for X25519.
-  "cryptography/ml-kem/src/scheme.rs",
-]
+files = []

@@ -56,19 +56,15 @@ pub enum Version {
 
 impl From<Version> for Mode {
     fn from(version: Version) -> Self {
-        version.mode()
+        match version {
+            Version::V0 => mode!(0),
+            Version::V1 => mode!(1),
+            Version::V2(_) => mode!(2),
+        }
     }
 }
 
 impl Version {
-    /// Returns the codec mode byte for this version.
-    const fn mode(self) -> Mode {
-        match self {
-            Self::V0 => mode!(0),
-            Self::V1 => mode!(1),
-            Self::V2(_) => mode!(2),
-        }
-    }
 
     /// Returns the protocol namespace forked from the application namespace.
     ///
@@ -149,10 +145,11 @@ impl Version {
         }
 
         // V0 covers the dialer key only from SynAck onward.
-        transcript.commit(time_ms.to_be_bytes().as_slice());
-        transcript.commit(listener.encode());
-        transcript.commit(ek);
-        let summary = transcript.summarize();
+        let summary = transcript
+            .commit(time_ms.encode())
+            .commit(listener.encode())
+            .commit(ek)
+            .summarize();
         transcript.commit(dialer.encode());
         summary
     }
@@ -332,7 +329,7 @@ pub struct ListenState<H: Hasher = Blake3> {
 /// Local inputs for starting a handshake. Both peers must agree on the namespace, [Version], KEM
 /// `K` and transcript hasher `H`.
 pub struct Context<S, P, K: Kem = X25519, H: Hasher = Blake3> {
-    kem: PhantomData<K>,
+    kem: PhantomData<fn() -> K>,
     version: Version,
     transcript: Transcript<H>,
     current_time: u64,
@@ -353,10 +350,10 @@ impl<S, P, K: Kem, H: Hasher> Context<S, P, K, H> {
         peer_identity: P,
         version: Version,
     ) -> Self {
-        let transcript = match modes![version] {
-            None => Transcript::<H>::new(namespace, version.transcript()).fork(version.namespace()),
-            Some(modes) => signed::start_transcript(namespace, version.namespace(), modes.encode()),
-        };
+        let transcript = modes![version].map_or_else(
+            || Transcript::<H>::new(namespace, version.transcript()).fork(version.namespace()),
+            |modes| signed::start_transcript(namespace, version.namespace(), modes.encode()),
+        );
         Self {
             kem: PhantomData,
             version,
@@ -701,13 +698,13 @@ mod test {
         type Ciphertext = Suffixed<2>;
         type SharedSecret = <X25519 as Kem>::SharedSecret;
 
-        fn generate(rng: impl crate::KemRng) -> (SecretKey, Suffixed<1>) {
+        fn generate(rng: impl CryptoRng) -> (SecretKey, Suffixed<1>) {
             let (dk, ek) = X25519::generate(rng);
             (dk, Suffixed(ek))
         }
 
         fn encapsulate(
-            rng: impl crate::KemRng,
+            rng: impl CryptoRng,
             ek: &Suffixed<1>,
         ) -> Option<(Suffixed<2>, Secret<Self::SharedSecret>)> {
             let (ct, shared) = X25519::encapsulate(rng, &ek.0)?;

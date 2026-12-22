@@ -22,6 +22,10 @@ pub(crate) trait Terms {
     /// Commit a timestamp.
     fn time(&self, transcript: &mut Self::Transcript, time_ms: u64);
 
+    fn syn_time(&self, transcript: &mut Self::Transcript, _early: bool, time_ms: u64) {
+        self.time(transcript, time_ms);
+    }
+
     /// Commit an ephemeral public key.
     fn ephemeral(&self, transcript: &mut Self::Transcript, key: &Self::Ephemeral);
 }
@@ -177,7 +181,7 @@ where
     } = context;
     let secret = fresh.draw();
     let epk = kex.public(&secret);
-    terms.time(&mut transcript, now);
+    terms.syn_time(&mut transcript, early, now);
     peer.commit(&mut transcript);
     if early {
         signer.commit(&mut transcript);
@@ -234,7 +238,7 @@ where
     if !window.contains(msg.time_ms) {
         return Err(Rejection::Timestamp);
     }
-    terms.time(&mut transcript, msg.time_ms);
+    terms.syn_time(&mut transcript, early, msg.time_ms);
     signer.commit(&mut transcript);
     if early {
         peer.commit(&mut transcript);

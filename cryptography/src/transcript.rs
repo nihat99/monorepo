@@ -476,16 +476,10 @@ pub struct Summary {
     hash: [u8; 32],
 }
 
-impl Summary {
-    fn eq_summary(&self, other: &Self) -> bool {
-        // Handshakes compare summaries derived from shared secrets.
-        self.hash.ct_eq(&other.hash).into()
-    }
-}
-
 impl PartialEq for Summary {
     fn eq(&self, other: &Self) -> bool {
-        self.eq_summary(other)
+        // Handshakes compare summaries derived from shared secrets.
+        self.hash.ct_eq(&other.hash).into()
     }
 }
 

@@ -731,11 +731,11 @@ commonware_macros::stability_scope!(BETA {
         type SharedSecret: AsRef<[u8]> + Send + 'static;
 
         /// Generates a fresh decapsulation key and its public encapsulation key.
-        fn generate(rng: impl KemRng) -> (Self::DecapsulationKey, Self::EncapsulationKey);
+        fn generate(rng: impl CryptoRng) -> (Self::DecapsulationKey, Self::EncapsulationKey);
 
         /// Encapsulates a fresh shared secret for `ek`, or returns `None` if the key is rejected.
         fn encapsulate(
-            rng: impl KemRng,
+            rng: impl CryptoRng,
             ek: &Self::EncapsulationKey,
         ) -> Option<(Self::Ciphertext, Secret<Self::SharedSecret>)>;
 
@@ -745,18 +745,6 @@ commonware_macros::stability_scope!(BETA {
             ct: &Self::Ciphertext,
         ) -> Option<Secret<Self::SharedSecret>>;
     }
-
-    mod sealed_rng {
-        pub trait Sealed {}
-        impl<R: rand_core::CryptoRng + ?Sized> Sealed for R {}
-    }
-
-    /// A cryptographically secure infallible random number generator for [Kem].
-    ///
-    /// Sealed and blanket-implemented for every [rand_core::CryptoRng].
-    pub trait KemRng: rand_core::Rng + sealed_rng::Sealed {}
-
-    impl<R: rand_core::CryptoRng + ?Sized> KemRng for R {}
 
     /// Authenticated encryption of an ordered sequence of messages.
     ///

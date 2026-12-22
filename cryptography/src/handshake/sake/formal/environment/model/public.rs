@@ -190,6 +190,14 @@ impl rules::Terms for Scheme {
         transcript.commit(time_ms.to_be_bytes().as_slice());
     }
 
+    fn syn_time(&self, transcript: &mut Transcript, early: bool, time_ms: u64) {
+        if early {
+            transcript.commit(time_ms.to_be_bytes().as_slice());
+        } else {
+            transcript.commit(time_ms.encode());
+        }
+    }
+
     fn ephemeral(&self, transcript: &mut Transcript, key: &EphemeralPublicKey) {
         transcript.commit(key.encode());
     }

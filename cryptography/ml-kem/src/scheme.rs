@@ -1,10 +1,11 @@
 #[cfg(not(feature = "std"))]
 use alloc::vec;
 use commonware_codec::{DecodeExt as _, FixedSize};
-use commonware_cryptography::{Kem, KemRng, Secret};
+use commonware_cryptography::{Kem, Secret};
 use commonware_utils::{Array, sequence::FixedBytes};
 use core::hash::Hash;
 use private::Backend;
+use rand_core::CryptoRng;
 use zeroize::Zeroizing;
 
 /// Length of a shared secret.
@@ -132,7 +133,7 @@ macro_rules! impl_kem {
             type SharedSecret = [u8; SHARED_SECRET_LENGTH];
 
             fn generate(
-                mut rng: impl KemRng,
+                mut rng: impl CryptoRng,
             ) -> (DecapsulationKey<$variant>, EncapsulationKey<$variant>) {
                 let mut seed = Zeroizing::new([0u8; KEY_SEED_LENGTH]);
                 rng.fill_bytes(&mut *seed);
@@ -140,7 +141,7 @@ macro_rules! impl_kem {
             }
 
             fn encapsulate(
-                mut rng: impl KemRng,
+                mut rng: impl CryptoRng,
                 ek: &EncapsulationKey<$variant>,
             ) -> Option<(Ciphertext<$variant>, Secret<Self::SharedSecret>)> {
                 let mut seed = Zeroizing::new([0u8; ENCAPSULATION_SEED_LENGTH]);

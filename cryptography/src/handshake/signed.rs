@@ -31,11 +31,11 @@ pub fn commit_syn<'a, H: Hasher>(
     listener: &impl PublicKey,
     offer: impl Buf,
 ) -> &'a mut Transcript<H> {
-    transcript.commit(time_ms.to_be_bytes().as_slice());
-    transcript.commit(listener.encode());
-    transcript.commit(dialer.encode());
-    transcript.commit(offer);
     transcript
+        .commit(time_ms.to_be_bytes().as_slice())
+        .commit(listener.encode())
+        .commit(dialer.encode())
+        .commit(offer)
 }
 
 /// Extends the [dialer's transcript](commit_syn) with the listener's timestamp and response.
@@ -44,7 +44,7 @@ pub fn commit_syn_ack<H: Hasher>(
     time_ms: u64,
     response: impl Buf,
 ) -> &mut Transcript<H> {
-    transcript.commit(time_ms.to_be_bytes().as_slice());
-    transcript.commit(response);
     transcript
+        .commit(time_ms.to_be_bytes().as_slice())
+        .commit(response)
 }
