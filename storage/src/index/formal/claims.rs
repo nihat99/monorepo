@@ -30,8 +30,8 @@ use terms::{same_values, too_long};
 /// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
 /// rejects as a type argument, so the claim runs the cursor on the harness's entry and production's
 /// overflow map.
-/// Public entrypoint: `<storage::Cursor as index::Cursor>::next`.
-/// Depends 41% on trusted code (statement 10%, assumptions 0%, plumbing 31%) of 209 lines.
+/// Link to production: calls `<storage::Cursor as index::Cursor>::next`.
+/// Depends 41% on formal code (statement 10%, assumptions 0%, plumbing 31%) of 209 lines.
 pub(crate) fn chain_visits<S: BuildHasher + Default + Send + Sync>(
     env: &Metrics,
     input: &inputs::Chain,
@@ -58,8 +58,8 @@ pub(crate) fn chain_visits<S: BuildHasher + Default + Send + Sync>(
 /// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
 /// rejects as a type argument, so the claim runs the cursor on the harness's entry and production's
 /// overflow map.
-/// Public entrypoint: `<storage::Cursor as index::Cursor>::next`, `<storage::Cursor as index::Cursor>::update`.
-/// Depends 41% on trusted code (statement 11%, assumptions 0%, plumbing 30%) of 234 lines.
+/// Link to production: calls `<storage::Cursor as index::Cursor>::next`, `<storage::Cursor as index::Cursor>::update`.
+/// Depends 41% on formal code (statement 11%, assumptions 0%, plumbing 30%) of 234 lines.
 pub(crate) fn update_replaces<S: BuildHasher + Default + Send + Sync>(
     env: &Metrics,
     input: &inputs::UpdateReplaces,
@@ -91,8 +91,8 @@ pub(crate) fn update_replaces<S: BuildHasher + Default + Send + Sync>(
 /// not called directly because its `OccupiedEntry` holds a mutable borrow of the map, which Aeneas
 /// rejects as a type argument, so the claim runs the cursor on the harness's entry and production's
 /// overflow map.
-/// Public entrypoint: `<storage::Cursor as index::Cursor>::insert`, `<storage::Cursor as index::Cursor>::next`.
-/// Depends 36% on trusted code (statement 10%, assumptions 0%, plumbing 26%) of 246 lines.
+/// Link to production: calls `<storage::Cursor as index::Cursor>::insert`, `<storage::Cursor as index::Cursor>::next`.
+/// Depends 36% on formal code (statement 10%, assumptions 0%, plumbing 26%) of 246 lines.
 pub(crate) fn insert_appends<S: BuildHasher + Default + Send + Sync>(
     env: &Metrics,
     input: &inputs::InsertAppends,

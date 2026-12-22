@@ -30,6 +30,8 @@ lists. For these seven, an auditor reads:
 
 ## What is proved
 
+Every claim in this table calls production's functions.
+
 | Property | Claims | Kind |
 | --- | --- | --- |
 | A listener draws its ephemeral secret only after the dialer's signature verifies: a `Syn` that `listen_start` rejects for its timestamp or signature is rejected the same way when the random number generator panics | `listen_draws_after_verifying` | Safety |

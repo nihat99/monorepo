@@ -1,4 +1,5 @@
-# Each line gives a claims module, a claim and the reason it calls no public entrypoint.
+# Each line gives a claims module, a claim and the reason it neither calls a public function of
+# production nor runs a model that is proved to match one.
 # cargo lawful coverage checks the list and generates the corresponding doc comments.
 
 # The 16 symbolic/hashed SAKE claims are bridged to handshake::sake::{dial_start, listen_start,
@@ -8,9 +9,8 @@
 # high_rate_encoder_matches_schedule and low_rate_encoder_matches_schedule in public-refinements.txt.
 
 # The coding claims that run the model's `check` are bridged to `<ReedSolomon as Scheme>::check` by
-# check_matches_rules in public-refinements.txt. The model's `encode` and `decode` have no bridge:
-# only tests compare them with production's (coding/src/reed_solomon/formal/README.md, "What is not
-# proved").
+# check_matches_rules in public-refinements.txt. Only tests compare the model's `encode` and `decode`
+# with production's (public-models.txt), and these claims run no other model function.
 commonware_coding::reed_solomon::formal::claims decode_ignores_order `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 commonware_coding::reed_solomon::formal::claims decode_rejects_duplicates `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 commonware_coding::reed_solomon::formal::claims decode_rejects_other_commitments `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment

@@ -7,7 +7,7 @@
 # It writes the extraction to target/lawful, never to the repository. What it derives (the
 # release, the Charon options that make the extraction go through) it keeps there too.
 
-version = "0.18.0"
+version = "0.19.0"
 
 # The build of Charon and Aeneas: the release of the vicsn fork of Aeneas at 857c8e66 (branch
 # prod-reductions), with Charon a1996b7f. cargo lawful pins the Lean std models.
@@ -24,6 +24,7 @@ aeneas = []
 [coverage]
 exceptions = "formal/public-exceptions.txt"
 refinements = "formal/public-refinements.txt"
+models = "formal/public-models.txt"
 packages = ["commonware-codec", "commonware-parallel", "commonware-utils"]
 
 # Safe-Rust models of third-party crates.

@@ -86,6 +86,14 @@ extracts it from `commonware-cryptography` itself. The files follow the layout o
 
 ## What is proved
 
+Every claim in this table runs the model's steps, not production's. The refinement claims
+`dial_start_matches_rules`, `listen_start_matches_rules`, `dial_end_matches_rules` and
+`listen_end_matches_rules` of [`SAKE public steps`](PUBLIC.md) prove that production's steps do what
+the model's do on production's transcript and key exchange. The claims below run the same steps on
+symbolic or hashed ones: what they assume of these is under
+[What is not proved](#what-is-not-proved). The claims that call production are in
+[`SAKE public steps`](PUBLIC.md).
+
 | Property | Claims | Kind |
 | --- | --- | --- |
 | Honest runs complete: when each timestamp is inside the other's window, the four steps accept and both peers return the same secret transcript, in V0 and V1, from any transcript that both start from | `handshake_completes` | Safety and liveness |
@@ -195,7 +203,7 @@ These claims therefore run the steps of `rules.rs`, which the refinement claims 
 
 | Gap | Why |
 | --- | --- |
-| The public functions `dial_start`, `listen_start`, `dial_end` and `listen_end` in the claims of this target. | See [Why these claims do not call the public functions](#why-these-claims-do-not-call-the-public-functions). Their glue (the version's flag, the window and the errors) is tested against `rules.rs` by `production_and_model_agree` and the `sake_formal` fuzz target. |
+| The public functions `dial_start`, `listen_start`, `dial_end` and `listen_end` in the claims of this target. | See [Why these claims do not call the public functions](#why-these-claims-do-not-call-the-public-functions). That they do what the steps of `rules.rs` do, their glue included (the version's flag, the window and the errors), is proved by the refinement claims of [`SAKE public steps`](PUBLIC.md), and tested by `production_and_model_agree` and the `sake_formal` fuzz target. |
 | The production instance: BLAKE3 transcripts and their framing, X25519, the identity signatures, zeroization. | The claims hold for the symbolic and hashed instances; their terms are the assumptions. The hashed instance assumes nothing of the hash, but its digests are of terms, not of BLAKE3's framing of their bytes. |
 | Hash collisions in runs. | The claims about runs run on `Native`, whose transcripts are equal only when they were committed the same way. |
 | X25519's classes as curve points. | The model names a class by a fresh value or by small order, not by a point. The test `x25519_reads_equivalent_keys_as_one_point` checks with x25519-dalek that a set top bit and an unreduced coordinate keep the secret and that the point 0 gives the all-zero one, and `production_and_model_reject_reencoded_key` that production and the model reject a re-encoded key alike. |

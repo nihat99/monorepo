@@ -47,8 +47,8 @@ use terms::{all_reflexive, descends, is_collision, merkle_preconditions, reflexi
 /// error.
 /// The claim returns `true` unchecked if the family gives no peaks that tile the leaves at one of the
 /// leaf counts (`FamilyNodes::peaks`, `valid_peaks`), which `Family` promises for valid leaf counts.
-/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_range_inclusion`.
-/// Depends 64% on trusted code (statement 8%, assumptions 0%, plumbing 56%) of 1777 lines.
+/// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_range_inclusion`.
+/// Depends 64% on formal code (statement 8%, assumptions 0%, plumbing 56%) of 1777 lines.
 pub(crate) fn verify_range_binding<
     F: Family,
     H: commonware_cryptography::Hasher,
@@ -162,8 +162,8 @@ pub(crate) fn verify_range_binding<
 /// It rules out a server that proves another element at a location through
 /// `verify_multi_inclusion`. A verifier that did not tie each element to its location would break
 /// it, and so would one that used other elements, leaf count or inactive peaks than the caller gave.
-/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::as_u64`, `Position::new`, `Proof::verify_multi_inclusion`, `merkle::multi_proof_positions`.
-/// Depends 67% on trusted code (statement 9%, assumptions 0%, plumbing 58%) of 1471 lines.
+/// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::as_u64`, `Position::new`, `Proof::verify_multi_inclusion`, `merkle::multi_proof_positions`.
+/// Depends 67% on formal code (statement 9%, assumptions 0%, plumbing 58%) of 1471 lines.
 pub(crate) fn verify_multi_binding<
     F: Family,
     H: commonware_cryptography::Hasher,
@@ -287,8 +287,8 @@ pub(crate) fn verify_multi_binding<
 /// every proof production builds fail. The hypotheses hold on production's MMR and MMB, which the
 /// fuzzer asserts with `multi_completeness_applies`, and the claim pins the root to the one
 /// `range_root` gives.
-/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_multi_inclusion`.
-/// Depends 55% on trusted code (statement 8%, assumptions 7%, plumbing 40%) of 1081 lines.
+/// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_multi_inclusion`.
+/// Depends 55% on formal code (statement 8%, assumptions 7%, plumbing 40%) of 1081 lines.
 pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
     hasher: &Standard<H>,
     input: &inputs::MultiCompleteness<F, E>,
@@ -356,8 +356,8 @@ pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, 
 /// siblings in another order. The hypotheses hold on production's MMR and MMB under both
 /// baggings, which the fuzzer and the tests assert with `range_completeness_applies`, and the
 /// claim pins the root to the one `range_root` gives.
-/// Public entrypoint: `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::new`, `Position::new`, `Proof::verify_element_inclusion`, `Proof::verify_range_inclusion`, `RangePlan::build`, `RangePlan::new`.
-/// Depends 43% on trusted code (statement 7%, assumptions 2%, plumbing 34%) of 1274 lines.
+/// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::new`, `Position::new`, `Proof::verify_element_inclusion`, `Proof::verify_range_inclusion`, `RangePlan::build`, `RangePlan::new`.
+/// Depends 43% on formal code (statement 7%, assumptions 2%, plumbing 34%) of 1274 lines.
 pub(crate) fn range_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
     hasher: &Standard<H>,
     input: &inputs::RangeCompleteness<E>,

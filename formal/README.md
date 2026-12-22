@@ -90,8 +90,9 @@ Cargo lawful extracts each crate for the host and with its default features. Cod
 [`unproved.toml`](unproved.toml) lists the public functions that no claim calls, and those that the
 claims cover only in part, with the reasons. `just check-formal-public`, which `just lint` runs,
 fails if a public function in its scope has neither a claim nor an entry, or if an entry is out of
-date. It compares rustdoc with the `Public entrypoint` lines of the claims, so it needs no
-extraction. Its scope is the coding scheme and the Reed-Solomon codec.
+date. It compares rustdoc with the `Link to production` lines of the claims, so it needs no
+extraction. A function whose model is `TESTED ONLY` counts as having no claim. Its scope is the coding
+scheme and the Reed-Solomon codec.
 
 The check sees that a claim calls a function, not what the claim says about it. A claim that covers
 some engine, strategy or input only belongs under `[[partial]]`, which needs a reviewer.
@@ -193,10 +194,11 @@ rule that a tool checks says so; the rest are for review.
    included and `#[doc(hidden)]` items excluded. A method of a trait implementation also counts
    when rustdoc documents its type and its trait (or the trait is of another crate), because
    rustdoc leaves out the implementations of a type that only a public type alias names.
-   `Drop::drop` never counts. A claim that calls none explains why in its generated doc comment. The reason lives in
+   `Drop::drop` never counts. A claim that neither calls one nor runs a model proved to match one
+   explains why in its generated doc comment. The reason lives in
    [`public-exceptions.txt`](public-exceptions.txt).
-   `cargo lawful coverage` (also run by `just check-public-entrypoints`) prints the public functions each claim calls, and fails on an
-   unlisted claim that calls none, and on a listed claim that calls one, no longer exists, or
+   `cargo lawful coverage` (also run by `just check-public-entrypoints`) prints how each claim is
+   linked to production, and fails on an unlisted claim without such a link, and on a listed claim that has one, no longer exists, or
    whose doc comment gives another reason.
 
 ### Doc comments of claims
@@ -206,8 +208,8 @@ A claim's doc comment has the form
 ```text
 /// **Title.** (Kind.) Statement, in terms of the arguments, with every exception named. Why the
 /// statement matters and why it is not trivial.
-/// Public entrypoint: ...
-/// Depends P% on trusted code (statement S%, assumptions A%, plumbing H%) of N lines.
+/// Link to production: ...
+/// Depends P% on formal code (statement S%, assumptions A%, plumbing H%) of N lines.
 ```
 
 - The title is a short sentence in the present tense stating the property. Properties are not
@@ -238,12 +240,24 @@ A claim's doc comment has the form
   such as `environment/rules.rs`), each a share of all `N` lines. Lines of
   Rust's core library count as neither, and the trait implementations a claim is given are not
   reached. `cargo lawful coverage --write` writes this line and `--check` fails if
-  it is stale. In this line only, *trusted* means the formal modules, not the trusted base above.
-- Immediately before `Depends ...`, every claim carries a generated
-  `/// Public entrypoint: ...` line maintained by `cargo lawful coverage --write` (and
-  checked by `--check`), listing the public library function(s) its
-  frontier calls (directly or via a proved refinement bridge in `public-refinements.txt`),
-  or `none (<reason>)` from `public-exceptions.txt`.
+  it is stale. A claim about a model depends 100% on formal code, whether or not the model is linked to
+  production: the line before says that.
+- The line before it says how the claim is linked to the public library functions of production.
+  `cargo lawful coverage` writes and checks it too. It has these parts, each only if it applies:
+
+  | Part | Meaning |
+  | --- | --- |
+  | `calls F` | The claim runs production's `F`. |
+  | `F proved (C)` | The claim runs a model of `F`, and the refinement claim `C` proves that production's `F` does what the model does. The claim holds for production as far as the instances it runs the model on stand for production's, which the target's README discusses. |
+  | `F TESTED ONLY` | The claim runs a model of `F` that no claim links to production: only tests or fuzzing compare the two. What the claim says about `F` is not proved of production. |
+  | `M MODEL ONLY` | The claim runs the model function `M`, which stands for no public function. |
+  | `no proved link (...)` | The claim has neither of the first two parts, for the reason in `public-exceptions.txt`. |
+
+  The proved links come from [`public-refinements.txt`](public-refinements.txt), and coverage checks each
+  against the extraction. The other two come from [`public-models.txt`](public-models.txt), which also names
+  the helpers in the files of the models. Coverage fails if a claim runs a function of such a file that
+  is in neither list. It can not see whether a test compares a model with production, nor that a file
+  which neither list names holds a model: a reviewer has to check both.
 
 ### Lean
 
@@ -274,7 +288,9 @@ place in every target:
    in the order of the layout table above.
 3. `## What is proved`: a table with the columns `Property`, `Claims` and `Kind`, one row per
    property, unnumbered. The kinds are defined above; the README explains a label only where
-   applying the definition to this target is not obvious.
+   applying the definition to this target is not obvious. A target with claims about a model has a
+   table for each group, under a heading that says it: claims that hold for production, and claims
+   that hold for the model only, those whose doc comment says `TESTED ONLY` or `MODEL ONLY`.
 4. Sections of their own for whatever a reader needs to trust a row: an encoding, an algebraic
    assumption, why a key is signed.
 5. `## What is not proved`: a table with the columns `Gap` and `Why`. Everything production

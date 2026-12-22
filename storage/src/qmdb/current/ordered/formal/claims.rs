@@ -27,8 +27,8 @@ use terms::{active, linked};
 /// key exists, for every `Graftable` family, value encoding, `Hasher`, operation proof, and root.
 /// Every honest database is linked, and a verifier that omitted the `query == key` check, included
 /// `next` in the span, or treated every span as wrapping would accept an active key.
-/// Public entrypoint: `ExclusionProof::verify`.
-/// Depends 69% on trusted code (statement 51%, assumptions 0%, plumbing 18%) of 121 lines.
+/// Link to production: calls `ExclusionProof::verify`.
+/// Depends 69% on formal code (statement 51%, assumptions 0%, plumbing 18%) of 121 lines.
 pub(crate) fn exclusion_sound<F: Graftable, V: ValueEncoding, D: Digest, H: Hasher<Digest = D>>(
     op_proof: OperationProof<F, D, [u8; 1]>,
     root: &D,
@@ -67,8 +67,8 @@ where
 /// that ignored the span wrapping past the largest key would leave keys below the smallest and
 /// above the largest without a proof, and one that treated every span as wrapping would let several
 /// updates claim the same key.
-/// Public entrypoint: `<Update as Clone>::clone`, `ExclusionProof::verify`.
-/// Depends 75% on trusted code (statement 35%, assumptions 0%, plumbing 40%) of 149 lines.
+/// Link to production: calls `<Update as Clone>::clone`, `ExclusionProof::verify`.
+/// Depends 75% on formal code (statement 35%, assumptions 0%, plumbing 40%) of 149 lines.
 pub(crate) fn exclusion_complete<F: Graftable, V: ValueEncoding, D: Digest, H: Hasher<Digest = D>>(
     op_proof: OperationProof<F, D, [u8; 1]>,
     root: &D,

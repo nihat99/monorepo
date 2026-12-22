@@ -1,0 +1,46 @@
+# The model functions that no claim proves to match production, as lines `target model_function stands_for`,
+# where `target` is the full path of the claims module and `stands_for` is one of
+#   a public function  only tests or fuzzing compare the model with it
+#   -                  the model stands for no public function
+#   helper             it is part of a model, and does not stand for production on its own
+#
+# cargo lawful coverage writes TESTED ONLY and MODEL ONLY in the doc comments of the claims from this list,
+# and fails if a claim runs a function of a model's file that is neither here nor in
+# public-refinements.txt. It can not see whether a test makes the comparison: check that in review.
+# When a refinement claim proves a line, move the line to public-refinements.txt.
+
+# Compared by the tests and the fuzzer of coding/src/reed_solomon/formal (fuzz.rs and tests.rs).
+commonware_coding::reed_solomon::formal::claims commonware_coding::reed_solomon::formal::environment::rules::encode <ReedSolomon as Scheme>::encode
+commonware_coding::reed_solomon::formal::claims commonware_coding::reed_solomon::formal::environment::rules::decode <ReedSolomon as Scheme>::decode
+commonware_coding::reed_solomon::formal::claims commonware_coding::reed_solomon::formal::environment::rules::codeword_fits helper
+
+# Compared by rates_agree_on_elements_and_shards and rates_agree_on_the_whole_field. What production's
+# decoders restore is proved without the model, by high_rate_restores_originals and
+# low_rate_restores_originals.
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::decode_high <HighRateDecoder as RateDecoder>::decode
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::decode_low <LowRateDecoder as RateDecoder>::decode
+
+# Compared by scalar_engine_uses_the_proved_chunk_multiplication.
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::tables::mul16_chunk <Scalar as Engine>::mul
+
+# The multiply-and-add of a butterfly, which production has only inside the engines.
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::tables::mul16_add_chunk -
+
+# The premises, counts and erasure logarithms of the schedules.
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::high_supports helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::high_encoder_work_count helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::high_decoder_work_count helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::low_supports helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::low_encoder_work_count helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::low_decoder_work_count helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::next_power_of_two helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::indicator_high helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::indicator_low helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::locator_direct helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::schedule::negate_logs helper
+
+# The tables that the schedules and the chunk operations take.
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::tables::element helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::tables::mul16_entry helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::tables::new_exp_log helper
+commonware_cryptography::reed_solomon::formal::claims commonware_cryptography::reed_solomon::formal::environment::model::tables::new_skew helper

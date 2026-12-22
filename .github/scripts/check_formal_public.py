@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check that every public function in the scope of formal/unproved.toml has a claim or an entry there.
 
-What a claim calls is read from its generated line `/// Public entrypoint: ...`, which
-`cargo lawful coverage --check` compares with the extraction. What is public is read from rustdoc,
+What a claim calls, or runs a model proved to match, is read from its generated line
+`/// Link to production: ...`, which `cargo lawful coverage --check` compares with the extraction. What is public is read from rustdoc,
 with the default features. This check runs neither Charon, Aeneas nor Lean.
 
 A claim that calls a function does not have to state everything about it: what it leaves out belongs
@@ -118,8 +118,11 @@ def called(crate_dir):
     for path in sorted(crate_dir.glob("src/**/formal/claims.rs")):
         entry = None
         for line in path.read_text().splitlines():
-            if match := re.match(r"\s*/// Public entrypoint: (.*)$", line):
-                entry = re.findall(r"`([^`]+)`(?! *\))", match[1])
+            if match := re.match(r"\s*/// Link to production: (.*)$", line):
+                # A model that only tests compare with a function does not cover it.
+                parts = [p for p in match[1].split("; ") if p.startswith("calls ") or " proved (" in p]
+                entry = [name for part in parts
+                         for name in re.findall(r"`([^`]+)`", re.sub(r" proved \([^)]*\)", "", part))]
             elif (match := re.match(r"\s*pub(?:\([^)]*\))? fn (\w+)", line)) and entry is not None:
                 for function in entry:
                     out[function].add(match[1])

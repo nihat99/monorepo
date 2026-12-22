@@ -2,7 +2,9 @@
 #
 # `just check-formal-public` checks this list: every public function of the files in `scope` must
 # be called by a claim or listed under [[unproved]], and an entry that a claim calls, or that is not
-# public any more, is an error. Implementations of derived and formatting traits are left out.
+# public any more, is an error. A claim about a model covers a function only if a claim proves that
+# production matches the model (public-refinements.txt). Implementations of derived and
+# formatting traits are left out.
 #
 # The check sees which functions a claim calls, not how much the claim says about them. What a claim
 # leaves out goes under [[partial]], which a reviewer has to keep right.

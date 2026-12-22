@@ -7,9 +7,10 @@ what it checks against the commitment, over the trait `Backend` (an erasure code
 vector commitment).
 
 > [!IMPORTANT]
-> **Production's `encode` and `decode` are not proved to match the model.** Only `check` is. Every
-> claim below except `check_matches_rules` is a theorem about the model, so what the claims say about
-> encoding and decoding is not proved of production.
+> **Production's `encode` and `decode` are not proved to match the model.** Only `check` is. What the
+> claims say about encoding and decoding is a theorem about the model, not about production. The
+> tables [below](#what-is-proved) keep the two apart, and the line `Link to production` of each claim
+> says `TESTED ONLY`.
 
 - **`check` is proved.** `check_matches_rules` calls the public `<ReedSolomon<H> as Scheme>::check`
   with the `Sequential` strategy, for every hasher, configuration, commitment, index and chunk, and
@@ -69,6 +70,22 @@ vectors with one commitment (`root_collision`), or an opening that verifies a di
 committed one at a position (`binding_broken`, `check_binds`). The commitment's own completeness is
 named the same way (`opens`, `unopened`).
 
+### Claims that hold for production
+
+`check_matches_rules` calls production's `check`. `check_binds` is about the model's `check`, on any
+hash and vector commitment; `check_matches_rules` proves that production's `check` does the same on
+production's hasher and Merkle tree.
+
+| Property | Claims | Kind |
+| --- | --- | --- |
+| Check binding: two shards that pass `check` at one index against one commitment are equal, unless the commitment opens that index to two digests or the shards collide | `check_binds` | Safety |
+| Refinement: on every configuration, commitment, index and chunk, and for every hasher, production's public `check`, with the `Sequential` strategy, accepts exactly what the model's `check` accepts, records the same shard, commitment, index and digest, and rejects for the same reason; a shard count above `u16::MAX` is rejected with `TooManyTotalShards` | `check_matches_rules` | Refinement |
+
+### Claims that hold for the model only
+
+These claims run the model's `encode` or `decode`, which only tests and the fuzzer compare with
+production's. They are theorems about `rules.rs`, not about production.
+
 | Property | Claims | Kind |
 | --- | --- | --- |
 | Completeness: every shard `encode` returns is at its own index and passes `check` there with its own bytes, digest, commitment and index, unless the commitment rejects the opening it made | `encoded_shards_check` | Safety |
@@ -78,8 +95,6 @@ named the same way (`opens`, `unopened`).
 | Unique commitments: if shards checked against a commitment decode to some data, the commitment is the one `encode` returns for that data, unless the commitment has no opening for a position of that encoding | `decode_commits_canonically` | Safety |
 | Malicious encoder: if an encoder commits to any `total` values and hands out their openings, a successful decode of any of them returns data whose encoding is exactly those values, unless they collide; so a commitment to anything else fails, with every original present (re-encode and compare) or not (reconstruct and rebuild the root) | `forged_codeword_fails` | Safety |
 | Commitment binding: on every backend, decode under a commitment rejects every set of checked shards holding one checked against another commitment, as the backend's `same` compares them; if all were, the error is `CommitmentMismatch` unless the first shard is wider than any encoding or the code does not support the shard counts | `decode_rejects_other_commitments` | Safety |
-| Check binding: two shards that pass `check` at one index against one commitment are equal, unless the commitment opens that index to two digests or the shards collide | `check_binds` | Safety |
-| Refinement: on every configuration, commitment, index and chunk, and for every hasher, production's public `check`, with the `Sequential` strategy, accepts exactly what the model's `check` accepts, records the same shard, commitment, index and digest, and rejects for the same reason; a shard count above `u16::MAX` is rejected with `TooManyTotalShards` | `check_matches_rules` | Refinement |
 | Order independence: decoding a list of checked shards and the list with any two shards exchanged both return the same data or both fail (no premise beyond the configuration); as every reordering is a sequence of exchanges, so do a list and any reordering of it | `decode_ignores_order` | Safety |
 | Duplicate rejection: on every backend, a repeated index makes decode fail, so no shard counts twice; when the code supports the shard counts and every shard passes the per-shard checks that come first, the error is `DuplicateIndex` of a repeated index | `decode_rejects_duplicates` | Safety |
 
