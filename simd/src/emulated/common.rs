@@ -198,6 +198,15 @@ macro_rules! impl_common {
 
             #[$inline]
             fn u32x4_store_le(self, value: Self::U32x4, output: &mut [u8]) {
+                // Aeneas has no model of an iterator that zips mutable borrows.
+                #[cfg(lawful)]
+                {
+                    output[..4].copy_from_slice(&value[0].to_le_bytes());
+                    output[4..8].copy_from_slice(&value[1].to_le_bytes());
+                    output[8..12].copy_from_slice(&value[2].to_le_bytes());
+                    output[12..16].copy_from_slice(&value[3].to_le_bytes());
+                    return;
+                }
                 let output = &mut output[..16];
                 for (word, bytes) in value.into_iter().zip(output.as_chunks_mut::<4>().0) {
                     bytes.copy_from_slice(&word.to_le_bytes());

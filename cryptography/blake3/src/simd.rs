@@ -5162,6 +5162,8 @@ fn hash_chunks_in_portable<S: Simd>(
 ) {
     let n_chunks = chunks.len();
     let lanes = S::U32_LANES;
+    #[cfg(lawful)]
+    let lanes = 1; // See formal/README.md: the wide loops are not extracted.
     let mut idx = 0usize;
 
     if lanes == 8 {
@@ -5672,6 +5674,8 @@ fn compress_parents_in_portable<S: Simd>(
 ) {
     let count = pairs.len();
     let lanes = S::U32_LANES;
+    #[cfg(lawful)]
+    let lanes = 1; // See formal/README.md: the wide loops are not extracted.
     let mut idx = 0usize;
 
     if lanes == 8 && count >= 8 {
@@ -9263,6 +9267,8 @@ impl<S: Simd> Operation<S> for FillXofBlocksOp<'_> {
     fn portable(self, simd: S) {
         let total_blocks = self.out.len() / 64;
         let lanes = S::U32_LANES;
+        #[cfg(lawful)]
+        let lanes = 1; // See formal/README.md: the wide loops are not extracted.
         let mut blk_idx = 0usize;
 
         if lanes == 8 && total_blocks >= 8 {

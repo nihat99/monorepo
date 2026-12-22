@@ -1,8 +1,8 @@
 //! Runtime backend selection at the outer operation boundary.
 
-#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(all(not(lawful), target_arch = "aarch64", target_feature = "neon"))]
 use crate::native::{NativeArmV9, NativeNeon};
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+#[cfg(all(not(lawful), target_arch = "x86_64", target_feature = "sse2"))]
 use crate::native::{NativeX86V3, NativeX86V4C};
 use crate::{Operation, Simd, emulated::EmulatedScalar};
 
@@ -101,17 +101,24 @@ macro_rules! dispatch {
                     return simd.execute(operation);
                 }
             )*
+            // `Simd::execute` and `Operation` name each other, which Aeneas rejects.
+            #[cfg(lawful)]
+            return operation.portable(EmulatedScalar);
+            #[cfg(not(lawful))]
             EmulatedScalar.execute(operation)
         }
     };
 }
 
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+#[cfg(all(not(lawful), target_arch = "x86_64", target_feature = "sse2"))]
 dispatch!(NativeX86V4C, NativeX86V3);
-#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(all(not(lawful), target_arch = "aarch64", target_feature = "neon"))]
 dispatch!(NativeArmV9, NativeNeon);
-#[cfg(not(any(
-    all(target_arch = "x86_64", target_feature = "sse2"),
-    all(target_arch = "aarch64", target_feature = "neon")
-)))]
+#[cfg(any(
+    lawful,
+    not(any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon")
+    ))
+))]
 dispatch!();

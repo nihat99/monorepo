@@ -197,3 +197,59 @@ charon = [
   "--opaque={impl core::fmt::Debug for _}",
   "--opaque={impl core::fmt::Display for _}",
 ]
+
+# The claims that the hashing of the standalone BLAKE3 crate is BLAKE3 (blake3::formal). Under
+# cfg(lawful), commonware_simd::dispatch runs the scalar backend, as it does on targets without a
+# native one, so the operations of commonware-simd it reaches are extracted too.
+[package.commonware-cryptography-blake3]
+charon = [
+  "--monomorphize-mut=except-types",
+  "--exclude=commonware_simd::core::Simd::execute",
+  "--hide-traits=commonware_simd::core::ClMul",
+  "--hide-traits=commonware_simd::core::X86V4C",
+  "--hide-traits=commonware_simd::core::Neon",
+  "--hide-traits=commonware_simd::core::ArmV9",
+  "--include=core::result::{impl core::result::Result<_, _>}::unwrap",
+  "--include=commonware_simd::dispatch::*",
+  "--include=commonware_simd::core::*",
+  # Of the scalar backend, the kernels compute with the registers of four words only.
+  "--include=commonware_simd::emulated::scalar::EmulatedScalar",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_load",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_store",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_add",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_xor",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_rotate_right",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_shuffle",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_align",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_blend",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_load_le",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_store_le",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_zip_lo",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_zip_hi",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_zip64_lo",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_zip64_hi",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_unzip_lo",
+  "--include=commonware_simd::emulated::scalar::_::u32x4_unzip_hi",
+  "--include=commonware_simd::emulated::scalar::_::prefetch_read",
+  "--include=commonware_simd::emulated::scalar::_::U32_LANES",
+  # The scalar backend runs Operation::portable, never the paths of an instruction profile.
+  "--opaque=commonware_cryptography_blake3::simd::_::x86_v4c",
+  "--opaque=commonware_cryptography_blake3::simd::_::neon",
+  "--opaque=commonware_cryptography_blake3::simd::_::arm_v9",
+  "--opaque=commonware_cryptography_blake3::compress::_::x86_v4c",
+  "--opaque=commonware_cryptography_blake3::compress::_::neon",
+  "--opaque=commonware_cryptography_blake3::compress::_::arm_v9",
+  # The wide loops do not run in the extraction, so their kernels stay opaque.
+  "--opaque=commonware_cryptography_blake3::simd::compress_vec",
+  "--opaque=commonware_cryptography_blake3::simd::hash_8_chunks_portable8",
+  "--opaque=commonware_cryptography_blake3::simd::hash_16_chunks_to_cv_portable8",
+  "--opaque=commonware_cryptography_blake3::simd::run_rounds_mem8_rolled",
+  "--opaque=commonware_cryptography_blake3::simd::compress_vec_mem_8",
+  "--opaque=commonware_cryptography_blake3::simd::compress_vec_mem_8_lazy",
+  "--opaque=commonware_cryptography_blake3::simd::compress_vec_mem_8_32b",
+  "--opaque=commonware_cryptography_blake3::simd::store_transpose_8x8_portable",
+  "--opaque=commonware_cryptography_blake3::simd::load_transpose_8x16_into",
+  "--opaque=commonware_cryptography_blake3::simd::load_transpose_8x8_32b_into",
+  "--opaque={impl core::fmt::Debug for _}",
+  "--opaque={impl core::fmt::Display for _}",
+]
