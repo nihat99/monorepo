@@ -30,7 +30,7 @@ packages = ["commonware-codec"]
 # Safe-Rust models of third-party crates (bytes::Buf / BufMut).
 [models]
 git = "https://github.com/vicsn/aeneas-models"
-rev = "17101b2c7f83f55ec228b54bf57b5dfce5c48fb1"
+rev = "a5f9eccdfeb2a84d97c38ad125db37a3b0b4fae1"
 crates = ["bytes"]
 
 # Every formal module is compiled with cfg(lawful), which cargo lawful sets, and no feature (just
@@ -44,7 +44,6 @@ charon = [
   # The single-element verifier the range claims check against.
   "--start-from=commonware_storage::merkle::proof::Proof::verify_element_inclusion",
   "--opaque=commonware_codec::error::Error",
-  "--opaque=commonware_storage::merkle::hasher::Hasher::root_with_folded_peaks",
   "--opaque=commonware_storage::merkle::Family::nodes_to_pin",
   "--include=commonware_storage::merkle::Family::nodes_to_pin::_",
   "--opaque={impl core::fmt::Debug for _}",
@@ -114,7 +113,6 @@ charon = [
 ]
 aeneas = [
   "-abstract-externals", "commonware_storage::qmdb::current::proof::operation::_::verify",
-  "-abstract-externals", "commonware_storage::merkle::hasher::Hasher::root_with_folded_peaks",
 ]
 
 # The SAKE handshake against a Dolev-Yao attacker and what its public steps accept

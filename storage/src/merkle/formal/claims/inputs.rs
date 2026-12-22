@@ -2,7 +2,7 @@
 //! the claim quantifies over except the [`Nodes`] it runs on. What the adversary sends is in
 //! [`attacker`]; what is trusted is named here.
 //!
-//! [`Nodes`]: super::super::super::proof::element::Nodes
+//! [`Nodes`]: super::super::environment::proof::element::Nodes
 //! [`attacker`]: super::attacker
 
 use super::{

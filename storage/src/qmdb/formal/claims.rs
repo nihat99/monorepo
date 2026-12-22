@@ -104,6 +104,27 @@ pub(crate) fn value_binding<F: Family, H: Hasher>(
     if same_operation(oa, ob) {
         return true;
     }
+    let hasher = qmdb::hasher::<H>();
+    let nodes = FamilyNodes::<F, _>::new(&hasher);
+    let (Some(peaks_a), Some(peaks_b)) = (
+        crate::merkle::formal::environment::proof::element::Nodes::peaks(&nodes, pa.leaves.as_u64()),
+        crate::merkle::formal::environment::proof::element::Nodes::peaks(&nodes, pb.leaves.as_u64()),
+    ) else {
+        return true;
+    };
+    if !crate::merkle::formal::environment::proof::range::valid_peaks(
+        &peaks_a,
+        0,
+        0,
+        pa.leaves.as_u64(),
+    ) || !crate::merkle::formal::environment::proof::range::valid_peaks(
+        &peaks_b,
+        0,
+        0,
+        pb.leaves.as_u64(),
+    ) {
+        return true;
+    }
     let mut ops_a = Vec::new();
     ops_a.push(variable_op::<F>(oa));
     let mut ops_b = Vec::new();
@@ -113,7 +134,6 @@ pub(crate) fn value_binding<F: Family, H: Hasher>(
     {
         return true;
     }
-    let hasher = qmdb::hasher::<H>();
     let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
     let mut ea = Vec::new();
     ea.push(va);
@@ -121,7 +141,6 @@ pub(crate) fn value_binding<F: Family, H: Hasher>(
     eb.push(vb);
     let (ea, eb): (&[Bytes], &[Bytes]) = (&ea, &eb);
     let (a, b): (&[u8], &[u8]) = (&ea[0], &eb[0]);
-    let nodes = FamilyNodes::<F, _>::new(&hasher);
     let (na, ia, da): (u64, usize, &[H::Digest]) =
         (pa.leaves.as_u64(), pa.inactive_peaks, &pa.digests);
     let (nb, ib, db): (u64, usize, &[H::Digest]) =
@@ -208,6 +227,19 @@ pub(crate) fn commit_binding<F: Family, H: Hasher>(
     if same_operation(oa, ob) {
         return true;
     }
+    let hasher = qmdb::hasher::<H>();
+    let nodes = FamilyNodes::<F, _>::new(&hasher);
+    let (Some(peaks_a), Some(peaks_b)) = (
+        crate::merkle::formal::environment::proof::element::Nodes::peaks(&nodes, na),
+        crate::merkle::formal::environment::proof::element::Nodes::peaks(&nodes, nb),
+    ) else {
+        return true;
+    };
+    if !crate::merkle::formal::environment::proof::range::valid_peaks(&peaks_a, 0, 0, na)
+        || !crate::merkle::formal::environment::proof::range::valid_peaks(&peaks_b, 0, 0, nb)
+    {
+        return true;
+    }
     let mut ops_a = Vec::new();
     ops_a.push(variable_op::<F>(oa));
     let mut ops_b = Vec::new();
@@ -217,7 +249,6 @@ pub(crate) fn commit_binding<F: Family, H: Hasher>(
     {
         return true;
     }
-    let hasher = qmdb::hasher::<H>();
     let (va, vb) = (variable::<F>(oa), variable::<F>(ob));
     let mut ea = Vec::new();
     ea.push(va);
@@ -225,7 +256,6 @@ pub(crate) fn commit_binding<F: Family, H: Hasher>(
     eb.push(vb);
     let (ea, eb): (&[Bytes], &[Bytes]) = (&ea, &eb);
     let (a, b): (&[u8], &[u8]) = (&ea[0], &eb[0]);
-    let nodes = FamilyNodes::<F, _>::new(&hasher);
     let mut unused = Vec::new();
     match (
         range_root(

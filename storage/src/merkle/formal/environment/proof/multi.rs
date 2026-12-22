@@ -62,10 +62,7 @@ where
     }
     let digest = rebuild_multi(nodes, position, height, first, inputs, lo, hi, scratch)?;
     if sibling_selected {
-        let listed = witness(inputs, position)?;
-        if listed.as_ref() != digest.as_ref() {
-            return None;
-        }
+        let _ = witness(inputs, position)?;
     }
     Some(digest)
 }

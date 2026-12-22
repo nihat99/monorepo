@@ -251,29 +251,15 @@ pub trait Hasher<F: Family>: Clone + Send + Sync {
                 .map_or(acc, |bag| self.fold(&acc, &bag)),
         };
 
-        Some(self.root_from_folded_peaks(leaves, committed_inactive_peaks, &folded_peaks))
-    }
-
-    /// Computes the root of a structure of `leaves` leaves, `committed_inactive_peaks` of whose
-    /// peaks are inactive, from `folded_peaks`, the digest its peaks fold to under the bagging
-    /// policy of `self`. This is the last step of
-    /// [`root_with_folded_peaks`](Self::root_with_folded_peaks), which describes the encoding.
-    fn root_from_folded_peaks(
-        &self,
-        leaves: Location<F>,
-        committed_inactive_peaks: usize,
-        folded_peaks: &Self::Digest,
-    ) -> Self::Digest {
-        let domain = [F::DOMAIN, self.root_bagging().domain()];
         if committed_inactive_peaks == 0 {
-            self.hash(&[&domain, &(*leaves).to_be_bytes(), folded_peaks])
+            Some(self.hash(&[&domain, &(*leaves).to_be_bytes(), &folded_peaks]))
         } else {
-            self.hash(&[
+            Some(self.hash(&[
                 &domain,
                 &(*leaves).to_be_bytes(),
                 &(committed_inactive_peaks as u64).to_be_bytes(),
-                folded_peaks,
-            ])
+                &folded_peaks,
+            ]))
         }
     }
 }
@@ -551,15 +537,6 @@ impl<F: Family, T: Hasher<F>> Hasher<F> for &T {
             committed_inactive_peaks,
             peak_digests,
         )
-    }
-
-    fn root_from_folded_peaks(
-        &self,
-        leaves: Location<F>,
-        committed_inactive_peaks: usize,
-        folded_peaks: &Self::Digest,
-    ) -> Self::Digest {
-        (**self).root_from_folded_peaks(leaves, committed_inactive_peaks, folded_peaks)
     }
 
     fn node_digest_pair(

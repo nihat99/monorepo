@@ -7,7 +7,7 @@
 //! range proof that `range_root` accepts gives the same root here, which lets the searches walk
 //! two proofs in lockstep. No review is needed, for the reason `extract.rs` gives.
 
-use crate::merkle::proof::{
+use super::super::proof::{
     ReconstructionError as Error,
     element::{Nodes, fold_peaks},
     range::{range_layout, to_fold, valid_peaks},

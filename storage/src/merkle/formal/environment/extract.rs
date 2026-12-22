@@ -21,14 +21,14 @@
 #[path = "extract/single.rs"]
 pub(crate) mod single;
 
-use super::super::{
-    super::proof::{
+use super::{
+    proof::{
         LeafBytes,
         element::{Nodes, Peak, bag_back, fold_from},
         multi::{Multi, child, multi_list},
         range::{Inputs, Listed, range_layout, range_list, rebuild, rebuild_peaks},
     },
-    claims::terms::Collision,
+    super::claims::terms::Collision,
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;

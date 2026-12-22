@@ -13,23 +13,23 @@ pub(crate) mod terms;
 use super::{
     super::{
         Family, Location, Position,
-        hasher::Hasher,
-        proof::{
-            FamilyNodes, RangePlan,
-            ReconstructionError as Error,
-            element::Nodes,
-            multi::{Multi, multi_root},
-            range::range_root,
-        },
+        hasher::Standard,
+        proof::{RangePlan, ReconstructionError as Error},
     },
     environment::{
         extract::{extract_multi, extract_range},
         model::{honest_multi_proof, honest_node, sort_nodes},
+        proof::{
+            FamilyNodes, multi_inputs,
+            element::Nodes,
+            multi::{Multi, multi_root},
+            range::{range_root, valid_peaks},
+        },
     },
 };
 use crate::formal_hash::{bytes_eq, same};
 use alloc::vec::Vec;
-use terms::{descends, is_collision, merkle_preconditions, reflexive, selects};
+use terms::{all_reflexive, descends, is_collision, merkle_preconditions, reflexive, selects};
 
 /// **Production's range verifier binds every location it opens, or collides.** (Safety.) Two range
 /// proofs `input.a` and `input.b` whose ranges both hold `input.location`, that give different
@@ -46,8 +46,8 @@ use terms::{descends, is_collision, merkle_preconditions, reflexive, selects};
 /// peaks, start and elements the caller gave, or ignored its error.
 /// Public entrypoint: `Location::as_u64`, `Proof::verify_range_inclusion`.
 /// Depends 54% on trusted code (statement 11%, assumptions 0%, plumbing 43%) of 1280 lines.
-pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
-    hasher: &H,
+pub(crate) fn verify_range_binding<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+    hasher: &Standard<H>,
     input: &inputs::VerifyRangeBinding<F, H::Digest, E>,
 ) -> bool {
     let root = &input.root;
@@ -63,12 +63,23 @@ pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
         None => return true,
     };
     let (a, b) = (ea[i].as_ref(), eb[j].as_ref());
+    let nodes = FamilyNodes::<F, _>::new(hasher);
+    let (Some(peaks_a), Some(peaks_b)) = (
+        nodes.peaks(pa.leaves.as_u64()),
+        nodes.peaks(pb.leaves.as_u64()),
+    ) else {
+        return true;
+    };
+    if !valid_peaks(&peaks_a, 0, 0, pa.leaves.as_u64())
+        || !valid_peaks(&peaks_b, 0, 0, pb.leaves.as_u64())
+    {
+        return true;
+    }
     if !pa.verify_range_inclusion(hasher, sa, ea, root)
         || !pb.verify_range_inclusion(hasher, sb, eb, root)
     {
         return true;
     }
-    let nodes = FamilyNodes::new(hasher);
     let (na, ia, da): (u64, usize, &[H::Digest]) =
         (pa.leaves.as_u64(), pa.inactive_peaks, &pa.digests);
     let (nb, ib, db): (u64, usize, &[H::Digest]) =
@@ -146,8 +157,8 @@ pub(crate) fn verify_range_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// count or inactive peaks than the caller gave.
 /// Public entrypoint: `Location::as_u64`, `Proof::verify_multi_inclusion`.
 /// Depends 50% on trusted code (statement 9%, assumptions 0%, plumbing 41%) of 1195 lines.
-pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
-    hasher: &H,
+pub(crate) fn verify_multi_binding<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+    hasher: &Standard<H>,
     input: &inputs::VerifyMultiBinding<F, H::Digest, E>,
 ) -> bool {
     let root = &input.root;
@@ -173,23 +184,31 @@ pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     if ea[ka].0.as_u64() != location || eb[kb].0.as_u64() != location {
         return true;
     }
-    let nodes = FamilyNodes::new(hasher);
+    let nodes = FamilyNodes::<F, _>::new(hasher);
     // The family keeps its promise at both leaf counts, or one is not a valid leaf count.
-    if nodes.peaks(pa.leaves.as_u64()).is_none() || nodes.peaks(pb.leaves.as_u64()).is_none() {
+    let (Some(peaks_a), Some(peaks_b)) = (
+        nodes.peaks(pa.leaves.as_u64()),
+        nodes.peaks(pb.leaves.as_u64()),
+    ) else {
+        return true;
+    };
+    if !valid_peaks(&peaks_a, 0, 0, pa.leaves.as_u64())
+        || !valid_peaks(&peaks_b, 0, 0, pb.leaves.as_u64())
+    {
+        return true;
+    }
+    let (Some((la, xa, qa)), Some((lb, xb, qb))) = (multi_inputs(pa, ea), multi_inputs(pb, eb))
+    else {
+        return !pa.verify_multi_inclusion(hasher, ea, root)
+            || !pb.verify_multi_inclusion(hasher, eb, root);
+    };
+    if descends(&qa, 0) || descends(&qb, 0) {
         return true;
     }
     if !pa.verify_multi_inclusion(hasher, ea, root) || !pb.verify_multi_inclusion(hasher, eb, root)
     {
         return true;
     }
-    let (la, xa, qa) = match pa.multi_inputs(ea) {
-        Some(inputs) => inputs,
-        None => return false,
-    };
-    let (lb, xb, qb) = match pb.multi_inputs(eb) {
-        Some(inputs) => inputs,
-        None => return false,
-    };
     let a = xa[ka];
     let b = xb[kb];
     if bytes_eq(a, b) {
@@ -260,8 +279,8 @@ pub(crate) fn verify_multi_binding<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// `range_root` gives.
 /// Public entrypoint: `Location::as_u64`, `Proof::verify_multi_inclusion`.
 /// Depends 14% on trusted code (statement 7%, assumptions 7%, plumbing 0%) of 1007 lines.
-pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
-    hasher: &H,
+pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+    hasher: &Standard<H>,
     input: &inputs::MultiCompleteness<F, E>,
 ) -> bool {
     let inactive = input.inactive;
@@ -274,7 +293,7 @@ pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     if chosen.len() == 0 || !selects(chosen, elements, 0) {
         return true;
     }
-    let nodes = FamilyNodes::new(hasher);
+    let nodes = FamilyNodes::<F, _>::new(hasher);
     let mut honest_nodes = Vec::new();
     let honest = match range_root(
         &nodes,
@@ -294,7 +313,7 @@ pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     let mut sorted_positions = Vec::new();
     let mut sorted_digests = Vec::new();
     sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
-    if descends(&sorted_positions, 0) || !reflexive(&honest) {
+    if descends(&sorted_positions, 0) || !reflexive(&honest) || !all_reflexive(&sorted_digests, 0) {
         return true;
     }
     match honest_multi_proof(leaves, inactive, chosen, &sorted_positions, &sorted_digests) {
@@ -330,8 +349,8 @@ pub(crate) fn multi_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
 /// claim pins the root to the one `range_root` gives.
 /// Public entrypoint: `<Position as Deref>::deref`, `Location::new`, `Proof::verify_element_inclusion`, `Proof::verify_range_inclusion`, `RangePlan::build`, `RangePlan::new`.
 /// Depends 11% on trusted code (statement 8%, assumptions 3%, plumbing 0%) of 961 lines.
-pub(crate) fn range_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
-    hasher: &H,
+pub(crate) fn range_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+    hasher: &Standard<H>,
     input: &inputs::RangeCompleteness<E>,
 ) -> bool {
     let inactive = input.inactive;
@@ -348,7 +367,7 @@ pub(crate) fn range_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     let end = start + count;
     let mut honest_nodes = Vec::new();
     let honest = match range_root(
-        &FamilyNodes::new(hasher),
+        &FamilyNodes::<F, _>::new(hasher),
         leaves,
         inactive,
         0,
@@ -365,7 +384,7 @@ pub(crate) fn range_completeness<F: Family, H: Hasher<F>, E: AsRef<[u8]>>(
     let mut sorted_positions = Vec::new();
     let mut sorted_digests = Vec::new();
     sort_nodes(&honest_nodes, 0, &mut sorted_positions, &mut sorted_digests);
-    if descends(&sorted_positions, 0) || !reflexive(&honest) {
+    if descends(&sorted_positions, 0) || !reflexive(&honest) || !all_reflexive(&sorted_digests, 0) {
         return true;
     }
     let plan = match RangePlan::new(

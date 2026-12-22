@@ -6,18 +6,17 @@
 
 use super::{
     claims::{self, attacker, inputs},
-    environment::model,
-};
-use crate::merkle::{
-    Family, Location,
-    hasher::Hasher,
-    proof::{
-        FamilyNodes, Proof,
-        element::Nodes as _,
-        multi::{Multi, multi_root},
-        range::range_root,
+    environment::{
+        model,
+        proof::{
+            FamilyNodes,
+            element::Nodes as _,
+            multi::{Multi, multi_root},
+            range::range_root,
+        },
     },
 };
+use crate::merkle::{Family, Location, hasher::{Hasher, Standard}, proof::Proof};
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;
 
@@ -41,12 +40,12 @@ pub enum Claim<F: Family, D: Digest> {
 /// Whether `claim` holds on production's verifiers of family `F` with `hasher`. Lean proves every claim true: with SHA-256, a binding claim that
 /// fails would show a hash collision, and a completeness claim that fails would mean the extracted
 /// code is not the code that runs.
-pub fn check<F: Family, H: Hasher<F>>(hasher: &H, claim: &Claim<F, H::Digest>) -> bool {
+pub fn check<F: Family, H: commonware_cryptography::Hasher>(hasher: &Standard<H>, claim: &Claim<F, H::Digest>) -> bool {
     match claim {
         Claim::MultiCompleteness(input) => claims::multi_completeness(hasher, input),
         Claim::VerifyRangeBinding(input) => claims::verify_range_binding(hasher, input),
         Claim::VerifyMultiBinding(input) => claims::verify_multi_binding(hasher, input),
-        Claim::RangeCompleteness(input) => claims::range_completeness(hasher, input),
+        Claim::RangeCompleteness(input) => claims::range_completeness::<F, _, _>(hasher, input),
     }
 }
 

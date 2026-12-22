@@ -17,7 +17,7 @@ pub use persisted::{compact, full};
 pub mod formal;
 // The proof internals that the claims of other formal modules state.
 #[cfg(any(feature = "fuzzing", lawful))]
-pub(crate) use proof::{FamilyNodes, range::range_root};
+pub(crate) use formal::environment::proof::{FamilyNodes, range::range_root};
 mod location;
 pub mod mem;
 pub mod mmb;

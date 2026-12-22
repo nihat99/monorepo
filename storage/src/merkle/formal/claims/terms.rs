@@ -129,3 +129,16 @@ pub(crate) fn selects<F: Family, E: AsRef<[u8]>>(
 pub(crate) fn reflexive<D: PartialEq>(d: &D) -> bool {
     d == d
 }
+
+/// Whether `D`'s `==` and `!=` are reflexive on every entry of `digests[k..]`.
+#[allow(clippy::eq_op)]
+pub(crate) fn all_reflexive<D: PartialEq>(digests: &[D], k: usize) -> bool {
+    if k >= digests.len() {
+        return true;
+    }
+    let d = &digests[k];
+    if !(d == d) || (d != d) {
+        return false;
+    }
+    all_reflexive(digests, k + 1)
+}

@@ -5,3 +5,5 @@
 pub(crate) mod extract;
 #[path = "environment/model.rs"]
 pub(crate) mod model;
+#[path = "environment/proof.rs"]
+pub(crate) mod proof;
