@@ -283,7 +283,13 @@ fn run(args: &Args) -> Result<bool, String> {
         println!(
             "{krate:<34} {:>5} {removed:>6} {added:>6}  {}",
             files.len(),
-            if is_exempt { "exempt" } else { "VIOLATION" }
+            if is_exempt {
+                "exempt"
+            } else if files.keys().all(|path| exempt_files.contains(path)) {
+                "files exempt"
+            } else {
+                "VIOLATION"
+            }
         );
         for (path, change) in files {
             let file_exempt = is_exempt || exempt_files.contains(path);

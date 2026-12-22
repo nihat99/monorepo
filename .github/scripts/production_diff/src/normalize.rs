@@ -84,6 +84,77 @@ fn eval(meta: &Meta) -> Tri {
     }
 }
 
+/// A cfg predicate after substituting what the shipping build knows.
+#[allow(clippy::large_enum_variant)]
+enum Simplified {
+    True,
+    False,
+    Pred(Meta),
+}
+
+/// Substitutes every formal atom by false and drops what that decides: in the shipping build,
+/// all(feature = "std", not(lawful)) is feature = "std", and not(lawful) alone always holds.
+fn simplify(meta: &Meta) -> Simplified {
+    use Simplified::{False, Pred, True};
+    match meta {
+        Meta::Path(path) if FORMAL_ATOMS.iter().any(|atom| path.is_ident(atom)) => False,
+        Meta::NameValue(nv)
+            if nv.path.is_ident("feature")
+                && matches!(
+                    &nv.value,
+                    Expr::Lit(ExprLit { lit: Lit::Str(name), .. })
+                        if FORMAL_FEATURES.contains(&name.value().as_str())
+                ) =>
+        {
+            False
+        }
+        Meta::List(list) => {
+            let Ok(nested) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+            else {
+                return Pred(meta.clone());
+            };
+            let parts: Vec<Simplified> = nested.iter().map(simplify).collect();
+            let is_all = list.path.is_ident("all");
+            let is_any = list.path.is_ident("any");
+            if is_all || is_any {
+                let absorbing = !is_all;
+                let mut kept: Vec<Meta> = Vec::new();
+                for part in parts {
+                    match part {
+                        True if absorbing => return True,
+                        False if !absorbing => return False,
+                        True | False => {}
+                        Pred(meta) => kept.push(meta),
+                    }
+                }
+                return match kept.len() {
+                    0 => {
+                        if is_all {
+                            True
+                        } else {
+                            False
+                        }
+                    }
+                    1 => Pred(kept.remove(0)),
+                    _ => {
+                        let path = &list.path;
+                        Pred(parse_quote!(#path(#(#kept),*)))
+                    }
+                };
+            }
+            if list.path.is_ident("not") && parts.len() == 1 {
+                return match parts.into_iter().next().unwrap() {
+                    True => False,
+                    False => True,
+                    Pred(meta) => Pred(parse_quote!(not(#meta))),
+                };
+            }
+            Pred(meta.clone())
+        }
+        _ => Pred(meta.clone()),
+    }
+}
+
 /// Whether a `cfg` attribute among `attrs` is false in the shipping build.
 fn gated(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
@@ -299,6 +370,16 @@ impl VisitMut for Normalizer {
     }
 
     fn visit_attribute_mut(&mut self, attr: &mut Attribute) {
+        if attr.path().is_ident("cfg")
+            && matches!(attr.style, syn::AttrStyle::Outer)
+            && let Ok(meta) = attr.parse_args::<Meta>()
+        {
+            match simplify(&meta) {
+                Simplified::True => *attr = parse_quote!(#[__formal_removed]),
+                Simplified::Pred(simplified) => *attr = parse_quote!(#[cfg(#simplified)]),
+                Simplified::False => {}
+            }
+        }
         let removed = if attr.path().is_ident("cfg_attr") {
             attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
                 .ok()
@@ -329,6 +410,7 @@ pub fn normalize(source: &str, docs: bool, visibility: bool) -> Result<String, S
     let mut file = syn::parse_file(source).map_err(|err| err.to_string())?;
     Normalizer { docs, visibility }.visit_file_mut(&mut file);
     let printed = prettyplease::unparse(&file);
+    let printed = printed.replace("#[__formal_removed] ", "");
     let mut out = String::new();
     for line in printed.lines() {
         if line.trim().contains(REMOVED) && line.trim().ends_with("]") {
@@ -373,7 +455,8 @@ mod tests {
         let base = "fn f() -> u8 { 1 }\n";
         assert!(!same(base, "fn f() -> u8 { 2 }\n"));
         assert!(!same(base, "fn f() -> u8 { 1 }\nfn g() {}\n"));
-        assert!(!same(base, "#[cfg(not(lawful))]\nfn f() -> u8 { 1 }\n"));
+        // not(lawful) always holds in the shipping build, so it is no change.
+        assert!(same(base, "#[cfg(not(lawful))]\nfn f() -> u8 { 1 }\n"));
         assert!(!same(
             base,
             "#[cfg(feature = \"std\")]\nfn f() -> u8 { 1 }\n"
@@ -437,6 +520,23 @@ mod tests {
         assert!(!same(
             base,
             "stability_scope!(BETA { pub fn f() {} pub fn g() {} });\n"
+        ));
+    }
+
+    #[test]
+    fn lawful_conjuncts_are_substituted() {
+        let base = "fn f() { #[cfg(feature = \"std\")] log(); }\n";
+        assert!(same(
+            base,
+            "fn f() { #[cfg(all(feature = \"std\", not(lawful)))] log(); }\n"
+        ));
+        assert!(same(
+            "fn f() { log(); }\n",
+            "fn f() { #[cfg(not(lawful))] log(); }\n"
+        ));
+        assert!(!same(
+            base,
+            "fn f() { #[cfg(all(feature = \"alloc\", not(lawful)))] log(); }\n"
         ));
     }
 }
