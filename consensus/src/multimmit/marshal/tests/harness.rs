@@ -34,7 +34,7 @@ use commonware_runtime::{
     Clock as _, Handle, Spawner as _, Supervisor as _,
     buffer::paged::CacheRef,
     deterministic,
-    mocks::{DelayedOpenContext, DelayedReadContext, Gates},
+    mocks::{DelayedOpenContext, DelayedReadContext, DelayedSyncContext, Gates, PendingSyncs},
 };
 use commonware_utils::{
     Acknowledgement as _, NZDuration, NZU16, NZU64, NZUsize, acknowledgement::Exact,
@@ -719,6 +719,9 @@ pub(super) struct Harness<C: Fixture = S> {
     ordinary: Vec<bool>,
     /// Resource bounds every node starts with.
     pub(super) limits: Limits,
+    /// Syncs marshal's stores start, on every node. They run at once unless a test replaces this
+    /// before a node starts.
+    pub(super) syncs: PendingSyncs,
 }
 
 impl Harness {
@@ -760,6 +763,8 @@ impl<C: Fixture> Harness<C> {
         limits.proofs_per_segment = NZU64!(8);
         limits.write_buffer = NZUsize!(4096);
         limits.replay_buffer = NZUsize!(4096);
+        let syncs = PendingSyncs::default();
+        syncs.unblock();
         Self {
             context,
             oracle,
@@ -771,6 +776,7 @@ impl<C: Fixture> Harness<C> {
             corrupt: vec![false; nodes],
             ordinary: vec![false; nodes],
             limits,
+            syncs,
         }
     }
 
@@ -837,7 +843,10 @@ impl<C: Fixture> Harness<C> {
         let (service, bridge) = open::<_, Sha256, C, TestBody, ed25519::PublicKey>(
             DelayedOpenContext {
                 inner: DelayedReadContext {
-                    inner: context.child("marshal"),
+                    inner: DelayedSyncContext {
+                        inner: context.child("marshal"),
+                        pending: self.syncs.clone(),
+                    },
                     pending: reads.clone(),
                 },
                 pending: opens.clone(),
