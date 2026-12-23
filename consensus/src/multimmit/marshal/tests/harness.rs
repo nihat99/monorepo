@@ -15,9 +15,10 @@ use crate::{
         },
         scheme::Generic,
         types::{
-            Activity, Anchor, Artifact, BlockRef, ChainId, ChainProposal, DigestedLeader,
-            Extension, FinalityId, LeaderBlock, Lqc, LqcProof, PathLimits, Position, TipRecord,
-            TransactionBlock, TransactionBlockHeader, VoteBody, genesis_history,
+            Activity, Anchor, Artifact, BlockRef, CertificateId, ChainId, ChainProposal,
+            DigestedLeader, Extension, FinalityId, LeaderBlock, Lqc, LqcProof, PathLimits,
+            Position, TipRecord, TransactionBlock, TransactionBlockHeader, VoteBody,
+            genesis_history,
         },
     },
     types::{Height, Participant, Round, View},
@@ -81,26 +82,41 @@ pub(super) fn runner(seed: u64) -> deterministic::Runner {
 #[derive(Clone)]
 pub(super) struct Verifier<C: Fixture>(Generic<C>, VerificationGate);
 
-type VerificationRelease = oneshot::Receiver<Result<(), InvalidLqc>>;
+/// A paused certificate and the verdict that releases it.
+type Paused = (CertificateId<D>, oneshot::Receiver<Result<(), InvalidLqc>>);
 
-/// Lets a test pause the next L-QC verification and count the verifications started.
+/// Lets a test pause the next verification of one L-QC and count the verifications started.
+///
+/// Marshal also verifies proofs a test did not ask for, such as the answer to its own request after
+/// a quiet period, so a test names the L-QC it pauses and counts.
 #[derive(Clone, Default)]
 pub(super) struct VerificationGate {
-    next: Arc<Mutex<Option<VerificationRelease>>>,
-    started: Arc<std::sync::atomic::AtomicUsize>,
+    paused: Arc<Mutex<Option<Paused>>>,
+    started: Arc<Mutex<Vec<CertificateId<D>>>>,
 }
 
 impl VerificationGate {
-    /// Pauses the next verification until the returned sender delivers its verdict.
-    pub(super) fn pause(&self) -> oneshot::Sender<Result<(), InvalidLqc>> {
+    /// Pauses the next verification of certificate `id` until the returned sender delivers its
+    /// verdict.
+    pub(super) fn pause(&self, id: CertificateId<D>) -> oneshot::Sender<Result<(), InvalidLqc>> {
         let (sender, receiver) = oneshot::channel();
-        *self.next.lock() = Some(receiver);
+        *self.paused.lock() = Some((id, receiver));
         sender
     }
 
-    /// Returns how many verifications have started.
-    pub(super) fn started(&self) -> usize {
-        self.started.load(std::sync::atomic::Ordering::Relaxed)
+    /// Returns how many verifications of certificate `id` have started.
+    pub(super) fn started(&self, id: CertificateId<D>) -> usize {
+        self.started
+            .lock()
+            .iter()
+            .filter(|&&started| started == id)
+            .count()
+    }
+
+    /// Returns how many verifications of any L-QC have started.
+    #[cfg(test)]
+    pub(super) fn total(&self) -> usize {
+        self.started.lock().len()
     }
 }
 
@@ -115,12 +131,11 @@ impl<C: Fixture> LqcVerifier<Sha256, C> for Verifier<C> {
             .0
             .verify_lqc::<_, Sha256, _>(&mut test_rng(), proof, &Sequential)
             .is_some();
-        let pause = self.1.next.lock().take();
-        self.1
-            .started
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let id = proof.id::<Sha256>();
+        self.1.started.lock().push(id);
+        let pause = self.1.paused.lock().take_if(|(paused, _)| *paused == id);
         async move {
-            if let Some(release) = pause {
+            if let Some((_, release)) = pause {
                 release.await.unwrap()?;
             }
             valid.then_some(()).ok_or(Rejected)
