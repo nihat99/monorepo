@@ -43,7 +43,7 @@ pub(super) fn check_limits(harness: &Harness) {
 async fn stall(harness: &mut Harness, blocks: &[Arc<TestBlock>], crash: bool, delay: u8) {
     let mailbox = harness.mailbox(1);
     let gate = harness.nodes[1].as_ref().unwrap().opens.arm();
-    let stage = mailbox.stage_block(blocks[0].clone()).await.unwrap();
+    let stage = mailbox.stage_block(blocks[0].clone(), None).await.unwrap();
     gate.blocked.await.unwrap();
     let mut missing = Box::pin(mailbox.fetch_block(blocks[1].reference()));
     assert!(futures::poll!(&mut missing).is_pending());
@@ -51,7 +51,7 @@ async fn stall(harness: &mut Harness, blocks: &[Arc<TestBlock>], crash: bool, de
         .settle(Duration::from_millis(u64::from(delay) + 1))
         .await;
     assert!(matches!(
-        mailbox.stage_block(blocks[1].clone()).await,
+        mailbox.stage_block(blocks[1].clone(), None).await,
         Err(Error::Busy)
     ));
 
@@ -245,10 +245,10 @@ pub(crate) fn exercise(input: &[u8]) {
                     .await;
             }
 
-            // That request is answered with the first view's L-QC, so fetch a later one.
+            // That request is answered with the newest view's L-QC, so fetch an earlier one.
             resolve(
                 &mut harness,
-                1 + schedule.index() % (views - 1),
+                schedule.index() % (views - 1),
                 flags & 8 != 0,
                 schedule.byte(),
             )
@@ -337,6 +337,8 @@ fn live_schedules_cover_retry_install_and_interrupted_append() {
         // A quiet-period proof is verified while the requested certificate is.
         &[24, 230, 0],
         &[17, 230, 0],
+        &[83, 230, 119],
+        &[251, 119, 236],
     ] {
         exercise(seed);
     }
