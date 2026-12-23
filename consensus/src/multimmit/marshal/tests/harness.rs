@@ -347,6 +347,8 @@ pub(super) struct Node<C: Fixture> {
     pub(super) bridge: Bridge<Sha256, C, TestBody>,
     #[cfg(test)]
     pub(super) buffer: buffered::Mailbox<ed25519::PublicKey, TestBlock>,
+    #[cfg(test)]
+    pub(super) relay: crate::multimmit::marshal::Relay<D, ed25519::PublicKey>,
     pub(super) marshal: Handle<()>,
     pub(super) opens: Gates,
     #[cfg(test)]
@@ -883,6 +885,8 @@ impl<C: Fixture> Harness<C> {
             },
         );
         let resolver_handle = resolver_engine.start(resolver_network);
+        #[cfg(test)]
+        let relay = service.relay();
         let verifier = VerificationGate::default();
         let (mailbox, marshal) = service.start(
             resolver,
@@ -898,6 +902,8 @@ impl<C: Fixture> Harness<C> {
             mailbox,
             #[cfg(test)]
             buffer,
+            #[cfg(test)]
+            relay,
             marshal,
             resolver: resolver_handle,
             broadcast,
