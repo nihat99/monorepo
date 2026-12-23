@@ -14,3 +14,8 @@
 commonware_coding::reed_solomon::formal::claims decode_ignores_order `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 commonware_coding::reed_solomon::formal::claims decode_rejects_duplicates `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
 commonware_coding::reed_solomon::formal::claims decode_rejects_other_commitments `ReedSolomon` fixes production's backend, so a claim through it could not range over every MDS code and commitment
+
+# Emulated SIMD equivalence claims exercise the five Emulated* backends directly because runtime
+# dispatch and Native* backends use unsafe CPU feature detection and arch intrinsics.
+commonware_simd::formal::claims xor_one_consistent calls the five Emulated* Simd impls directly; runtime dispatch and Native* backends use unsafe intrinsics
+commonware_cryptography_crc::crc32c::formal::claims crc32c_word_consistent compares internal crc32c::portable and simd::full_words across Emulated* backends; public checksum/extend go through runtime dispatch

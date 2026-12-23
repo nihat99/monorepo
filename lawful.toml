@@ -264,3 +264,24 @@ charon = [
   "--opaque={impl core::fmt::Debug for _}",
   "--opaque={impl core::fmt::Display for _}",
 ]
+
+# Cross-backend equivalence of Operation<S> over all five emulated SIMD backends (simd::formal).
+[package.commonware-simd]
+charon = [
+  "--include=core::ops::range::_::contains",
+  "--opaque=commonware_simd::emulated::x86_v4c::_::u32_compress",
+  "--opaque={impl core::fmt::Debug for _}",
+  "--opaque={impl core::fmt::Display for _}",
+]
+
+# Equivalence of table-driven portable CRC-32C and simd::full_words across the four non-scalar
+# emulated SIMD backends (crc32c::formal).
+[package.commonware-cryptography-crc]
+charon = [
+  "--include=commonware_simd::emulated::common::crc32c",
+  "--include=commonware_simd::emulated::_::_::crc32c_u64",
+  "--include=core::num::_::wrapping_neg",
+  "--opaque=commonware_simd::emulated::x86_v4c::_::u32_compress",
+  "--opaque={impl core::fmt::Debug for _}",
+  "--opaque={impl core::fmt::Display for _}",
+]
