@@ -68,12 +68,12 @@ pub(crate) fn same_operation(a: &Operation, b: &Operation) -> bool {
 }
 
 /// Whether `a` and `b` are commits that carry metadata encodings of which one is a proper prefix
-/// of the other, if the commits differ and have one encoding: a value codec that is not
-/// prefix-free.
+/// of the other: a value codec that is not prefix-free. Commits with equal metadata are not, so
+/// two that differ only in their floor are no exception to a claim.
 pub(crate) fn prefix_conflict(a: &Operation, b: &Operation) -> bool {
     match (a, b) {
         (Operation::Commit(Some(a), _), Operation::Commit(Some(b), _)) => {
-            is_prefix(a, b) || is_prefix(b, a)
+            a.len() != b.len() && (is_prefix(a, b) || is_prefix(b, a))
         }
         _ => false,
     }

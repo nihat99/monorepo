@@ -27,6 +27,9 @@ pub(crate) mod environment;
 #[cfg(feature = "fuzzing")]
 #[path = "formal/fuzz.rs"]
 mod fuzz;
+#[cfg(test)]
+#[path = "formal/tests.rs"]
+mod tests;
 
 #[cfg(feature = "fuzzing")]
 pub use fuzz::{
