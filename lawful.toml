@@ -37,7 +37,7 @@ aeneas = []
 exceptions = "formal/public-exceptions.txt"
 refinements = "formal/public-refinements.txt"
 models = "formal/public-models.txt"
-packages = ["commonware-codec", "commonware-parallel", "commonware-utils"]
+packages = ["commonware-codec", "commonware-parallel", "commonware-simd", "commonware-utils"]
 
 # Safe-Rust models of third-party crates.
 [models]
