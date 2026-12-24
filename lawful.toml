@@ -7,11 +7,11 @@
 # It writes the extraction to target/lawful, never to the repository. What it derives (the
 # release, the Charon options that make the extraction go through) it keeps there too.
 
-version = "0.20.0"
+version = "0.21.0"
 
-# The build of Charon and Aeneas: the release of the vicsn fork of Aeneas at 3573f140 (branch
+# The build of Charon and Aeneas: the release of the vicsn fork of Aeneas at 79b88424 (branch
 # prod-reductions), with Charon a1996b7f. cargo lawful pins the Lean std models.
-release = "build-3573f14"
+release = "build-79b8842"
 
 # The proofs: those of a package are the Lean library ../aeneas-models/proofs/<Lib>, such as
 # CommonwareStorage.
