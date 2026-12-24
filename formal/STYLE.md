@@ -5,7 +5,8 @@
 `#check_claims` fails unless every function of a `formal::claims` module has a theorem
 `<claim>.holds` stating exactly that, for all arguments, the claim returns `ok true`, assuming
 only that the functions of the trait implementations it is given return on every input (those of the
-implementations it requires included, such as the `PartialEq` beneath a `Digest`), and depending
+implementations it requires included, such as the `PartialEq` beneath a `Digest`), or, of a trait
+named `Assumed*`, only that its provided methods return `true` and its constants have a value, and depending
 on no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. So the theorem also says that
 the claim terminates on every input; a claim's kind ignores that.
 
@@ -42,7 +43,7 @@ the same rules, which `just check-formal-layout` checks:
 
    The input structs live in `claims/inputs.rs`, not `claims.rs`, because `#check_claims` rejects any constant of the claims namespace that is
    not a claim. The environment is a separate argument, not a field of the input, because
-   `#check_claims` grants its "returns" hypotheses only for the function fields of an argument
+   `#check_claims` grants its hypotheses only for the function fields of an argument
    and of the trait implementations it requires,
    and because a fuzzer runs a claim on a fixed production environment. The hash model that every
    target shares is `cryptography/src/formal/environment.rs`, reached as `crate::formal_hash`; a
@@ -61,7 +62,8 @@ the same rules, which `just check-formal-layout` checks:
 7. A formal module with claims has `#![cfg_attr(lawful, allow(dead_code))]`: cargo lawful compiles
    it for the claims alone, without the tests and the fuzzer that call the rest.
 8. In `lawful.toml`, a comment that says "Assumption" states what a package's
-   `-abstract-externals` assume.
+   `-abstract-externals` and `--inline` assume. A `part` of a package extracts some of its claims apart
+   from the others, with options of its own.
 
 ## Style
 
@@ -76,8 +78,10 @@ rule that a tool checks says so; the rest are for review.
    says so. Another claim proves that production does what the model does, or the doc comment says
    `TESTED ONLY`.
 2. A claim holds for every implementation of its traits whose functions return on every input, which
-   is all that `#check_claims` assumes. An implementation that panics outside its documented domain is
-   not one of them, and the doc comment says so if production's is such an implementation. Where an assumption such as "the hash has no collisions" would be
+   is all that `#check_claims` assumes. If production's implementation panics outside its documented
+   domain, the claim is instead stated over a trait `Assumed*` of `environment/model`, whose provided
+   methods say on which inputs its functions return, and other claims prove those methods of
+   production's implementations (`AssumedFamily` of the Merkle proofs). Where an assumption such as "the hash has no collisions" would be
    needed, the claim returns `true` on a counterexample that `claims::terms` checks (two terms
    that collide), instead of assuming it away.
 3. A claim with a hypothesis checks it first and returns `true` when it fails:

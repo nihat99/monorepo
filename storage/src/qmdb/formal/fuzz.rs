@@ -9,7 +9,7 @@ use super::{
     environment::harness::{FixedLen, fixed, variable},
 };
 use crate::{
-    merkle::{Family, Location, Proof},
+    merkle::{Family, Location, Proof, formal::AssumedFamily},
     qmdb::{
         keyless::Operation,
         value::{FixedEncoding, FixedValue, VariableEncoding, VariableValue},
@@ -47,7 +47,7 @@ pub enum Claim<F: Family, D: commonware_cryptography::Digest> {
 /// Whether `claim` holds, the binding claims on production's nodes of family `F` under the
 /// database hasher of `H`. Lean proves every claim true: with SHA-256, a binding claim that fails
 /// would show a hash collision.
-pub fn check<F: Family, H: Hasher>(claim: &Claim<F, H::Digest>) -> bool {
+pub fn check<F: AssumedFamily, H: Hasher>(claim: &Claim<F, H::Digest>) -> bool {
     match claim {
         Claim::VariableInjective(input) => claims::variable_injective::<F>(input),
         Claim::FixedInjective(input) => claims::fixed_injective::<F, Fixed8>(input),

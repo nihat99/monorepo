@@ -8,9 +8,9 @@ use commonware_storage::{
     merkle::{
         Bagging,
         Bagging::ForwardFold,
-        Family as MerkleFamily, Location, Proof,
+        Location, Proof,
         formal::{
-            check, check_multi_verifier, check_range_verifier, multi_binding_claims,
+            AssumedFamily, check, check_multi_verifier, check_range_verifier, multi_binding_claims,
             multi_completeness_applies, multi_completeness_claim, range_claims,
             range_completeness_applies, range_completeness_claim,
         },
@@ -137,7 +137,7 @@ where
 /// Whether the formally verified multi-proof binding claims hold at `location` for the two
 /// multi-proofs under `root`, or `true` if one of them does not select it.
 #[allow(clippy::too_many_arguments)]
-fn multi_claim_holds<F: MerkleFamily>(
+fn multi_claim_holds<F: AssumedFamily>(
     hasher: &Standard<Sha256>,
     root: &Digest,
     location: u64,
@@ -169,7 +169,7 @@ fn multi_claim_holds<F: MerkleFamily>(
 /// if a check fails: with SHA-256, a failed binding claim would show a hash collision, and a failed
 /// comparison a divergence between the proved reconstruction and the rest of the verifier.
 #[allow(clippy::too_many_arguments)]
-fn range_verdict<F: MerkleFamily>(
+fn range_verdict<F: AssumedFamily>(
     hasher: &Standard<Sha256>,
     elements: &[Vec<u8>],
     root: &Digest,
@@ -200,7 +200,7 @@ fn range_verdict<F: MerkleFamily>(
     .then_some(accepted)
 }
 
-fn supported_root_specs<F: MerkleFamily>(merkle: &Mem<F, Digest>) -> Vec<(Bagging, usize)> {
+fn supported_root_specs<F: AssumedFamily>(merkle: &Mem<F, Digest>) -> Vec<(Bagging, usize)> {
     let peak_count = F::peaks(merkle.size()).count();
     let mut specs = Vec::with_capacity(2 * (peak_count + 1));
     let mut push_unique = |spec| {
@@ -215,7 +215,7 @@ fn supported_root_specs<F: MerkleFamily>(merkle: &Mem<F, Digest>) -> Vec<(Baggin
     specs
 }
 
-fn fuzz_multi_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
+fn fuzz_multi_proof<F: AssumedFamily>(input: &FuzzInput, digests: &[Digest]) {
     if digests.is_empty() || input.positions.is_empty() {
         return;
     }
@@ -365,7 +365,7 @@ fn fuzz_multi_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
 /// inactive-peak count the structure supports: production's verdict on the honest proof, the
 /// honest proof with an element changed, the proof with its inactive peaks changed and each mutated
 /// proof, and the formally verified claims about each, all through `range_verdict`.
-fn fuzz_range_proof<F: MerkleFamily>(input: &FuzzInput, digests: &[Digest]) {
+fn fuzz_range_proof<F: AssumedFamily>(input: &FuzzInput, digests: &[Digest]) {
     if digests.is_empty() {
         return;
     }

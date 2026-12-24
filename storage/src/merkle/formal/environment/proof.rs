@@ -13,6 +13,7 @@ pub(crate) mod multi;
 #[path = "proof/range.rs"]
 pub(crate) mod range;
 
+use super::model::family::AssumedFamily;
 pub(crate) use crate::merkle::proof::{Proof, ReconstructionError, multi_proof_positions};
 use crate::merkle::{Bagging, Family, Location, MAX_PINNED_NODES, Position, hasher::Hasher};
 use alloc::vec::Vec;
@@ -46,11 +47,15 @@ impl<'a, F: Family, H: Hasher<F>> FamilyNodes<'a, F, H> {
     }
 }
 
-impl<F: Family, H: Hasher<F>> element::Nodes for FamilyNodes<'_, F, H> {
+impl<F: AssumedFamily, H: Hasher<F>> element::Nodes for FamilyNodes<'_, F, H> {
     type Digest = H::Digest;
 
     fn children(&self, position: u64, height: u32) -> (u64, u64) {
-        let (left, right) = F::children(Position::new(position), height);
+        let node = Position::new(position);
+        if height == 0 || !F::splits(node, height) {
+            return (position, position);
+        }
+        let (left, right) = F::children(node, height);
         (*left, *right)
     }
 

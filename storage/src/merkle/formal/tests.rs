@@ -1,9 +1,12 @@
 //! Tests that run the claims of [`super`] on production's MMR and MMB, through [`super::fuzz`].
 
-use super::fuzz::{
-    check, check_multi_verifier, check_range_verifier, multi_binding_claims,
-    multi_completeness_applies, multi_completeness_claim, range_claims, range_completeness_applies,
-    range_completeness_claim,
+use super::{
+    environment::model::family::AssumedFamily,
+    fuzz::{
+        check, check_multi_verifier, check_range_verifier, multi_binding_claims,
+        multi_completeness_applies, multi_completeness_claim, range_claims,
+        range_completeness_applies, range_completeness_claim,
+    },
 };
 use crate::merkle::{
     Bagging::{BackwardFold, ForwardFold},
@@ -14,7 +17,7 @@ use crate::merkle::{
 };
 use commonware_cryptography::{Sha256, sha256::Digest};
 
-fn multi_completeness_holds<F: Family>() {
+fn multi_completeness_holds<F: AssumedFamily>() {
     for bagging in [ForwardFold, BackwardFold] {
         let hasher = Standard::<Sha256>::new(bagging);
         for leaves in 1..70u8 {
@@ -53,7 +56,7 @@ fn multi_completeness_holds_on_mmb() {
 
 /// `range_completeness` holds, and says something, for every range of small structures under
 /// both baggings and every inactive-peak count.
-fn range_completeness_holds<F: Family>() {
+fn range_completeness_holds<F: AssumedFamily>() {
     for bagging in [ForwardFold, BackwardFold] {
         let hasher = Standard::<Sha256>::new(bagging);
         for leaves in 1..16u8 {
@@ -90,7 +93,7 @@ fn range_completeness_holds_on_mmb() {
 /// Production's verifiers give the verdicts of the reconstructions the claims are about on honest
 /// and altered single-element, range and multi-proofs, and the claims about the verifiers hold on
 /// them, under both baggings.
-fn verifiers_agree<F: Family>() {
+fn verifiers_agree<F: AssumedFamily>() {
     for bagging in [ForwardFold, BackwardFold] {
         let hasher = Standard::<Sha256>::new(bagging);
         for leaves in 1..24u8 {
@@ -183,4 +186,69 @@ fn verifiers_agree_on_mmr() {
 #[test]
 fn verifiers_agree_on_mmb() {
     verifiers_agree::<mmb::Family>();
+}
+
+/// The laws hold on every node of small structures, near the largest leaf count and on positions and
+/// heights that are no node's.
+fn laws_hold<F: AssumedFamily>() {
+    let max = F::MAX_LEAVES.as_u64();
+    for leaves in (0..300)
+        .chain((0..64).map(|bit| 1 << bit))
+        .chain(max - 300..=max + 1)
+    {
+        for index in 0..70 {
+            assert!(F::peaks_split(Location::new(leaves), index));
+        }
+        let Ok(size) = Position::try_from(Location::<F>::new(leaves)) else {
+            assert!(leaves > max);
+            continue;
+        };
+        let mut nodes: Vec<_> = F::peaks(size).collect();
+        while let Some((position, height)) = nodes.pop() {
+            assert_eq!(F::splits(position, height), height != 0);
+            if height != 0 {
+                let (left, right) = F::children(position, height);
+                // Of a large structure, only one path below each peak.
+                if leaves < 300 || height % 2 == 0 {
+                    nodes.push((left, height - 1));
+                }
+                if leaves < 300 || height % 2 == 1 {
+                    nodes.push((right, height - 1));
+                }
+            }
+        }
+    }
+    for position in (0..2000)
+        .chain((0..64).map(|bit| 1 << bit))
+        .chain(u64::MAX - 300..=u64::MAX)
+    {
+        for height in 0..70 {
+            assert!(F::children_split(Position::new(position), height));
+        }
+    }
+}
+
+#[test]
+fn laws_hold_on_mmr() {
+    laws_hold::<mmr::Family>();
+}
+
+#[test]
+fn laws_hold_on_mmb() {
+    laws_hold::<mmb::Family>();
+}
+
+/// `mmb::formal::environment::harness::peaks` gives the peaks of production's `mmb::Family::peaks`.
+#[test]
+fn mmb_peaks_match() {
+    let max = <mmb::Family as Family>::MAX_LEAVES.as_u64();
+    for leaves in (0..5000)
+        .chain((0..62).map(|bit| 1 << bit))
+        .chain(max - 5000..=max)
+    {
+        let size = Position::try_from(Location::<mmb::Family>::new(leaves)).unwrap();
+        assert!(
+            mmb::formal::environment::harness::peaks(size).eq(<mmb::Family as Family>::peaks(size))
+        );
+    }
 }

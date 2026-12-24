@@ -1,7 +1,7 @@
 //! The claims about Merkle verification. Every function here returns `true` on every input, for
-//! every implementation of its traits whose functions return; Lean proves it for each function of
-//! this module, and fails if one is missing. Each claim takes its environment (a [`Standard`] hasher) and
-//! one input of [`inputs`], which holds everything else it quantifies over.
+//! every implementation of its traits whose functions return and every [`AssumedFamily`]; Lean proves
+//! it for each function of this module, and fails if one is missing. Each claim takes its environment
+//! (a [`Standard`] hasher) and one input of [`inputs`], which holds everything else it quantifies over.
 
 #[path = "claims/attacker.rs"]
 pub(crate) mod attacker;
@@ -12,13 +12,13 @@ pub(crate) mod terms;
 
 use super::{
     super::{
-        Family, Location, Position,
+        Location, Position,
         hasher::Standard,
         proof::{RangePlan, ReconstructionError as Error},
     },
     environment::{
         extract::{extract_multi, extract_range},
-        model::{honest_multi_proof, honest_node, sort_nodes},
+        model::{family::AssumedFamily, honest_multi_proof, honest_node, sort_nodes},
         proof::{
             FamilyNodes,
             element::Nodes,
@@ -47,9 +47,9 @@ use terms::{all_reflexive, descends, is_collision, merkle_preconditions, reflexi
 /// The claim returns `true` unchecked if the family gives no peaks that tile the leaves at one of the
 /// leaf counts (`FamilyNodes::peaks`, `valid_peaks`), which `Family` promises for valid leaf counts.
 /// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_range_inclusion`.
-/// Depends 64% on formal code (statement 8%, assumptions 0%, plumbing 56%) of 1777 lines.
+/// Depends 64% on formal code (statement 8%, assumptions 0%, plumbing 56%) of 1781 lines.
 pub(crate) fn verify_range_binding<
-    F: Family,
+    F: AssumedFamily,
     H: commonware_cryptography::Hasher,
     E: AsRef<[u8]>,
 >(
@@ -162,9 +162,9 @@ pub(crate) fn verify_range_binding<
 /// `verify_multi_inclusion`. A verifier that did not tie each element to its location would break
 /// it, and so would one that used other elements, leaf count or inactive peaks than the caller gave.
 /// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::as_u64`, `Position::new`, `Proof::verify_multi_inclusion`, `merkle::multi_proof_positions`.
-/// Depends 67% on formal code (statement 9%, assumptions 0%, plumbing 58%) of 1471 lines.
+/// Depends 67% on formal code (statement 9%, assumptions 0%, plumbing 58%) of 1475 lines.
 pub(crate) fn verify_multi_binding<
-    F: Family,
+    F: AssumedFamily,
     H: commonware_cryptography::Hasher,
     E: AsRef<[u8]>,
 >(
@@ -270,8 +270,8 @@ pub(crate) fn verify_multi_binding<
 /// peak. So the claim says that the witnesses `multi_proof_positions` selects are all that the
 /// verifier reads, and that the verifier rebuilds the root of `range_root` on honest data.
 ///
-/// The claim holds for every family and hasher whose functions return, but speaks only of those
-/// whose nodes have distinct positions: it sorts the honest nodes by position with `sort_nodes`
+/// The claim holds for every `AssumedFamily` and every hasher whose functions return, but speaks only of
+/// those whose nodes have distinct positions: it sorts the honest nodes by position with `sort_nodes`
 /// and returns `true` without a check if they do not ascend strictly then, or if `range_root`
 /// reports `InvalidSize` or `InvalidProof`: the structure has no peaks for this size, more than
 /// 64 peaks or peaks that do not tile the leaves, or there is no fold for `input.inactive`. It
@@ -287,8 +287,12 @@ pub(crate) fn verify_multi_binding<
 /// fuzzer asserts with `multi_completeness_applies`, and the claim pins the root to the one
 /// `range_root` gives.
 /// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_multi_inclusion`.
-/// Depends 55% on formal code (statement 8%, assumptions 7%, plumbing 40%) of 1081 lines.
-pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+/// Depends 55% on formal code (statement 8%, assumptions 7%, plumbing 40%) of 1089 lines.
+pub(crate) fn multi_completeness<
+    F: AssumedFamily,
+    H: commonware_cryptography::Hasher,
+    E: AsRef<[u8]>,
+>(
     hasher: &Standard<H>,
     input: &inputs::MultiCompleteness<F, E>,
 ) -> bool {
@@ -356,8 +360,12 @@ pub(crate) fn multi_completeness<F: Family, H: commonware_cryptography::Hasher, 
 /// baggings, which the fuzzer and the tests assert with `range_completeness_applies`, and the
 /// claim pins the root to the one `range_root` gives.
 /// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::new`, `Position::new`, `Proof::verify_element_inclusion`, `Proof::verify_range_inclusion`, `RangePlan::build`, `RangePlan::new`.
-/// Depends 43% on formal code (statement 7%, assumptions 2%, plumbing 34%) of 1274 lines.
-pub(crate) fn range_completeness<F: Family, H: commonware_cryptography::Hasher, E: AsRef<[u8]>>(
+/// Depends 44% on formal code (statement 7%, assumptions 3%, plumbing 34%) of 1282 lines.
+pub(crate) fn range_completeness<
+    F: AssumedFamily,
+    H: commonware_cryptography::Hasher,
+    E: AsRef<[u8]>,
+>(
     hasher: &Standard<H>,
     input: &inputs::RangeCompleteness<E>,
 ) -> bool {

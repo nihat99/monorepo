@@ -1,8 +1,8 @@
 //! The claims about keyless operations: their encoding, and what a proof of one binds. Every
 //! function here returns `true` on every input, for every implementation of its traits whose
-//! functions return; Lean proves it for each function of this module, and fails if one is missing.
-//! Each claim takes one input of [`inputs`], after the Merkle hasher it runs with if it verifies
-//! a proof.
+//! functions return and every [`AssumedFamily`]; Lean proves it for each function of this module, and
+//! fails if one is missing. Each claim takes one input of [`inputs`], after the Merkle hasher it runs
+//! with if it verifies a proof.
 
 #[path = "claims/attacker.rs"]
 pub(crate) mod attacker;
@@ -16,7 +16,10 @@ use crate::{
     formal_hash::{bytes_eq, same},
     merkle::{
         Family, FamilyNodes,
-        formal::{claims::terms::is_collision, environment::extract::extract_root},
+        formal::{
+            claims::terms::is_collision,
+            environment::{extract::extract_root, model::family::AssumedFamily},
+        },
         range_root,
     },
     qmdb::{self, verify::ProofExt as _},
@@ -86,8 +89,8 @@ pub(crate) fn fixed_injective<F: Family, S: FixedLen>(input: &inputs::FixedInjec
 /// operation. It returns `true` unchecked if the family gives no peaks that tile the leaves at one
 /// of the leaf counts, as in `verify_range_binding`.
 /// Link to production: calls `<Bagging as PartialEq>::eq`, `<Operation as Write>::write`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `<Proof as ProofExt>::verify`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `qmdb::hasher`.
-/// Depends 56% on formal code (statement 10%, assumptions 0%, plumbing 46%) of 1709 lines.
-pub(crate) fn value_binding<F: Family, H: Hasher>(
+/// Depends 56% on formal code (statement 10%, assumptions 0%, plumbing 46%) of 1713 lines.
+pub(crate) fn value_binding<F: AssumedFamily, H: Hasher>(
     input: &inputs::ValueBinding<F, H::Digest>,
 ) -> bool {
     let root = &input.root;
@@ -206,8 +209,8 @@ pub(crate) fn value_binding<F: Family, H: Hasher>(
 /// root's commitment to the size. It returns `true` unchecked if the family gives no peaks that tile
 /// the leaves at one of the leaf counts, as in `verify_range_binding`.
 /// Link to production: calls `<Bagging as PartialEq>::eq`, `<Operation as Write>::write`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `<Proof as ProofExt>::verify`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `qmdb::hasher`.
-/// Depends 56% on formal code (statement 11%, assumptions 0%, plumbing 45%) of 1716 lines.
-pub(crate) fn commit_binding<F: Family, H: Hasher>(
+/// Depends 56% on formal code (statement 10%, assumptions 0%, plumbing 46%) of 1720 lines.
+pub(crate) fn commit_binding<F: AssumedFamily, H: Hasher>(
     input: &inputs::CommitBinding<F, H::Digest>,
 ) -> bool {
     let root = &input.root;

@@ -6,9 +6,11 @@
 //! does not run. `cargo lawful` extracts
 //! `commonware-storage` from this module's claims to Lean with Charon and Aeneas and proves that
 //! every function of `claims` returns `true` on every input, for every implementation of its
-//! traits (`Family`, the cryptographic `Hasher` beneath production's `Standard` hasher, and
-//! `AsRef<[u8]>` for elements) and of the traits they require (such as the `Digest` of a `Hasher`
-//! and the iterator of `Family::peaks`) whose functions return.
+//! traits (the cryptographic `Hasher` beneath production's `Standard` hasher, and `AsRef<[u8]>` for
+//! elements) and of the traits they require (such as the `Digest` of a `Hasher`) whose functions
+//! return, and for every family that meets the assumptions of
+//! `environment::model::family::AssumedFamily`: on which inputs its functions return. `mmr::formal`
+//! and `mmb::formal` prove them of production's MMR and MMB, so the claims hold for both.
 //! Digests are compared by their bytes, so nothing is assumed about their `==`, and the hash is
 //! not assumed collision resistant.
 //!
@@ -26,10 +28,7 @@
 //!   need no review: a claim returns `true` only if `is_collision` accepts what they find.
 //!
 //! With the `fuzzing` feature, `fuzz` runs the claims on production's MMR and MMB, and `tests`
-//! runs them in unit tests. The claims assume no geometry, only that the functions of the family return
-//! on every input. Production's MMR and MMB panic outside their domain, such as on a location
-//! past `MAX_LEAVES`, so for them the claims rest on the verifiers staying inside it, which Lean does
-//! not prove.
+//! runs them in unit tests.
 
 // Explicit matches and loops keep the code in the subset Aeneas translates.
 #![allow(
@@ -53,6 +52,8 @@ mod fuzz;
 #[path = "formal/tests.rs"]
 mod tests;
 
+#[cfg(feature = "fuzzing")]
+pub use environment::model::family::AssumedFamily;
 #[cfg(feature = "fuzzing")]
 pub use fuzz::{
     Claim, check, check_multi_verifier, check_range_verifier, multi_binding_claims,

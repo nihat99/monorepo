@@ -9,6 +9,8 @@ Claims about production's public range and multi-proof verifiers and its range p
 - [`claims/attacker.rs`](claims/attacker.rs): the proofs the adversary sends.
 - [`environment.rs`](environment.rs): declares the files of `environment/`.
 - [`environment/model.rs`](environment/model.rs): the honest structure and its proofs.
+- [`environment/model/family.rs`](environment/model/family.rs): what the claims assume of a family, which the claims of
+  [the MMR](../mmr/formal/claims.rs) and [the MMB](../mmb/formal/claims.rs) prove of production's.
 - [`environment/proof.rs`](environment/proof.rs): a reconstruction of the root of a proof, which production does not run.
 - [`environment/proof/element.rs`](environment/proof/element.rs): the geometry and hashing that the reconstructions share.
 - [`environment/proof/range.rs`](environment/proof/range.rs): the reconstruction from a range proof.

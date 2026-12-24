@@ -13,6 +13,8 @@ just check-formal                        # tests, fuzz targets, proofs and cover
 ## Targets
 
 - [Merkle](../storage/src/merkle/formal/README.md): range proofs and multi-proofs.
+- [MMR](../storage/src/merkle/mmr/formal/README.md) and [MMB](../storage/src/merkle/mmb/formal/README.md): that
+  they meet what the claims about proofs assume of a family.
 - [QMDB](../storage/src/qmdb/formal/README.md): keyless operations, the floor walk, index chains and
   exclusion proofs.
 - [SAKE](../cryptography/src/handshake/sake/formal/README.md): the handshake.

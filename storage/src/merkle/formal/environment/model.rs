@@ -14,6 +14,9 @@ use super::super::super::{
 use alloc::vec::Vec;
 use commonware_cryptography::Digest;
 
+#[path = "model/family.rs"]
+pub(crate) mod family;
+
 /// Appends to `out_positions` and `out_digests` the position and digest of each of `nodes[i..]`,
 /// placed before the first position in `out_positions` that is not below it. If the positions are
 /// distinct, `out_positions` ascends, and so does a list that the pairs were appended to if it

@@ -7,7 +7,7 @@
 use super::{
     claims::{self, attacker, inputs},
     environment::{
-        model,
+        model::{self, family::AssumedFamily},
         proof::{
             FamilyNodes,
             element::Nodes as _,
@@ -19,6 +19,7 @@ use super::{
 use crate::merkle::{
     Family, Location,
     hasher::{Hasher, Standard},
+    mmb, mmr,
     proof::Proof,
 };
 use alloc::vec::Vec;
@@ -39,12 +40,20 @@ pub enum Claim<F: Family, D: Digest> {
     VerifyMultiBinding(inputs::VerifyMultiBinding<F, D, Vec<u8>>),
     /// `claims::range_completeness`.
     RangeCompleteness(inputs::RangeCompleteness<Vec<u8>>),
+    /// `mmr::formal::claims::peaks_split`.
+    MmrPeaksSplit(mmr::formal::claims::inputs::PeaksSplit),
+    /// `mmr::formal::claims::children_split`.
+    MmrChildrenSplit(mmr::formal::claims::inputs::ChildrenSplit),
+    /// `mmb::formal::claims::peaks_split`.
+    MmbPeaksSplit(mmb::formal::claims::inputs::PeaksSplit),
+    /// `mmb::formal::claims::children_split`.
+    MmbChildrenSplit(mmb::formal::claims::inputs::ChildrenSplit),
 }
 
 /// Whether `claim` holds on production's verifiers of family `F` with `hasher`. Lean proves every claim true: with SHA-256, a binding claim that
 /// fails would show a hash collision, and a completeness claim that fails would mean the extracted
 /// code is not the code that runs.
-pub fn check<F: Family, H: commonware_cryptography::Hasher>(
+pub fn check<F: AssumedFamily, H: commonware_cryptography::Hasher>(
     hasher: &Standard<H>,
     claim: &Claim<F, H::Digest>,
 ) -> bool {
@@ -53,6 +62,10 @@ pub fn check<F: Family, H: commonware_cryptography::Hasher>(
         Claim::VerifyRangeBinding(input) => claims::verify_range_binding(hasher, input),
         Claim::VerifyMultiBinding(input) => claims::verify_multi_binding(hasher, input),
         Claim::RangeCompleteness(input) => claims::range_completeness::<F, _, _>(hasher, input),
+        Claim::MmrPeaksSplit(input) => mmr::formal::claims::peaks_split(input),
+        Claim::MmrChildrenSplit(input) => mmr::formal::claims::children_split(input),
+        Claim::MmbPeaksSplit(input) => mmb::formal::claims::peaks_split(input),
+        Claim::MmbChildrenSplit(input) => mmb::formal::claims::children_split(input),
     }
 }
 
@@ -119,7 +132,7 @@ pub fn range_claims<F: Family, D: Digest>(
 /// when `range_root` gives `root` for them, compared by bytes, and so must
 /// `verify_element_inclusion` for one element. Returns production's verdict, or `None` if any
 /// two disagree.
-pub fn check_range_verifier<F: Family, H: Hasher<F>>(
+pub fn check_range_verifier<F: AssumedFamily, H: Hasher<F>>(
     hasher: &H,
     root: &H::Digest,
     proof: &Proof<F, H::Digest>,
@@ -205,7 +218,7 @@ fn pairs<F: Family>(locations: &[u64], elements: &[Vec<u8>]) -> Vec<(Location<F>
 /// checked against the positions here. Production's family must also keep its promise of at most
 /// `MAX_PINNED_NODES` peaks at the proof's leaf count, which `claims::verify_multi_binding`
 /// assumes. Returns `false` if either fails.
-pub fn check_multi_verifier<F: Family, H: Hasher<F>>(
+pub fn check_multi_verifier<F: AssumedFamily, H: Hasher<F>>(
     hasher: &H,
     locations: &[u64],
     elements: &[Vec<u8>],
@@ -286,7 +299,7 @@ pub fn range_completeness_claim<F: Family, D: Digest>(
 /// gives the honest root from all the leaves, the nodes it collects, sorted by
 /// position, have distinct positions, and the root equals itself. The claim returns `true`
 /// without a check otherwise, so the fuzzer asserts this to keep it from passing vacuously.
-pub fn range_completeness_applies<F: Family, H: Hasher<F>>(
+pub fn range_completeness_applies<F: AssumedFamily, H: Hasher<F>>(
     hasher: &H,
     elements: &[Vec<u8>],
     inactive: usize,
@@ -323,7 +336,7 @@ pub fn range_completeness_applies<F: Family, H: Hasher<F>>(
 /// and the nodes it collects, sorted by position, have distinct positions. The claim returns
 /// `true` without a check otherwise, so the fuzzer asserts this to keep it from passing
 /// vacuously.
-pub fn multi_completeness_applies<F: Family, H: Hasher<F>>(
+pub fn multi_completeness_applies<F: AssumedFamily, H: Hasher<F>>(
     hasher: &H,
     elements: &[Vec<u8>],
     inactive: usize,
