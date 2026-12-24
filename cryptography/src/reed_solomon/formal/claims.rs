@@ -10,7 +10,8 @@
 //! `commonware_cryptography::reed_solomon`. The other claims are about the model of
 //! [`super::environment::model`]: its table builders, chunk operations and schedules, on one element
 //! per shard. `high_rate_encoder_matches_schedule` and `low_rate_encoder_matches_schedule` link the
-//! encoding schedules to production. The README lists the gaps under "What is not proved".
+//! encoding schedules to production. `formal/unproved.toml` lists the
+//! public functions that the claims leave out.
 //!
 //! Each claim takes the struct of [`inputs`] named for it, and its doc comment names the fields
 //! of that struct in backticks.

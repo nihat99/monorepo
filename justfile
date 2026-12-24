@@ -197,7 +197,7 @@ check-docs *args='':
 check-publish-order:
     python3 .github/scripts/check_publish_order.py
 
-# Check that formal modules (formal.rs and formal/) follow the layout of formal/README.md
+# Check that formal modules (formal.rs and formal/) follow the layout of formal/STYLE.md
 check-formal-layout:
     python3 .github/scripts/check_formal_layout.py
 

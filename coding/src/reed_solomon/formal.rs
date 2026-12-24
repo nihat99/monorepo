@@ -7,7 +7,7 @@
 //! `check` does what the model's does; `encode` and `decode` are only compared by tests.
 //!
 //! The module is split by how much review each part needs, in the layout every formal module
-//! follows (`formal/README.md`):
+//! follows (`formal/STYLE.md`):
 //!
 //! - [`claims`]: the claims, each taking the model (or any `Backend`, for the claims that hold
 //!   on every one) and its input from [`claims::inputs`], and in [`claims::terms`] what they are

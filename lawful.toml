@@ -18,6 +18,18 @@ release = "build-3573f14"
 artifacts = "../aeneas-models/proofs"
 
 # Options of Charon and Aeneas for every package; the tables [package.<name>] add their own.
+#
+# What the options that change the extraction assume. Every assumption is audited, not proved.
+#
+# -abstract-externals     the function returns on every input and is deterministic
+# -assume-pure-drop       dropping the type has no effect that a claim observes
+# --tracing-off           the log events change nothing that a claim observes
+# --inline, --inline-mut  implementations that override or specialize the function do the same
+#
+# --opaque and --hide-traits assume nothing: a proof that needs what they remove fails. Charon
+# reports an error if --dissolve-traits removes a trait that is still used. The models of
+# third-party crates below are assumed to behave like the crates, and the initializer of a LazyLock
+# or OnceLock static to have no effect but its result.
 charon = []
 aeneas = []
 
@@ -136,7 +148,8 @@ charon = [
 ]
 #
 # Assumptions, audited: the operations on the index's metrics return, and dropping a metric only
-# unregisters it, which no claim observes.
+# unregisters it, which no claim observes. OperationProof::verify returns, and the claims about
+# exclusion proofs hold for every such verifier.
 aeneas = [
   "-abstract-externals", "commonware_runtime::telemetry::metrics::_::deref",
   "-abstract-externals", "prometheus_client::metrics::gauge::_::inc",
