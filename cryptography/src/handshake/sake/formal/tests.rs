@@ -14,7 +14,7 @@ use super::{
         harness::{names, public_context, syn as harness_syn},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
-            public::{Sig, Zeros},
+            public::{Draws, Sig},
             symbolic::{self, Term},
             trace::{Event, Trace, execute},
         },
@@ -886,7 +886,7 @@ fn public_claims_hold_on_honest_and_rejected_messages() {
                         };
                         assert!(
                             protocol::listen_start(
-                                Zeros,
+                                Draws::new(forged.listener.secret),
                                 public_context(&forged.listener),
                                 names(&forged.listener),
                                 harness_syn(&forged.msg)
@@ -936,5 +936,6 @@ fn copy_peer(peer: &inputs::Peer) -> inputs::Peer {
         remote: peer.remote,
         local_name: peer.local_name.clone(),
         peer_name: peer.peer_name.clone(),
+        secret: peer.secret,
     }
 }

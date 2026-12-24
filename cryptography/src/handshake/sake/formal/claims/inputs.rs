@@ -282,6 +282,8 @@ pub(crate) struct Peer {
     pub(crate) local_name: Vec<u8>,
     /// The name the peer expects at the other end.
     pub(crate) peer_name: Vec<u8>,
+    /// The bytes of the ephemeral secret that the peer draws.
+    pub(crate) secret: [u8; 32],
 }
 
 /// The fields of a `Syn`, as the attacker sends them.

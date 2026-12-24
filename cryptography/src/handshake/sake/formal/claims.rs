@@ -32,7 +32,7 @@ use super::{
             names, public_context, rejected_alike, rejects_syn, rules_syn, rules_syn_ack, same_epk,
             same_rejection, same_summary, same_transcript, syn, syn_ack,
         },
-        model::public::{Key, Refuses, Scheme, Zeros, participant},
+        model::public::{Draws, Key, Refuses, Scheme, participant},
     },
 };
 use crate::formal_hash::{Hash, is_collision};
@@ -852,13 +852,13 @@ where
 /// stale `Syn` costs the listener no draw and no key generation, which bounds the work an attacker
 /// forces with `Syn`s it cannot sign. A listener that drew first, as `dial_start` does, reaches
 /// the panicking generator on every such `Syn` and breaks the claim.
-/// The step it compares with draws only zeros (`Zeros`), and rejects before it draws.
+/// The step it compares with may draw any ephemeral secret (`Draws`).
 /// Link to production: calls `Context::new`, `Names::new`, `handshake::sake::listen_start`.
-/// Depends 38% on formal code (statement 4%, assumptions 26%, plumbing 8%) of 424 lines.
+/// Depends 39% on formal code (statement 4%, assumptions 28%, plumbing 7%) of 431 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
     let first = protocol::listen_start(
-        Zeros,
+        Draws::new(input.listener.secret),
         public_context(&input.listener),
         names(&input.listener),
         syn(&input.msg),
@@ -881,14 +881,14 @@ pub(crate) fn listen_draws_after_verifying(input: &inputs::Listen) -> bool {
 /// implementation of the transcript, X25519 and codec functions it calls. It rules out a listener
 /// that answers a `Syn` of another identity or from outside its range. A step that skipped the
 /// range or verified against a key other than the expected dialer's would break it.
-/// The random number generator returns only zeros (`Zeros`): the claim says nothing of other draws.
+/// The step may draw any ephemeral secret, and draws nothing else (`Draws`).
 /// Link to production: calls `Context::new`, `Names::new`, `handshake::sake::listen_start`.
-/// Depends 33% on formal code (statement 5%, assumptions 24%, plumbing 4%) of 395 lines.
+/// Depends 34% on formal code (statement 5%, assumptions 25%, plumbing 4%) of 402 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
     match protocol::listen_start(
-        Zeros,
+        Draws::new(listener.secret),
         public_context(listener),
         names(listener),
         syn(&input.msg),
@@ -909,13 +909,17 @@ pub(crate) fn listen_accepts_only(input: &inputs::Listen) -> bool {
 /// the range or verified against a key other than the expected listener's would break it. Unlike
 /// the claims about runs, it does not say which transcript the signature covers: the signatures
 /// here name only their signer, and the transcript is opaque.
-/// The random number generator returns only zeros (`Zeros`): the claim says nothing of other draws.
+/// The step may draw any ephemeral secret, and draws nothing else (`Draws`).
 /// Link to production: calls `Context::new`, `Names::new`, `handshake::sake::dial_end`, `handshake::sake::dial_start`.
-/// Depends 30% on formal code (statement 4%, assumptions 21%, plumbing 5%) of 441 lines.
+/// Depends 32% on formal code (statement 5%, assumptions 22%, plumbing 5%) of 452 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
     let dialer = &input.dialer;
-    let (state, _) = protocol::dial_start(Zeros, public_context(dialer), names(dialer));
+    let (state, _) = protocol::dial_start(
+        Draws::new(dialer.secret),
+        public_context(dialer),
+        names(dialer),
+    );
     match protocol::dial_end(state, syn_ack(&input.msg)) {
         Ok(_) => {
             within(dialer.start, dialer.end, input.msg.time_ms)
@@ -929,12 +933,13 @@ pub(crate) fn dial_accepts_only(input: &inputs::Dial) -> bool {
 /// peer context, production's public `dial_start` produces the same ephemeral key, transcript,
 /// peer identity, timestamp window, and `Syn` message as `rules::dial_start` instantiated with
 /// production's BLAKE3 transcript and X25519 key exchange.
-/// The random number generator returns only zeros (`Zeros`): the claim says nothing of other draws.
+/// The step may draw any ephemeral secret, and draws nothing else (`Draws`).
 /// Link to production: calls `Context::new`, `Names::new`, `Transcript::commit`, `handshake::sake::dial_start`.
-/// Depends 48% on formal code (statement 5%, assumptions 30%, plumbing 13%) of 541 lines.
+/// Depends 49% on formal code (statement 5%, assumptions 31%, plumbing 13%) of 550 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
-    let (state, msg) = protocol::dial_start(Zeros, public_context(peer), names(peer));
+    let (state, msg) =
+        protocol::dial_start(Draws::new(peer.secret), public_context(peer), names(peer));
     let (version, mut transcript, now, ok_timestamps, signer, remote) =
         public_context(peer).into_parts();
     version.commit_names_for_formal(&mut transcript, &peer.local_name, &peer.peer_name);
@@ -950,7 +955,8 @@ pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
         signer: &signer,
         peer: &remote,
     };
-    let (r_secret, r_transcript, r_msg) = dial_start(&Scheme, &Scheme, rctx, Zeros);
+    let (r_secret, r_transcript, r_msg) =
+        dial_start(&Scheme, &Scheme, rctx, Draws::new(peer.secret));
     let (time_ms, epk, sig) = msg.into_parts();
     same_epk(&state.dk().public(), &r_secret.public())
         && same_transcript(state.transcript(), &r_transcript)
@@ -966,14 +972,14 @@ pub(crate) fn dial_start_matches_rules(peer: &inputs::Peer) -> bool {
 /// listener context and `Syn`, production's public `listen_start` produces the same secret
 /// transcript and `SynAck` (or the same rejection reason) as `rules::listen_start` instantiated
 /// with production's BLAKE3 transcript and X25519 key exchange.
-/// The random number generator returns only zeros (`Zeros`): the claim says nothing of other draws.
+/// The step may draw any ephemeral secret, and draws nothing else (`Draws`).
 /// Link to production: calls `Context::new`, `Names::new`, `Transcript::commit`, `handshake::sake::listen_start`.
-/// Depends 53% on formal code (statement 7%, assumptions 27%, plumbing 19%) of 637 lines.
+/// Depends 54% on formal code (statement 7%, assumptions 28%, plumbing 19%) of 644 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
     let listener = &input.listener;
     let prod = protocol::listen_start(
-        Zeros,
+        Draws::new(listener.secret),
         public_context(listener),
         names(listener),
         syn(&input.msg),
@@ -998,7 +1004,7 @@ pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
         &Scheme,
         &Scheme,
         rctx,
-        Zeros,
+        Draws::new(listener.secret),
         &rules_syn(&input.msg),
     );
     match (prod, model) {
@@ -1019,13 +1025,17 @@ pub(crate) fn listen_start_matches_rules(input: &inputs::Listen) -> bool {
 /// `dial_start`, on every `SynAck`, production's public `dial_end` produces the same `Ack`
 /// confirmation and final transcript (or the same rejection reason) as `rules::dial_end`
 /// instantiated with production's BLAKE3 transcript and X25519 key exchange.
-/// The random number generator returns only zeros (`Zeros`): the claim says nothing of other draws.
+/// The step may draw any ephemeral secret, and draws nothing else (`Draws`).
 /// Link to production: calls `Context::new`, `Names::new`, `handshake::sake::dial_end`, `handshake::sake::dial_start`.
-/// Depends 50% on formal code (statement 6%, assumptions 25%, plumbing 19%) of 688 lines.
+/// Depends 51% on formal code (statement 6%, assumptions 26%, plumbing 19%) of 699 lines.
 #[cfg(any(test, feature = "fuzz", lawful))]
 pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
     let dialer = &input.dialer;
-    let (state, _) = protocol::dial_start(Zeros, public_context(dialer), names(dialer));
+    let (state, _) = protocol::dial_start(
+        Draws::new(dialer.secret),
+        public_context(dialer),
+        names(dialer),
+    );
     let prod = protocol::dial_end(state, syn_ack(&input.msg));
 
     let (version, mut transcript, now, ok_timestamps, signer, remote) =
@@ -1043,7 +1053,7 @@ pub(crate) fn dial_end_matches_rules(input: &inputs::Dial) -> bool {
         signer: &signer,
         peer: &remote,
     };
-    let (r_secret, r_transcript, _) = dial_start(&Scheme, &Scheme, rctx, Zeros);
+    let (r_secret, r_transcript, _) = dial_start(&Scheme, &Scheme, rctx, Draws::new(dialer.secret));
     let peer_key = Key([dialer.remote]);
     let model = dial_end(
         &Scheme,

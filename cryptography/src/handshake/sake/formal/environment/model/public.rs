@@ -136,26 +136,37 @@ macro_rules! byte {
 byte!(Key);
 byte!(Sig);
 
-/// A random number generator whose every output is zero.
-pub(crate) struct Zeros;
+/// A random number generator that yields the 32 bytes of an X25519 secret once. Any other draw panics,
+/// so a claim about a step that is given it covers every secret, and says that the step draws no more.
+pub(crate) struct Draws(Option<[u8; 32]>);
 
-impl TryRng for Zeros {
+impl Draws {
+    pub(crate) const fn new(secret: [u8; 32]) -> Self {
+        Self(Some(secret))
+    }
+}
+
+impl TryRng for Draws {
     type Error = Infallible;
 
     fn try_next_u32(&mut self) -> Result<u32, Infallible> {
-        Ok(0)
+        panic!("drew a number")
     }
 
     fn try_next_u64(&mut self) -> Result<u64, Infallible> {
-        Ok(0)
+        panic!("drew a number")
     }
 
-    fn try_fill_bytes(&mut self, _dst: &mut [u8]) -> Result<(), Infallible> {
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Infallible> {
+        match self.0.take() {
+            Some(secret) => dst.copy_from_slice(&secret),
+            None => panic!("drew twice"),
+        }
         Ok(())
     }
 }
 
-impl TryCryptoRng for Zeros {}
+impl TryCryptoRng for Draws {}
 
 /// A random number generator that panics when it is used: a step given it must not draw.
 pub(crate) struct Refuses;

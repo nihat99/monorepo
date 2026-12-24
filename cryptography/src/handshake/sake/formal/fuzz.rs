@@ -21,7 +21,7 @@ use super::{
         harness::{names, public_context},
         model::{
             instance::{Draw, Hashed, Keyed, Native, Signer},
-            public::Zeros,
+            public::Draws,
             symbolic::{self, Term},
         },
         rules::{self, Context, Rejection, Syn, Window},
@@ -436,7 +436,7 @@ pub fn honest<H: Hash<Term, Digest = Vec<u8>>>(
 /// The inputs of the claims about production's public steps, built from the honest messages of
 /// `handshake` in production, with the low bytes of the participants as their identities.
 pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
-    let peer = |local: u64, remote: u64, now: u64, window: &Window| inputs::Peer {
+    let peer = |local: u64, remote: u64, now: u64, window: &Window, secret: usize| inputs::Peer {
         namespace: handshake.namespace.to_le_bytes().to_vec(),
         now,
         start: window.start,
@@ -446,6 +446,7 @@ pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
         remote: remote as u8,
         local_name: Vec::new(),
         peer_name: Vec::new(),
+        secret: [secret as u8; 32],
     };
     let dialer = || {
         peer(
@@ -453,6 +454,7 @@ pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
             handshake.listener,
             handshake.dialer_now,
             &handshake.dialer_window,
+            handshake.dialer_secret,
         )
     };
     let listener = peer(
@@ -460,9 +462,10 @@ pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
         handshake.dialer,
         handshake.listener_now,
         &handshake.listener_window,
+        handshake.listener_secret,
     );
     let d = dialer();
-    let (_, syn) = protocol::dial_start(Zeros, public_context(&d), names(&d));
+    let (_, syn) = protocol::dial_start(Draws::new(d.secret), public_context(&d), names(&d));
     let (time_ms, epk, sig) = syn.into_parts();
     let syn_fields = inputs::SynFields {
         time_ms,
@@ -471,9 +474,12 @@ pub(crate) fn honest_public(handshake: &inputs::Handshake) -> Vec<Claim> {
     };
     let syn = protocol::Syn::new(time_ms, epk, sig);
     let mut out = Vec::new();
-    if let Ok((_, syn_ack)) =
-        protocol::listen_start(Zeros, public_context(&listener), names(&listener), syn)
-    {
+    if let Ok((_, syn_ack)) = protocol::listen_start(
+        Draws::new(listener.secret),
+        public_context(&listener),
+        names(&listener),
+        syn,
+    ) {
         let (time_ms, epk, sig, confirmation) = syn_ack.into_parts();
         out.push(Claim::Dial(inputs::Dial {
             dialer: dialer(),
