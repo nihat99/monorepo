@@ -3,7 +3,7 @@
 use super::{
     claims::{
         self,
-        inputs::{ExclusionComplete, ExclusionSound, Ordered},
+        inputs::{CommitExcludesAtOwnFloor, ExclusionComplete, ExclusionSound, Ordered},
     },
     environment::harness::Key64,
 };
@@ -12,7 +12,10 @@ use crate::{
     qmdb::{
         self,
         any::ordered::{Operation, Update},
-        current::proof::{RangeProof, operation::Proof as OperationProof},
+        current::{
+            ordered::proof::ExclusionProof,
+            proof::{RangeProof, operation::Proof as OperationProof},
+        },
         value::VariableEncoding,
     },
 };
@@ -20,17 +23,22 @@ use alloc::vec::Vec;
 use commonware_codec::Encode;
 use commonware_cryptography::{Sha256, sha256::Digest};
 
-/// A real 1-leaf OperationProof and root that OperationProof::verify accepts for every
-/// Update<Key64, VariableEncoding<u8>> with value == 0 (since Key64 encodes to 0 bytes).
-fn accepted_proof() -> (OperationProof<mmr::Family, Digest, [u8; 1]>, Digest) {
-    let chunk = [1u8];
-    let ops_root = Digest::from([0u8; 32]);
-    let hasher = qmdb::hasher::<Sha256>();
-    let op: Operation<mmr::Family, Key64, VariableEncoding<u8>> = Operation::Update(Update {
+type Op = Operation<mmr::Family, Key64, VariableEncoding<u8>>;
+
+/// An update with value 0. Its encoding does not depend on its keys, as Key64 encodes to 0 bytes.
+const fn update() -> Op {
+    Operation::Update(Update {
         key: Key64(0),
         value: 0u8,
         next_key: Key64(0),
-    });
+    })
+}
+
+/// A real 1-leaf OperationProof and root that OperationProof::verify accepts for `op` at location 0.
+fn accepted_proof(op: Op) -> (OperationProof<mmr::Family, Digest, [u8; 1]>, Digest) {
+    let chunk = [1u8];
+    let ops_root = Digest::from([0u8; 32]);
+    let hasher = qmdb::hasher::<Sha256>();
     let leaf = hasher.leaf_digest(Position::<mmr::Family>::new(0), &op.encode());
     let grafted_root = hasher
         .root(Location::<mmr::Family>::new(1), 0, core::iter::once(&leaf))
@@ -64,7 +72,7 @@ fn accepted_proof() -> (OperationProof<mmr::Family, Digest, [u8; 1]>, Digest) {
 /// every query, and every update index, and on unlinked sets.
 #[test]
 fn claims_hold_on_small_databases() {
-    let (proof, root) = accepted_proof();
+    let (proof, root) = accepted_proof(update());
     assert!(proof.verify::<Sha256, _>(
         Operation::<mmr::Family, Key64, VariableEncoding<u8>>::Update(Update {
             key: Key64(42),
@@ -123,6 +131,36 @@ fn claims_hold_on_small_databases() {
                         },
                     ));
                 }
+            }
+        }
+    }
+}
+
+/// A commit excludes a key when its floor is its own location, 0, and not when it is another.
+#[test]
+fn commit_excludes_only_at_own_floor() {
+    for metadata in [None, Some(0u8), Some(7)] {
+        for floor in 0..3 {
+            let (proof, root) =
+                accepted_proof(Operation::Commit(metadata, Location::new(floor)));
+            for query in 0..3 {
+                assert!(claims::commit_excludes_at_own_floor::<
+                    mmr::Family,
+                    VariableEncoding<u8>,
+                    Digest,
+                    Sha256,
+                >(
+                    proof.clone(),
+                    &root,
+                    metadata,
+                    &CommitExcludesAtOwnFloor { query },
+                ));
+                let exclusion: ExclusionProof<_, _, VariableEncoding<u8>, _, _> =
+                    ExclusionProof::Commit(proof.clone(), metadata);
+                assert_eq!(
+                    exclusion.verify::<Sha256>(&Key64(query), &root),
+                    floor == 0
+                );
             }
         }
     }

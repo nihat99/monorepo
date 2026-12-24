@@ -113,6 +113,8 @@ charon = [
   "--opaque=commonware_storage::qmdb::keyless::operation::fixed::_::read_operation",
   "--opaque=commonware_storage::qmdb::keyless::operation::variable::_::read_operation",
   "--opaque=commonware_storage::merkle::location::_::read_cfg",
+  # verify clones the metadata of a commit.
+  "--include=core::option::{impl core::clone::Clone for core::option::Option<_>}::clone",
   # ExclusionProof::verify checks the cyclic span and delegates operation authentication to
   # OperationProof::verify; RangeProof (which carries Graftable::PendingChunk<D>) stays opaque.
   "--opaque=commonware_storage::qmdb::current::proof::RangeProof",

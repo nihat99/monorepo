@@ -33,3 +33,11 @@ pub struct ExclusionComplete {
     /// The key to prove absent.
     pub query: u64,
 }
+
+/// A key `query` that a commit may exclude.
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+#[cfg_attr(any(test, feature = "fuzzing"), derive(Debug))]
+pub struct CommitExcludesAtOwnFloor {
+    /// The key the commit excludes.
+    pub query: u64,
+}

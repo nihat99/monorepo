@@ -21,7 +21,7 @@ use commonware_codec::Encode;
 use commonware_cryptography::{Digest, Hasher};
 use terms::{active, linked};
 
-/// **An accepted exclusion proves that the key is not active.** (Safety.) In a database whose
+/// **An accepted span proves that the key is not active.** (Safety.) In a database whose
 /// active updates are linked, an active update that production's public `ExclusionProof::verify`
 /// accepts for `query` proves `query` is not active. This rules out a server denying that an active
 /// key exists, for every `Graftable` family, value encoding, `Hasher`, operation proof, and root.
@@ -88,4 +88,35 @@ where
         None => true,
         Some(count) => count == 1,
     }
+}
+
+/// **A commit excludes keys exactly when its floor is its own location.** (Safety and liveness.)
+/// Production's public `ExclusionProof::verify` accepts an `ExclusionProof::Commit` that carries
+/// `metadata`, whatever the key, exactly when `op_proof` authenticates against `root` the commit with
+/// that metadata whose floor is the location `op_proof` proves. Every active update lies between the
+/// last commit's floor and the commit, so such a commit shows that no key is active. A verifier that
+/// took the floor from the prover, or none, would let a server deny every key of a database that is
+/// not empty. That `op_proof` proves the last commit is for the caller's `root` to fix.
+/// Link to production: calls `ExclusionProof::verify`.
+/// Depends 64% on formal code (statement 31%, assumptions 0%, plumbing 33%) of 67 lines.
+pub(crate) fn commit_excludes_at_own_floor<
+    F: Graftable,
+    V: ValueEncoding,
+    D: Digest,
+    H: Hasher<Digest = D>,
+>(
+    op_proof: OperationProof<F, D, [u8; 1]>,
+    root: &D,
+    metadata: Option<V::Value>,
+    input: &inputs::CommitExcludesAtOwnFloor,
+) -> bool
+where
+    Operation<F, Key64, V>: Encode,
+{
+    let empty = op_proof.verify::<H, _>(
+        Operation::<F, Key64, V>::Commit(metadata.clone(), op_proof.loc),
+        root,
+    );
+    let proof: ExclusionProof<F, Key64, V, D, [u8; 1]> = ExclusionProof::Commit(op_proof, metadata);
+    proof.verify::<H>(&Key64(input.query), root) == empty
 }
