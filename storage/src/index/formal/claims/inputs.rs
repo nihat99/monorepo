@@ -27,12 +27,24 @@ pub struct UpdateReplaces {
     pub new: u64,
 }
 
-/// A cursor on `chain` that steps past its last value and inserts `new`.
+/// A cursor on `chain` that calls `next()` `steps` times and inserts `new`.
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(any(test, feature = "fuzzing"), derive(Debug))]
-pub struct InsertAppends {
+pub struct InsertFollows {
     /// The chain the cursor walks.
     pub chain: Chain,
+    /// How many times the cursor steps.
+    pub steps: usize,
     /// The value the cursor inserts.
     pub new: u64,
+}
+
+/// A cursor on `chain` that steps to its `steps`-th value and deletes it.
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+#[cfg_attr(any(test, feature = "fuzzing"), derive(Debug))]
+pub struct DeleteRemoves {
+    /// The chain the cursor walks.
+    pub chain: Chain,
+    /// How many values the cursor steps to.
+    pub steps: usize,
 }

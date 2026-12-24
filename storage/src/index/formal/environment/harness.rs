@@ -144,12 +144,13 @@ pub(crate) fn updated<S: BuildHasher + Default + Send + Sync>(
     (written, overflow)
 }
 
-/// The chain a [`Cursor`] on `chain` leaves after `next()` returns `None`, `insert(new)` appends
-/// `new` and the cursor is dropped: its inline value, if the entry remains, and the index's
-/// overflow values.
-pub(crate) fn appended<S: BuildHasher + Default + Send + Sync>(
+/// The chain a [`Cursor`] on `chain` leaves after `steps` calls of `next()`, `insert(new)` and the drop of
+/// the cursor: its inline value, if the entry remains, and the index's overflow values. `steps` must
+/// be at least one, or `insert` panics.
+pub(crate) fn inserted<S: BuildHasher + Default + Send + Sync>(
     metrics: &Metrics,
     chain: &Chain,
+    steps: usize,
     new: u64,
 ) -> (Option<u64>, Overflow<u64, u64, S>) {
     let mut overflow = overflow::<S>(chain);
@@ -161,8 +162,45 @@ pub(crate) fn appended<S: BuildHasher + Default + Send + Sync>(
             &metrics.items,
             &metrics.pruned,
         );
-        while IndexCursor::next(&mut cursor).is_some() {}
+        let mut stepped = 0;
+        while stepped < steps {
+            match IndexCursor::next(&mut cursor) {
+                Some(_) => stepped += 1,
+                None => stepped = steps,
+            }
+        }
         IndexCursor::insert(&mut cursor, new);
+        left(cursor.removes_entry(), cursor.entry())
+    };
+    (written, overflow)
+}
+
+/// The chain a [`Cursor`] on `chain` leaves after `next()` returns a value `steps` times, `delete()`
+/// removes the last of them and the cursor is dropped: its inline value, if the entry remains, and
+/// the index's overflow values. `steps` must be at least one and at most the number of values, or
+/// `delete` panics.
+pub(crate) fn deleted<S: BuildHasher + Default + Send + Sync>(
+    metrics: &Metrics,
+    chain: &Chain,
+    steps: usize,
+) -> (Option<u64>, Overflow<u64, u64, S>) {
+    let mut overflow = overflow::<S>(chain);
+    let written = {
+        let mut cursor = Cursor::new(
+            slot(chain),
+            &mut overflow,
+            &metrics.keys,
+            &metrics.items,
+            &metrics.pruned,
+        );
+        let mut stepped = 0;
+        while stepped < steps {
+            match IndexCursor::next(&mut cursor) {
+                Some(_) => stepped += 1,
+                None => stepped = steps,
+            }
+        }
+        IndexCursor::delete(&mut cursor);
         left(cursor.removes_entry(), cursor.entry())
     };
     (written, overflow)

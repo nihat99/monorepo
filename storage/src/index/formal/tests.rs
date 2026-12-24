@@ -3,7 +3,7 @@
 use super::{
     claims::{
         self,
-        inputs::{Chain, InsertAppends, UpdateReplaces},
+        inputs::{Chain, DeleteRemoves, InsertFollows, UpdateReplaces},
     },
     environment::harness::Metrics,
 };
@@ -30,17 +30,28 @@ fn claims_hold_on_small_chains() {
                 pruned: Counter::detached(raw::Counter::default()),
             };
             assert!(claims::chain_visits::<RandomState>(&metrics, &chain()));
-            for new in 0..7 {
+            for steps in 0..len + 3 {
                 let before = metrics.items.get();
-                assert!(claims::insert_appends::<RandomState>(
+                assert!(claims::delete_removes::<RandomState>(
                     &metrics,
-                    &InsertAppends {
+                    &DeleteRemoves {
                         chain: chain(),
-                        new
+                        steps
                     }
                 ));
-                assert_eq!(metrics.items.get(), before + 1);
-                for steps in 0..len + 3 {
+                let deletes = i64::from((1..=len + 1).contains(&steps));
+                assert_eq!(metrics.items.get(), before - deletes);
+                for new in 0..7 {
+                    let before = metrics.items.get();
+                    assert!(claims::insert_follows::<RandomState>(
+                        &metrics,
+                        &InsertFollows {
+                            chain: chain(),
+                            steps,
+                            new
+                        }
+                    ));
+                    assert_eq!(metrics.items.get(), before + i64::from(steps != 0));
                     assert!(claims::update_replaces::<RandomState>(
                         &metrics,
                         &UpdateReplaces {

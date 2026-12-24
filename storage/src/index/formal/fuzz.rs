@@ -16,8 +16,10 @@ pub enum Claim {
     ChainVisits(inputs::Chain),
     /// The input of `update_replaces`.
     UpdateReplaces(inputs::UpdateReplaces),
-    /// The input of `insert_appends`.
-    InsertAppends(inputs::InsertAppends),
+    /// The input of `insert_follows`.
+    InsertFollows(inputs::InsertFollows),
+    /// The input of `delete_removes`.
+    DeleteRemoves(inputs::DeleteRemoves),
 }
 
 /// Whether `claim` holds on its input.
@@ -30,6 +32,7 @@ pub fn check(claim: &Claim) -> bool {
     match claim {
         Claim::ChainVisits(input) => claims::chain_visits::<RandomState>(&metrics, input),
         Claim::UpdateReplaces(input) => claims::update_replaces::<RandomState>(&metrics, input),
-        Claim::InsertAppends(input) => claims::insert_appends::<RandomState>(&metrics, input),
+        Claim::InsertFollows(input) => claims::insert_follows::<RandomState>(&metrics, input),
+        Claim::DeleteRemoves(input) => claims::delete_removes::<RandomState>(&metrics, input),
     }
 }
