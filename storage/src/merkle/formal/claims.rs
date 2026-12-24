@@ -37,14 +37,13 @@ use terms::{all_reflexive, descends, is_collision, merkle_preconditions, reflexi
 /// elements there and that production's public `Proof::verify_range_inclusion` accepts against
 /// the same `input.root` with the hasher `hasher` yield a collision in the hash, unless `D`'s
 /// `==` accepts as `input.root` two reconstructed roots whose bytes differ. Both proofs are the
-/// adversary's, including the ranges, the leaf counts, the inactive peaks and the root. A
-/// single-element proof is a range proof of one element (`verify_element_inclusion` verifies it
-/// as one), so this binds every element a client checks against a root it trusts. It rules out a
-/// server that proves a range disagreeing with another proof under the same root. The ranges may
-/// start and end anywhere, so the location may sit in different peaks of different layouts, and
-/// a verifier that did not tie each element to its position would break it; so would one that
-/// used another leaf count, inactive peaks, start or elements than the caller gave, or ignored an
-/// error.
+/// adversary's, including the ranges, the leaf counts, the inactive peaks and the root. The
+/// claim does not call `verify_element_inclusion`, which tests and the fuzzer compare with the
+/// verifier of a range of one element. It rules out a server that proves a range disagreeing with
+/// another proof under the same root. The ranges may start and end anywhere, so the location may
+/// sit in different peaks of different layouts, and a verifier that did not tie each element to
+/// its position would break it; so would one that used another leaf count, inactive peaks, start
+/// or elements than the caller gave, or ignored an error.
 /// The claim returns `true` unchecked if the family gives no peaks that tile the leaves at one of the
 /// leaf counts (`FamilyNodes::peaks`, `valid_peaks`), which `Family` promises for valid leaf counts.
 /// Link to production: calls `<Bagging as PartialEq>::eq`, `<Position as Deref>::deref`, `<Position as TryFrom>::try_from`, `Bagging::domain`, `Location::as_u64`, `Location::new`, `Position::new`, `Proof::verify_range_inclusion`.

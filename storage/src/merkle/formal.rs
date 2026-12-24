@@ -26,7 +26,10 @@
 //!   need no review: a claim returns `true` only if `is_collision` accepts what they find.
 //!
 //! With the `fuzzing` feature, `fuzz` runs the claims on production's MMR and MMB, and `tests`
-//! runs them in unit tests. The claims hold for every geometry, so they cover every Merkle family.
+//! runs them in unit tests. The claims assume no geometry, only that the functions of the family return
+//! on every input. Production's MMR and MMB panic outside their domain, such as on a location
+//! past `MAX_LEAVES`, so for them the claims rest on the verifiers staying inside it, which Lean does
+//! not prove.
 
 // Explicit matches and loops keep the code in the subset Aeneas translates.
 #![allow(
