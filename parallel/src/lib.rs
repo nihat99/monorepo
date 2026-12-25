@@ -135,6 +135,13 @@ commonware_macros::stability_scope!(BETA {
             }
         }
 
+        /// Makes batches of ordered ranges that partition the input, for the strategies of the
+        /// formal modules.
+        #[cfg(any(lawful, feature = "fuzz"))]
+        pub const fn from_ranges(strategy: &'scope S, ranges: Vec<Range<usize>>) -> Self {
+            Self { strategy, ranges }
+        }
+
         /// Splits `0..len` into `count` ordered batches whose lengths differ by at most one.
         #[cfg(any(feature = "std", test))]
         fn balanced(strategy: &'scope S, len: usize, count: usize) -> Self {

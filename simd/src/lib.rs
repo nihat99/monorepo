@@ -15,6 +15,15 @@ commonware_macros::stability_scope!(BETA {
     mod dispatch;
     #[cfg(not(lawful))]
     pub use dispatch::dispatch;
+    /// `Simd::execute`, which Aeneas rejects in `Simd`: the trait and `Operation` would name each other.
+    #[cfg(lawful)]
+    pub trait Execute: Simd {
+        fn execute<O: Operation<Self>>(self, operation: O) -> O::Output {
+            operation.portable(self)
+        }
+    }
+    #[cfg(lawful)]
+    impl<S: Simd> Execute for S {}
     #[cfg(lawful)]
     #[inline]
     pub fn dispatch<O: Operation<emulated::EmulatedScalar>>(operation: O) -> O::Output {
@@ -28,7 +37,6 @@ commonware_macros::stability_scope!(BETA {
 commonware_macros::stability_scope!(ALPHA {
     #[cfg(not(lawful))]
     mod consistency;
-    #[cfg(not(lawful))]
     pub mod transpose;
     #[cfg(not(lawful))]
     pub use consistency::{check_consistent, check_dispatch};

@@ -22,6 +22,8 @@ just check-formal                        # tests, fuzz targets, proofs and cover
 - [Reed-Solomon scheme](../coding/src/reed_solomon/formal/README.md): commitments and decoding.
 - [Fold](../parallel/src/formal/README.md): `Sequential`'s `fold`.
 - [SIMD](../simd/src/formal/README.md): the emulated backends.
+- [BLAKE3](../cryptography/blake3/src/formal/README.md): the standalone crate's hashing (not checked by the pinned release yet).
+- [BLAKE3 trees](../cryptography/src/blake3/tree/formal/README.md): hashing across a strategy (not checked by the pinned release yet).
 - [CRC-32C](../cryptography/crc/src/crc32c/formal/README.md): the emulated implementations.
 
 ## Files
